@@ -23,6 +23,9 @@ def read_values(path: Path) -> dict[str, str]:
             values[key.strip()] = value.strip().strip('"').strip("'")
     return values
 
+def is_present(value: str | None) -> bool:
+    return bool(value and value.strip()) and "your-project.supabase.co" not in value
+
 def main() -> int:
     missing = 0
     for relative, keys in REQUIRED.items():
@@ -30,7 +33,7 @@ def main() -> int:
         print(f"{relative}: {'已设置' if path.is_file() else '缺失'}")
         values = read_values(path)
         for key in keys:
-            present = bool(values.get(key))
+            present = is_present(values.get(key))
             missing += not present
             print(f"  {key}: {'已设置' if present else '缺失'}")
     print(f"检查结果：{'全部已设置' if not missing else f'缺失 {missing} 项'}")

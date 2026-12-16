@@ -6,7 +6,8 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
   "fastapi[standard]",
   "pydantic-settings",
-  "PyJWT[cryptography]",
+  "PyJWT",
+  "cryptography",
   "httpx",
   "openai",
   "websockets",

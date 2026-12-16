@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.6  
+**版本**：v2.7  
 **日期**：2026-12-16  
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.7 变更记录（2026-12-16）**：修正自主执行边界：用户级 Python/依赖安装、模板实例、测试音频、Redis 便携方案和可由 SQL/CLI 完成的 Supabase 配置由助手直接执行。已安装 Python 3.11 与后端依赖、生成测试音频、创建留空 `.env`、跑通本机 Redis；真实模型与 Supabase 验证仍待用户填入授权配置，不提前宣称 M0 通过。
+>
 > **v2.6 变更记录（2026-12-16）**：完成 M0 离线准备：新增后端/前端环境变量模板、FastAPI 依赖清单、DeepSeek/MOSS/Supabase/Embedding 四个最小验证脚本、环境检查脚本和 `docs/m0-checklist.md`。仅通过离线语法与配置检查，四条真实链路均未执行；Python 3.11、依赖、Redis 和外部授权仍是阻塞项，不进入 M1 冻结。
 >
 > **v2.5 变更记录（2026-12-16）**：完成项目协作规则、环境与路线图基线存档；新增根目录 git 忽略规则、AGENTS.md、docs/progress.md 和统一 Changelog。M0 真实验证仍待外部服务变量、Supabase 控制台配置与 Redis 环境，不以本地演示替代真实链路。
@@ -2258,7 +2260,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.6，2026-12-16）**：M0 仅完成离线准备，未通过真实验证。已准备 `spikes/deepseek_json_test.py`、`moss_smoke.py`、`supabase_connect_test.py`、`embedding_test.py` 与 `docs/m0-checklist.md`，并核对 Supabase JWKS/signed upload、MOSS 会话关闭 usage 和 DeepSeek JSON Output 官方文档。Python 3.11、后端依赖、Redis 及外部服务变量尚未齐备；任何脚本存在、语法通过或本地 mock 都不得标记 M0 完成，也不得据此冻结 M1 接口与 migration。
+**当前实施状态（v2.7，2026-12-16）**：M0 仅完成准备，未通过真实验证。已准备 `spikes/deepseek_json_test.py`、`moss_smoke.py`、`supabase_connect_test.py`、`embedding_test.py` 与 `docs/m0-checklist.md`，并核对 Supabase JWKS/signed upload、MOSS 会话关闭 usage 和 DeepSeek JSON Output 官方文档。Python 3.11、后端依赖、测试音频和本机 Redis 已由助手完成；两个 `.env` 已创建但真实 Supabase/模型变量仍待用户填写。任何脚本存在、语法通过、Redis 自检或本地 mock 都不得标记四条 M0 外部链路完成，也不得据此冻结 M1 接口与 migration。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2309,4 +2311,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 |---|---|---|---|---|---|
 | v2.5 | 2026-12-16 | 文档 | 完成前端暖色视觉、登录态、收藏、分钟制热力图、个人中心重构与头像等本地演示；建立 git、协作规则、环境自检与 M0→M5 路线图基线 | `frontend/`、`AGENTS.md`、`.gitignore`、`docs/progress.md`、`PRD.md` | `npm run test`（23 项通过）；`npm run build`；环境状态检查；M0 外部链路待授权后实测 |
 | v2.6 | 2026-12-16 | 测试 | 增加 M0 四个真实验证脚本、环境模板、后端依赖清单与 M0 清单；真实链路尚未执行 | `backend/`、`frontend/.env.example`、`spikes/`、`scripts/check_env.py`、`docs/m0-checklist.md`、`docs/progress.md`、`PRD.md` | 4 个脚本 `py_compile` 通过；`pyproject.toml` 解析通过；环境检查报告缺失 20 项；前端 23 项测试与构建通过；无外部调用 |
+| v2.7 | 2026-12-16 | 文档 | 修正自主执行边界并完成 Python 3.11、后端依赖、测试音频、留空 `.env` 与本机 Redis；真实外部链路仍待授权 | `AGENTS.md`、`backend/pyproject.toml`、`backend/uv.lock`、`scripts/check_env.py`、`docs/m0-checklist.md`、`docs/progress.md`、`PRD.md`、`AISpeak-零基础实施手册.md` | 后端依赖导入通过；音频格式检查通过；Redis ping/读写/GETDEL 通过；环境检查缺失 9 项；前端 23 项测试与构建通过；无外部模型调用 |
 

@@ -53,3 +53,14 @@
 - 验证：4 个脚本 `py_compile` 通过；`pyproject.toml` 解析通过；环境检查报告缺失 20 项；前端 `npm run test` 23 项通过、`npm run build` 通过。未调用任何外部服务。
 - 新增阻塞：系统 Python 不是 3.11，`openai`/`asyncpg`/`httpx`/`websockets`/`supabase` 依赖未安装；`uv.lock` 暂未生成。需要用户准备 Python 3.11 后再执行 `uv sync --project backend`。
 - 下一步：用户完成一次性环境/账号准备后，先运行 `python scripts/check_env.py`，再按 `docs/m0-checklist.md` 做四个最小真实验证并填证据；M0 未通过前不开始 M1 migration 或接口冻结。
+
+## 自主边界修正与环境准备（2026-12-16）
+
+- 已更新 `AGENTS.md`：用户级 Python/依赖安装、`.env` 模板实例、测试音频、无需管理员权限的 Redis、可由 SQL/CLI 完成的 Supabase 配置、测试/文档/commit 均由助手直接执行；只有账号授权、真实密钥填写、UAC/系统配置、不可逆外部副作用、未定义产品决策、连续三次失败或上下文耗尽才暂停。
+- 已执行 `uv python install 3.11`，随后 `uv sync --project backend`；Python 3.11 与 `openai`、`asyncpg`、`httpx`、`websockets`、`supabase`、FastAPI 等导入检查通过，生成 `backend/uv.lock`。因当前 PyJWT 没有 `cryptography` extra，依赖声明改为 `PyJWT + cryptography` 并重新锁定。
+- 已从模板创建 `backend/.env` 和 `frontend/.env`，没有覆盖已有用户文件；真实密钥仍留空。两个文件均被 git 忽略。
+- 已用 Windows PowerShell `System.Speech` 合成英文，再经 ffmpeg 生成 `spikes/input_16k.wav`；13.46 秒、16 kHz、单声道、S16LE，音频文件被 git 忽略。
+- Redis 自装路径：WSL 已有发行版但无 redis-server，且当前用户不是 root；未使用 sudo。通过 `apt-get download` 与 `dpkg-deb` 将 Redis 7.0.15 及所需库解压到项目外 `C:\Users\45441\Desktop\redis-portable`，仅监听 127.0.0.1 启动。WSL redis-cli `PONG`、Windows 后端 Python ping、SET/GETDEL 均通过；未选择 Upstash，也不需要用户安装 Docker。
+- `scripts/check_env.py` 已增加模板 URL 占位符识别，当前只剩 9 项真实配置缺失：后端 7 项、前端 2 项。四个 M0 脚本在缺密钥时均安全退出，未产生网络模型调用。
+- 验证：后端依赖导入通过；4 个脚本语法检查通过；前端 23 项测试与生产构建通过；Redis ping/读写/GETDEL 通过；音频格式检查通过。
+- 当前阻塞仅为：用户创建/使用 Supabase 项目并填写约定的本地变量、创建/填写 DeepSeek/MOSS/Embedding API Key，以及确认允许一次最小样本验证。解除后先执行 `python scripts/check_env.py`，再按 M0 清单顺序实测并记录证据。

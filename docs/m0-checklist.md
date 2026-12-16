@@ -4,17 +4,20 @@
 
 ## 前置准备
 
-- [ ] 用户已在本机创建 `backend/.env` 与 `frontend/.env`，并填入实际配置（不要把密钥发到对话或提交仓库）。
-- [ ] Python 3.11、后端依赖和 ffmpeg/ffprobe 可用；Redis 服务可供后续 worker 使用。
-- [ ] Supabase 已启用 `vector`、`pg_trgm`，Auth 使用非对称 Signing Keys，`recordings` 为私有 bucket（25 MiB、音频 MIME 白名单）。
-- [ ] MOSS 测试音频已转为 `spikes/input_16k.wav`：16 kHz、单声道、S16LE。
+- [x] `backend/.env` 与 `frontend/.env` 已由助手从模板创建；真实密钥仍待用户自行填写，模板 URL 不视为已设置。
+- [x] Python 3.11、后端依赖和 ffmpeg/ffprobe 已由助手安装并检查；`backend/uv.lock` 已生成。
+- [ ] Supabase 已启用 `vector`、`pg_trgm`，Auth 使用非对称 Signing Keys，`recordings` 为私有 bucket（25 MiB、音频 MIME 白名单）。取得 `DATABASE_URL` 后由助手通过 SQL/CLI/MCP 完成。
+- [x] MOSS 测试音频已由助手用 Windows 英文语音合成并转为 `spikes/input_16k.wav`：13.46 秒、16 kHz、单声道、S16LE。
+- [x] Redis 已由助手通过 WSL 便携包在项目外启动；WSL `PONG`、Windows Python Redis 读写与 `GETDEL` 均通过。
 
-安装依赖（确认 Python 3.11 后）：
+安装依赖（已执行，可用作复核）：
 
 ```bash
 uv sync --project backend
 python scripts/check_env.py
 ```
+
+当前环境检查为缺失 9 项真实 Supabase/模型变量；模板占位符不会被当作真实配置。
 
 ## 四条真实链路
 
