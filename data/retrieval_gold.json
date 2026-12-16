@@ -1,0 +1,12 @@
+[
+  {"question": "Part 2 如何展开到两分钟", "exam": "ielts", "task_type": "ielts_part_2", "expected_doc_titles": ["IELTS Part 2 一分钟准备与两分钟故事线"]},
+  {"question": "Part 1 回答太短怎么办", "exam": "ielts", "task_type": "ielts_part_1", "expected_doc_titles": ["IELTS Part 1 直接回答与适度展开"]},
+  {"question": "Part 3 如何给出有层次的论点", "exam": "ielts", "task_type": "ielts_part_3", "expected_doc_titles": ["IELTS Part 3 观点展开与让步"]},
+  {"question": "雅思独白能不能中途追问", "exam": "ielts", "task_type": "ielts_part_2", "expected_doc_titles": ["IELTS Speaking 现行流程与练习边界"]},
+  {"question": "托福复述句子如何抓住主干", "exam": "toefl", "task_type": "listen_and_repeat", "expected_doc_titles": ["TOEFL Listen and Repeat 意群复现策略"]},
+  {"question": "托福面试 45 秒怎么组织答案", "exam": "toefl", "task_type": "take_an_interview", "expected_doc_titles": ["TOEFL Take an Interview 四十五秒回答策略"]},
+  {"question": "新版托福口语有哪些任务", "exam": "toefl", "task_type": "take_an_interview", "expected_doc_titles": ["TOEFL 2026 Speaking 题型与分制边界"]},
+  {"question": "复述时听不清修饰词怎么处理", "exam": "toefl", "task_type": "listen_and_repeat", "expected_doc_titles": ["TOEFL Listen and Repeat 意群复现策略"]},
+  {"question": "如何把一个口语问题变成下一次练习", "exam": "ielts", "task_type": "ielts_part_2", "expected_doc_titles": ["证据化口语反馈与针对复练方法"]},
+  {"question": "没有发音声学证据能打分吗", "exam": "ielts", "task_type": "ielts_part_2", "expected_doc_titles": ["IELTS Speaking 现行流程与练习边界"]}
+]

@@ -5,7 +5,11 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.json_values import parse_json
+from app.core.rate_limit import enforce_rate_limit
+from app.services.quotas import assert_analysis_quota
+from app.services.analytics import anonymous_key, record_event
 import json
+from arq import ArqRedis
 from app.core.security import CurrentUserDep
 from app.models.practice import SessionCreate
 
@@ -47,6 +51,11 @@ async def session_payload(db: asyncpg.Connection, session_id: UUID, user_id: UUI
 @router.post("", response_model=None, status_code=201)
 async def create_session(payload: SessionCreate, current_user: CurrentUserDep, idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=100)]) -> JSONResponse:
     db = await connection()
+    redis = ArqRedis.from_url(get_settings().redis_url)
+    try:
+        await enforce_rate_limit(redis, str(current_user.id), "sessions")
+    finally:
+        await redis.close()
     try:
         existing = await db.fetchval("select id from public.practice_sessions where user_id=$1 and idempotency_key=$2", current_user.id, idempotency_key)
         if existing:
@@ -54,6 +63,7 @@ async def create_session(payload: SessionCreate, current_user: CurrentUserDep, i
         question = await db.fetchrow("select * from public.questions where id=$1 and status='published' and exam_version in ('ielts_current','toefl_2026')", payload.question_id)
         if question is None:
             raise HTTPException(404, "Question not found")
+        await assert_analysis_quota(db, current_user.id)
         allowed_modes = parse_json(question["instructions"]).get("allowed_modes", [])
         if payload.mode not in allowed_modes:
             raise HTTPException(409, "Practice mode is not allowed for this question")
@@ -70,6 +80,7 @@ async def create_session(payload: SessionCreate, current_user: CurrentUserDep, i
             )
             for item in items:
                 await db.execute("insert into public.responses (session_id,question_item_id,seq) values ($1,$2,$3)", session_id, item["id"], item["seq"])
+        await record_event(db, user_id=current_user.id, event_name="practice_started", anonymous_user_key=anonymous_key(current_user.id), properties={"exam": question["exam"], "task_type": question["task_type"], "mode": payload.mode, "prompt_version": snapshot["prompt_version"], "rubric_version": snapshot["rubric_version"]})
         return JSONResponse(status_code=201, content=await session_payload(db, session_id, current_user.id))
     finally:
         await db.close()

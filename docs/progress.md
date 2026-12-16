@@ -163,3 +163,13 @@
 - 联调修复：REST/WS 前缀、Redis bytes、reloader 端口残留、CORS 本地 origins、队列提前取消和 task_done 缺失。
 - 验证：后端 25 项 pytest、真实 MOSS 双工与持久化、前端 23 项测试与构建通过。可见浏览器打断/重连仍需人工验收，不宣称 M3 全部完成。
 - 下一步：M4 质量/成本/额度/埋点与 M5 安全、部署、隐私、负载和最终验收。
+
+## M4 额度、检索与成本质量硬化（2026-12-16）
+
+- 新增 `analytics_events` migration 与 RLS，埋点只保留 exam/task/mode/version/latency/failure 等白名单字段；匿名 key 稳定但不保存原 UUID、音频、完整转写或邮箱。
+- 每月 3 次分析、2 次 5 分钟实时额度已接入；超限 429。会话/上传/realtime ticket 增加 60 秒用户限流。
+- practice_started/practice_submitted/report_completed/report_viewed/retry_started/recording_deleted/feedback_rated 已接入。
+- 检索金标 10 条真实执行：Recall@5=100%（10/10），MRR=0.9500。
+- `cost_report.py` 只汇总真实 usage；测试用户级联删除后当前无 retained usage，明确不估算金额或毛利。
+- `calibration_metrics.py` 只计算已有人工仲裁与模型分的 MAE、容差一致率、Spearman 与 bias；空样本明确拒绝宣称 §6.7 通过。
+- 验证：后端 31 项 pytest、前端 23 项测试与构建通过。下一步 M5 部署、隐私、安全、负载与最终验收。

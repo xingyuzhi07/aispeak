@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.json_values import parse_json
 from app.core.security import CurrentUserDep
 from app.core.supabase import get_admin_supabase
+from app.services.analytics import anonymous_key, record_event
 
 router = APIRouter(tags=["reports and retries"])
 
@@ -65,6 +66,7 @@ async def get_report(report_id: UUID, current_user: CurrentUserDep) -> dict:
         transcripts = await db.fetch("select transcript from public.responses where session_id=$1 order by seq", row["session_id"])
         row_dict = dict(row)
         row_dict["transcript"] = "\n".join(item["transcript"] for item in transcripts if item["transcript"])
+        await record_event(db, user_id=current_user.id, event_name="report_viewed", anonymous_user_key=anonymous_key(current_user.id), properties={"exam": row["exam"], "task_type": row["task_type"]})
         return {**report_payload(row_dict), "exam": row["exam"], "task_type": row["task_type"], "title": row["title"]}
     finally:
         await db.close()
@@ -126,6 +128,7 @@ async def retry_session(session_id: UUID, current_user: CurrentUserDep, idempote
                    select $1,question_item_id,seq from public.responses where session_id=$2 order by seq""",
                 new_id, session_id,
             )
+        await record_event(db, user_id=current_user.id, event_name="retry_started", anonymous_user_key=anonymous_key(current_user.id), properties={"mode": "retry"})
         return JSONResponse(status_code=201, content={"id": str(new_id), "retry_of_session_id": str(session_id), "retry_focus_dimension": focus, "status": "ready"})
     finally:
         await db.close()
@@ -147,6 +150,7 @@ async def delete_recording(recording_id: UUID, current_user: CurrentUserDep) -> 
         async with db.transaction():
             await db.execute("update public.recordings set upload_status='deleted',deleted_at=now() where id=$1", recording_id)
             await db.execute("update public.practice_sessions set status='cancelled',updated_at=now() where id=$1 and status in ('processing','submitted','uploading')", row["session_id"])
+        await record_event(db, user_id=current_user.id, event_name="recording_deleted", anonymous_user_key=anonymous_key(current_user.id), properties={})
     finally:
         await db.close()
 
@@ -166,6 +170,7 @@ async def submit_feedback(report_id: UUID, payload: FeedbackCreate, current_user
             "insert into public.report_feedback (report_id,user_id,rating,comment) values ($1,$2,$3,$4) returning id",
             report_id, current_user.id, payload.rating, payload.comment,
         )
+        await record_event(db, user_id=current_user.id, event_name="feedback_rated", anonymous_user_key=anonymous_key(current_user.id), properties={"mode": str(payload.rating)})
         return {"id": str(feedback_id), "status": "recorded"}
     finally:
         await db.close()

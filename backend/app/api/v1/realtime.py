@@ -6,6 +6,8 @@ from arq import ArqRedis
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from app.core.config import get_settings
 from app.core.realtime_tickets import consume_ticket, issue_ticket, release_active, refresh_active
+from app.core.rate_limit import enforce_rate_limit
+from app.services.quotas import assert_realtime_quota
 from app.core.security import CurrentUserDep
 from app.integrations.moss_live import relay_realtime
 
@@ -77,6 +79,8 @@ async def create_realtime_ticket(session_id: UUID, current_user: CurrentUserDep)
             raise HTTPException(409, "Session is not ready for realtime")
         redis = ArqRedis.from_url(get_settings().redis_url)
         try:
+            await assert_realtime_quota(db, current_user.id)
+            await enforce_rate_limit(redis, str(current_user.id), "realtime-ticket")
             ticket = await issue_ticket(redis, current_user.id, session_id)
         except RuntimeError as exc:
             if str(exc) == "REALTIME_CONCURRENT_LIMIT":

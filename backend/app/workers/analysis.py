@@ -12,6 +12,7 @@ from app.services.audio import inspect_audio
 from app.services.rag import EmbeddingClient, RagService, build_retrieval_query
 from app.services.scoring import ielts_practice_estimate, objective_metrics, validate_candidate
 from app.services.transcription import FasterWhisperAsrAdapter
+from app.services.analytics import anonymous_key, record_event
 
 async def mark_job_succeeded(db, job_id) -> None:
     await db.execute("update public.analysis_jobs set status='succeeded',locked_at=null,updated_at=now() where id=$1", job_id)
@@ -129,6 +130,7 @@ async def analyze_session(ctx, session_id: str) -> None:
                     )
                     await db.execute("update public.practice_sessions set status='completed',completed_at=now(),updated_at=now() where id=$1", session_id)
                     await db.execute("update public.responses set status='scored' where session_id=$1", session_id)
+                await record_event(db, user_id=session["user_id"], event_name="report_completed", anonymous_user_key=anonymous_key(session["user_id"]), properties={"exam": question["exam"], "task_type": question["task_type"], "model_version": usage["model"], "rubric_version": session["rubric_version"], "prompt_version": session["prompt_version"]})
                 await mark_job_succeeded(db, job["id"])
         except RetryableUpstreamError as exc:
             if job["attempt_count"] >= job["max_attempts"]:
