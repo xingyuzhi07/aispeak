@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     embedding_base_url: str
     embedding_model: str = "BAAI/bge-m3"
     embedding_dim: int = 1024
+    whisper_model_path: str = "small"
     cors_origins: list[str] = ["http://localhost:5173"]
 
     @property

@@ -573,7 +573,7 @@ effective_from: 2026-12-15
 
 目标：不接实时语音，先把 **"选真题 → 设备检测 → 录音 → 上传 → 异步分析 → 报告 → 针对复练"** 跑通。这一章做完，你的项目就已经能演示了。
 
-> **当前执行状态（2026-12-16，v2.14）**：上传切片、worker、评分与报告接口已实现。worker 包含条件抢占、幂等、重试、补偿和删除后停止；ffprobe 真实 WAV 检查通过，后端 23 项单测通过。真实 ASR、Embedding 检索和 DeepSeek 分析尚未执行，因此没有真实报告，M2 仍未完成。下一步先实测本地 ASR，再单独授权最小 RAG/DeepSeek 调用并联调前端闭环。
+> **当前执行状态（2026-12-16，v2.15）**：上传、worker、评分、报告接口和本地 ASR 已完成。faster-whisper small 已直接下载到项目外目录并真实转写英文 WAV，模型路径通过 `WHISPER_MODEL_PATH` 配置。RAG Embedding 检索和 DeepSeek 分析尚未执行，需要单独授权各一次（校验失败时允许 DeepSeek 再修复一次）；真实报告生成前 M2 仍未完成。
 
 ```text
 浏览器（Vue）                         FastAPI                      Worker（arq）             外部

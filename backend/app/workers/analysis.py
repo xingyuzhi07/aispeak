@@ -156,7 +156,7 @@ async def reconcile_queued_jobs(ctx) -> None:
 async def startup(ctx) -> None:
     settings = get_settings()
     ctx["storage"] = get_admin_supabase().storage
-    ctx["transcripts"] = FasterWhisperAsrAdapter()
+    ctx["transcripts"] = FasterWhisperAsrAdapter(settings.whisper_model_path)
     ctx["deepseek"] = DeepSeekAnalyzer(settings.deepseek_api_key, settings.deepseek_base_url, settings.deepseek_model)
     ctx["rag"] = RagService(None, EmbeddingClient(settings.embedding_api_key, settings.embedding_base_url, settings.embedding_model, settings.embedding_dim))
     ctx["lock"] = ArqRedis.from_url(settings.redis_url)

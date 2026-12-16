@@ -128,3 +128,11 @@
 - 新增报告列表/详情、失败重试、completed 复练（新 session + retry_of + 第一优先维度）、录音删除和报告 1–5 分反馈。复练不覆盖旧报告。
 - 验证：后端 23 项 pytest 通过，worker/cron 导入通过，前端 23 项测试与构建通过。尚未执行真实 ASR、Embedding 检索或 DeepSeek 分析，因此没有真实报告。
 - 下一步：安装 faster-whisper 并实测本地转写；随后单独授权一次 RAG Embedding 与一次 DeepSeek 分析（如需修复最多再 1 次）后才能执行真实 worker 联调。
+
+## M2 本地 ASR 实测（2026-12-16）
+
+- 已通过 `uv add --project backend faster-whisper` 安装并锁定依赖。
+- Hugging Face 默认下载连接重置，镜像 API 又遇短期 429；改用直接文件 URL 下载 config/tokenizer/vocabulary/model.bin 到项目外 `C:\Users\45441\Desktop\whisper-small`，无系统代理或全局配置修改。
+- 本地 faster-whisper small 已真实转写 `input_16k.wav`，输出与合成英文一致：`Welcome to this English speaking practice...different cultures every day.` 未使用 Mock 或云端 ASR。
+- 新增 `WHISPER_MODEL_PATH` 配置，worker 与 `spikes/asr_smoke.py` 均从后端环境读取；示例默认 `small`，本机使用项目外模型目录。
+- 验证：后端 23 项 pytest、前端 23 项测试与构建通过。下一步需单独授权 1 次 RAG Embedding 和 1 次 DeepSeek 分析（仅校验失败时允许再修复 1 次），然后执行真实 worker 联调。
