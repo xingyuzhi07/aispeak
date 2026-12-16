@@ -1,0 +1,43 @@
+from uuid import uuid4
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from app.api.v1 import health
+from app.core.config import get_settings
+
+settings = get_settings()
+app = FastAPI(title="AISpeak API", version="1.0.0", max_body_size=1_000_000)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+)
+app.include_router(health.router, prefix="/api/v1")
+
+ERROR_CODES = {
+    401: "UNAUTHENTICATED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    409: "SESSION_STATE_CONFLICT",
+    429: "RATE_LIMITED",
+    503: "UPSTREAM_UNAVAILABLE",
+}
+
+@app.exception_handler(HTTPException)
+async def http_problem(request: Request, exc: HTTPException) -> JSONResponse:
+    code = ERROR_CODES.get(exc.status_code, "HTTP_ERROR")
+    return JSONResponse(
+        status_code=exc.status_code,
+        media_type="application/problem+json",
+        content={
+            "type": f"https://api.aispeak.example/problems/{code.lower().replace('_', '-')}",
+            "title": "Request failed",
+            "status": exc.status_code,
+            "code": code,
+            "detail": str(exc.detail),
+            "request_id": request.headers.get("x-request-id", f"req_{uuid4().hex[:16]}"),
+            "retryable": exc.status_code >= 500 or exc.status_code == 429,
+        },
+    )

@@ -287,6 +287,8 @@ ffmpeg -i 你的测试音频.m4a -ar 16000 -ac 1 -c:a pcm_s16le spikes/input_16k
 
 目标：数据库建好、后端能启动、前端能注册登录、题库里有题、知识库能入库。**这一步不碰录音和评分。**
 
+> **当前执行状态（2026-12-16，v2.9）**：架构/API 契约、三个 migration 和 FastAPI 骨架已完成。14 张 P0 表全部启用 RLS，直接业务读取已验证拒绝；后端 6 项单测和真实 health/ready/docs 均通过。题库、rubric、真实 Auth 与知识入库仍在推进，`docs/m1-checklist.md` 全部完成前不得宣称 M1 完成。migration 和 Supabase 配置已由助手通过 SQL/API 执行，不需要用户逐项点击控制台。
+
 ### 3.1 冻结架构与接口契约（Kimi 出方案）
 
 切到 **Kimi**，提示词：

@@ -1,0 +1,31 @@
+# AISpeak P0 API 契约
+
+统一前缀 `/api/v1`。成功直接返回声明类型；错误使用 `application/problem+json`，字段为 `type/title/status/code/detail/request_id/retryable`。JWT 来自 Supabase Auth，长期 JWT 不得放进 WS URL。
+
+| 方法 | 路径 | 请求体 / 关键输入 | 成功 | JWT | 幂等 / 权限 |
+|---|---|---|---|---|---|
+| GET | `/health/live` `/health/ready` | 无；ready 只查 DB/Redis | 200；依赖失败 503 | 否 | 不调用付费模型 |
+| GET / PATCH | `/me` | PATCH：考试、目标、日期、反馈语言 | 200 | 是 | 只读写当前用户 |
+| GET | `/questions` | exam/task/topic/difficulty/cursor | 200 | 是 | 只返回 published + current |
+| GET | `/questions/{id}` | 路径 ID | 200 | 是 | 未提交不泄漏 reference_answer |
+| POST | `/sessions` | question_id、mode；`Idempotency-Key` 必填 | 201 / 200 | 是 | 同用户同 key 返回同会话；规则由服务端生成 |
+| GET | `/sessions/{id}` | 路径 ID | 200 | 是 | owner；他人资源按 404 |
+| POST | `/sessions/{id}/realtime-ticket` | 无 | 201，30 秒单次 ticket | 是 | owner、状态、额度、并发校验 |
+| POST | `/responses/{id}/upload-url` | 白名单 mime_type | 201，path/token/expires_in | 是 | owner；路径由服务端生成 |
+| POST | `/responses/{id}/submit` | 已上传对象；`Idempotency-Key` | 202 processing | 是 | 事务校验对象/状态/归属；唯一 job，不重复扣费 |
+| POST | `/sessions/{id}/retry-analysis` | 失败会话 | 202 | 是 | owner；重新入队不重复扣费 |
+| POST | `/sessions/{id}/retry` | 可选 focus dimension | 201 | 是 | 新 session 与新幂等键；保留旧报告 |
+| GET | `/reports` | cursor / 筛选 | 200 | 是 | 只列当前用户 |
+| GET | `/reports/{id}` | 路径 ID | 200 | 是 | owner；证据与引用白名单 |
+| DELETE | `/recordings/{id}` | 路径 ID | 204 | 是 | owner；对象与签名 URL 失效 |
+| DELETE | `/me` | 删除确认 | 202 | 是 | 可审计删除流程，不立即伪装完成 |
+
+固定错误 code：`UNAUTHENTICATED`、`FORBIDDEN`、`NOT_FOUND`、`SESSION_STATE_CONFLICT`、`RECORDING_INVALID`、`UNSCORABLE`、`RATE_LIMITED`、`UPSTREAM_UNAVAILABLE`、`ANALYSIS_FAILED`。
+
+## WebSocket
+
+路径：`/ws/realtime/{session_id}?ticket=<single-use-ticket>`。ticket 为随机 256 bit，不是 JWT；Redis 只存 SHA-256 摘要并以 `GETDEL` 原子消费，绑定 user_id + session_id。上行 16kHz 单声道 S16LE，建议 20ms/640 bytes；下行按协商默认 48kHz 单声道 PCM。只转发白名单 action，保存最终转写、provider_session_id 与 usage。
+
+## 当前无待确认产品决策
+
+沿用 PRD 最简单实现：状态轮询采用 2 秒起步、最高 10 秒退避；失败分析由 worker 自动重试，超限后用户手动重新入队；复练创建新会话，不覆盖旧报告。任何新增范围仍需回到 PRD 评审。

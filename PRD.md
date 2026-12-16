@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.8  
+**版本**：v2.9  
 **日期**：2026-12-16  
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.9 变更记录（2026-12-16）**：完成 M1 架构/API 契约、三个 Supabase migration 与 FastAPI 骨架。已创建 14 张 P0 表并全部启用 RLS，验证直接业务读取拒绝、私有桶与混合检索函数；后端 6 项单测和真实 health/ready/docs 均通过。题库、rubric、真实 Auth 与知识入库仍在推进，不提前宣称 M1 完成。
+>
 > **v2.8 变更记录（2026-12-16）**：M0 四条真实链路全部通过：DeepSeek JSON/evidence 与实际 token、MOSS 双工 PCM/session.closed usage、Supabase JWKS/扩展/私有桶/signed-upload grant、BGE-M3 双语句 1024 维。已通过 SQL/API 完成 Supabase 扩展与私有桶配置，记录 Email provider 状态；M0 证据见 `docs/m0-checklist.md`，下一阶段进入 M1。
 >
 > **v2.7 变更记录（2026-12-16）**：修正自主执行边界：用户级 Python/依赖安装、模板实例、测试音频、Redis 便携方案和可由 SQL/CLI 完成的 Supabase 配置由助手直接执行。已安装 Python 3.11 与后端依赖、生成测试音频、创建留空 `.env`、跑通本机 Redis；真实模型与 Supabase 验证仍待用户填入授权配置，不提前宣称 M0 通过。
@@ -2262,7 +2264,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.8，2026-12-16）**：M0 已通过。DeepSeek 返回合法 JSON 与连续转写 evidence，实际 `deepseek-flash` 输入 225 / 输出 183 tokens；MOSS attach/update、转写、下行 PCM 和 `session.closed.data.usage` 均已收到；Supabase JWKS、数据库连接、vector/pg_trgm、私有 recordings bucket 与 signed-upload grant 均验证成功；BGE-M3 的中英文向量均为 1024 维。证据与异常修复记录见 `docs/m0-checklist.md`。现在允许按 M1 冻结接口与 migration；开发环境邮件自动确认关闭，试点前必须按 AUTH-1 恢复真实邮箱验证。
+**当前实施状态（v2.9，2026-12-16）**：M0 已通过，M1 基础文件组已完成。`docs/architecture.md`、`docs/api-contract.md` 已冻结；三个 migration 已在 Supabase 执行，14 张 P0 表全部启用 RLS，`authenticated` 直接业务读取被拒绝，混合检索函数与私有 recordings bucket 可用。FastAPI 6 项单测通过，`/api/v1/health/live`、`/api/v1/health/ready`、`/docs` 均返回 200，数据库与 Redis 就绪。下一阶段继续题库/rubric、真实 Auth 与知识库入库；只有全部满足 `docs/m1-checklist.md` 才能宣称 M1 完成。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2315,4 +2317,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.6 | 2026-12-16 | 测试 | 增加 M0 四个真实验证脚本、环境模板、后端依赖清单与 M0 清单；真实链路尚未执行 | `backend/`、`frontend/.env.example`、`spikes/`、`scripts/check_env.py`、`docs/m0-checklist.md`、`docs/progress.md`、`PRD.md` | 4 个脚本 `py_compile` 通过；`pyproject.toml` 解析通过；环境检查报告缺失 20 项；前端 23 项测试与构建通过；无外部调用 |
 | v2.7 | 2026-12-16 | 文档 | 修正自主执行边界并完成 Python 3.11、后端依赖、测试音频、留空 `.env` 与本机 Redis；真实外部链路仍待授权 | `AGENTS.md`、`backend/pyproject.toml`、`backend/uv.lock`、`scripts/check_env.py`、`docs/m0-checklist.md`、`docs/progress.md`、`PRD.md`、`AISpeak-零基础实施手册.md` | 后端依赖导入通过；音频格式检查通过；Redis ping/读写/GETDEL 通过；环境检查缺失 9 项；前端 23 项测试与构建通过；无外部模型调用 |
 | v2.8 | 2026-12-16 | 测试 | M0 四条真实链路全部通过，完成 Supabase 扩展、私有桶与 signed-upload grant，进入 M1 | `spikes/`、`docs/m0-checklist.md`、`docs/progress.md`、`PRD.md`、`AISpeak-零基础实施手册.md` | DeepSeek 225/183 tokens 且 evidence 合法；MOSS usage 21592ms、PCM 184320B；Supabase JWKS/扩展/私有桶/grant；BGE `[1024,1024]`；前端回归测试与构建 |
+| v2.9 | 2026-12-16 | 功能 | 完成 M1 架构/API 契约、三个 migration 和 FastAPI 骨架，建立 14 张 RLS 保护表 | `docs/architecture.md`、`docs/api-contract.md`、`docs/m1-checklist.md`、`supabase/migrations/`、`backend/app/`、`backend/tests/`、`docs/progress.md`、`PRD.md` | 后端 6 项 pytest 通过；live/ready/docs 实测 200；14 表 RLS 全启用；authenticated 直读拒绝；前端 23 项测试与构建通过 |
 

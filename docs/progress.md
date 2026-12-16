@@ -73,3 +73,12 @@
 - Supabase：配置 URL 原带 `/rest/v1`，已在脚本和本机 `.env` 归一化，不重改密钥。JWKS 返回 1 个非对称公钥；asyncpg 连接成功。通过 SQL 启用 vector/pg_trgm，通过 Storage API 创建私有 recordings bucket（25 MiB、4 种音频 MIME），signed-upload grant 成功且 token 未打印、未上传文件。Email provider 已开启；邮件自动确认关闭，试点前必须恢复真实验证。
 - Embedding：`BAAI/bge-m3` 的中英文输入分别返回 1024 维向量，结果为 `[1024, 1024]`，未打印向量。
 - 结果：`docs/m0-checklist.md` 四项全部勾选，M0 通过，允许进入 M1。下一步按手册 §3 编写 architecture/API contract、migration 与 FastAPI 骨架；不调用额外付费模型。
+
+## M1 架构、migration 与 FastAPI 骨架（2026-12-16）
+
+- 新增 `docs/architecture.md`、`docs/api-contract.md` 和 `docs/m1-checklist.md`，明确 P0 模块、接口、错误码、权限和当前边界。
+- 新增并依次执行 `supabase/migrations/0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`。public 共 14 张表，RLS 全部启用；public/storage 共 8 条策略，`match_knowledge_chunks` 已创建。小数据阶段暂不创建 HNSW，待首批入库与召回验证后再评估。
+- 权限验证：`set role authenticated` 后直读 `practice_sessions` 被 `InsufficientPrivilegeError` 拒绝，未降低 PRD 默认业务表权限。
+- 新增 FastAPI 配置、JWKS 验证、problem+json 错误处理和健康检查；`/api/v1/health/live`、`/api/v1/health/ready`、`/docs` 实测均 200，DB/Redis ready。
+- 测试：后端 6 项 pytest 通过；修复 uv package=false 的 pytest 导入路径，并补齐 FastAPI CLI 所需 `__init__.py`。前端 23 项测试与构建通过。
+- 下一步：自建题库与 rubric、真实 Supabase Auth、知识文档与 ingest/query。知识库批量 Embedding 未获额外调用授权前不执行，不伪称 M1 全部完成。
