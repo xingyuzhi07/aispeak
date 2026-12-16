@@ -14,16 +14,53 @@ const email = ref('demo@aispeak.cn')
 const password = ref('aispeak')
 const showPassword = ref(false)
 const resetSent = ref(false)
+const submitting = ref(false)
+const authError = ref('')
+const authNotice = ref('')
 const title = computed(() => view.value === 'login' ? '欢迎回来，继续开口' : view.value === 'register' ? '从第一次有效练习开始' : '找回你的账号')
+const serviceText = computed(() => auth.serviceStatus === 'connected' ? 'Supabase 已连接' : auth.serviceStatus === 'checking' ? '正在检查 Supabase 服务' : auth.serviceStatus === 'unavailable' ? '服务未连接 · 可使用本地演示' : '本地演示模式')
 watch(() => route.query.mode, (mode) => { if (mode === 'register') view.value = 'register' })
-function submit() {
+void auth.initialize()
+function submitDemo() {
+  if (view.value === 'register') auth.register(email.value)
+  else auth.login(email.value)
+  void router.push(redirectTarget(route.query.redirect))
+}
+async function submit() {
   if (view.value === 'forgot') {
     resetSent.value = true
     return
   }
-  if (view.value === 'register') auth.register(email.value)
-  else auth.login(email.value)
-  router.push(redirectTarget(route.query.redirect))
+  if (!auth.isSupabaseConfigured) {
+    submitDemo()
+    return
+  }
+  submitting.value = true
+  authError.value = ''
+  authNotice.value = ''
+  try {
+    if (view.value === 'register') {
+      const requiresConfirmation = await auth.registerWithSupabase(email.value, password.value)
+      if (requiresConfirmation) {
+        authNotice.value = '注册已提交。请先检查邮箱并完成验证，再返回登录；未验证邮箱不能创建练习。'
+        return
+      }
+    } else await auth.loginWithSupabase(email.value, password.value)
+    await router.push(redirectTarget(route.query.redirect))
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    authError.value = message.includes('Email not confirmed')
+      ? '邮箱尚未验证，请先完成邮件确认。'
+      : message.includes('Invalid login credentials')
+        ? '邮箱或密码不正确，请重新输入。'
+        : message.includes('User already registered')
+          ? '该邮箱已注册，请直接登录。'
+          : message.includes('rate limit')
+            ? '请求过于频繁，请稍后重试。'
+            : '登录服务暂不可用，请稍后重试，或使用下方本地演示。'
+  } finally {
+    submitting.value = false
+  }
 }
 </script>
 
@@ -48,10 +85,12 @@ function submit() {
           <label v-if="view !== 'forgot'"><span>密码</span><div class="input-shell"><LockKeyhole :size="18" /><input v-model="password" :type="showPassword ? 'text' : 'password'" :autocomplete="view === 'login' ? 'current-password' : 'new-password'" required minlength="6" placeholder="至少 6 位字符" /><button type="button" :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="17" /><Eye v-else :size="17" /></button></div></label>
           <div v-if="view === 'login'" class="login-options"><label><input type="checkbox" checked /> 记住我</label><button type="button" @click="view = 'forgot'">忘记密码？</button></div>
           <label v-if="view === 'register'" class="consent"><input type="checkbox" required /><span>我已阅读并同意服务说明与<RouterLink to="/profile">隐私政策</RouterLink>，并了解录音将用于练习分析。</span></label>
-          <button class="button button--primary button--wide login-submit" type="submit">{{ view === 'login' ? '进入 AISpeak爱说' : view === 'register' ? '创建账号并开始' : '生成演示重置说明' }} <ArrowRight :size="18" /></button>
+          <button class="button button--primary button--wide login-submit" type="submit" :disabled="submitting">{{ submitting ? '正在验证…' : view === 'login' ? '进入 AISpeak爱说' : view === 'register' ? '创建账号并开始' : '生成演示重置说明' }} <ArrowRight :size="18" /></button>
+          <p v-if="authError" class="auth-error" role="alert">{{ authError }}</p>
+          <p v-if="authNotice" class="reset-success" role="status"><Check :size="15" /> {{ authNotice }}</p>
           <p v-if="resetSent" class="reset-success" role="status"><Check :size="15" /> 演示重置说明已生成；当前不会发送邮件，正式环境需接入服务器。</p>
         </form>
-        <div v-if="view !== 'forgot'" class="demo-note"><span>前端界面演示</span><p>已预填演示账号，直接点击即可体验；登录状态仅保存在本机浏览器，不代表真实账号或云端同步。</p></div>
+        <div v-if="view !== 'forgot'" class="demo-note"><span>{{ serviceText }}</span><p v-if="auth.isSupabaseConfigured">真实登录由 Supabase 验证；下方“使用本地演示账号”只用于服务降级，不代表真实账号或云端同步。</p><p v-else>已预填演示账号，直接点击即可体验；登录状态仅保存在本机浏览器，不代表真实账号或云端同步。</p><button type="button" class="demo-login" @click="submitDemo">使用本地演示账号</button></div>
         <p class="auth-switch">{{ view === 'login' ? '还没有账号？' : view === 'register' ? '已经有账号？' : '想起密码了？' }} <button @click="view = view === 'login' ? 'register' : 'login'; resetSent = false">{{ view === 'login' ? '免费注册' : '返回登录' }}</button></p>
       </div>
       <footer><RouterLink to="/profile">隐私政策</RouterLink><span>·</span><button @click="router.push('/')">查看产品演示</button><span>·</span><p>仅限 18 岁以上用户</p></footer>
@@ -115,6 +154,8 @@ function submit() {
 .demo-note span { color: var(--forest); font-size: 12px; font-weight: 700; }
 .demo-note p { margin-top: 5px; color: var(--text-soft); font-size: 11px; line-height: 1.75; }
 .reset-success { display: flex; align-items: center; gap: 6px; padding: 13px; border-radius: 9px; color: var(--success); background: var(--mint-soft); font-size: 12px; line-height: 1.7; }
+.auth-error { padding: 12px 13px; border-radius: 9px; color: var(--danger); background: #fff0eb; font-size: 12px; line-height: 1.7; }
+.demo-login { margin-top: 10px; padding: 0; border: 0; color: var(--forest); background: transparent; font-size: 11px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .auth-switch { margin-top: 25px; color: var(--muted); font-size: 13px; text-align: center; }
 .auth-switch button { font-size: 13px; }
 .login-form-panel > footer { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 42px; color: var(--muted); font-size: 11px; }

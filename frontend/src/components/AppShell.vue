@@ -99,7 +99,7 @@ onUnmounted(() => {
       <header class="topbar">
         <div><p class="topbar__crumb">AISpeak爱说 / 学习空间</p><strong>{{ pageTitle }}</strong></div>
         <div class="topbar__actions">
-          <span class="demo-badge"><i /> 前端演示</span>
+          <span class="demo-badge"><i /> {{ auth.isRealSession ? 'Supabase 已连接' : '本地演示' }}</span>
           <div class="notification-wrap">
             <button class="icon-button" aria-label="查看通知" :aria-expanded="showNotifications" @click="toggleNotifications"><Bell :size="19" /></button>
             <div v-if="showNotifications" class="notification-popover">
@@ -113,7 +113,7 @@ onUnmounted(() => {
           <div v-if="auth.isLoggedIn" ref="userMenuWrap" class="user-menu-wrap">
             <button ref="userMenuButton" class="avatar-menu-trigger" aria-label="打开用户菜单" aria-haspopup="menu" :aria-expanded="showUserMenu" @click="toggleUserMenu"><UserAvatar :size="36" /></button>
             <div v-if="showUserMenu" class="user-menu" role="menu" aria-label="用户菜单">
-              <div class="user-menu__identity"><strong>{{ auth.user?.nickname }}</strong><span>本机演示账号</span></div>
+              <div class="user-menu__identity"><strong>{{ auth.user?.nickname }}</strong><span>{{ auth.isRealSession ? 'Supabase 云端账号' : '本机演示账号' }}</span></div>
               <RouterLink to="/profile" role="menuitem" @click="showUserMenu = false"><UserRound :size="16" /> 查看资料</RouterLink>
               <RouterLink to="/profile?avatar=1" role="menuitem" @click="showUserMenu = false"><ImagePlus :size="16" /> 更换头像</RouterLink>
               <button role="menuitem" @click="logout"><LogOut :size="16" /> 退出登录</button>

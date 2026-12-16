@@ -103,7 +103,7 @@ watch(() => route.query.avatar, (value) => {
     <section class="profile-heading"><p class="eyebrow">PERSONAL CENTER</p><h1>个人中心</h1><p>管理你的练习节奏、收藏、偏好与本机演示数据。</p></section>
 
     <section class="profile-card profile-section">
-      <div class="identity"><button ref="identityAvatarButton" class="identity-avatar-button" aria-label="查看或更换头像" @click="openAvatarDialog"><UserAvatar :size="76" /></button><div><h2>{{ auth.user?.nickname }}</h2><p>{{ maskedEmail }}</p><span>前端演示账号 · 非云端登录</span></div></div>
+      <div class="identity"><button ref="identityAvatarButton" class="identity-avatar-button" aria-label="查看或更换头像" @click="openAvatarDialog"><UserAvatar :size="76" /></button><div><h2>{{ auth.user?.nickname }}</h2><p>{{ maskedEmail }}</p><span>{{ auth.isRealSession ? 'Supabase 云端账号' : '前端演示账号 · 非云端登录' }}</span></div></div>
       <div class="identity-actions"><button class="button button--secondary button--small" @click="openAvatarDialog"><ImagePlus :size="14" /> 更换头像</button><button class="button button--secondary button--small" @click="openEditor"><Pencil :size="14" /> 编辑资料</button><button class="button button--secondary button--small" @click="logout"><LogOut :size="14" /> 退出登录</button></div>
       <div class="profile-stats"><article><span>累计练习天数</span><strong>{{ activity.practicedDays }}<small>天</small></strong></article><article><span>累计有效时长</span><strong>{{ totalTime }}</strong></article><article><span>累计完成次数</span><strong>{{ activity.totalCompleted }}<small>次</small></strong></article><article><span>当前备考目标</span><strong>{{ form.exam }} · {{ form.target }}</strong></article></div>
       <p class="demo-caption">活动统计为本机数据；界面中的历史报告与备考目标为演示内容。</p>

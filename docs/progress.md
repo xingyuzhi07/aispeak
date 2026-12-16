@@ -99,3 +99,13 @@
 - 新增 8 篇自建/官方参考知识文档和 `scripts/ingest_knowledge.py`、`query_knowledge.py`。dry-run 通过：8 篇、16 块，front-matter、分块、checksum/content_hash、1024 维检查与幂等跳过逻辑已准备，未调用 API。
 - 完整入库需要 8 次 Embedding 调用（每篇 2 块），随后查询需要 1 次，共 9 次。当前用户只授权过 M0 最小样本，故暂停在费用授权点，不宣称知识已入库或 M1 完成。
 - 验证：后端 9 项 pytest、知识 dry-run、前端 23 项测试与构建通过。下一步获得本次 9 次调用授权后执行 ingest、重复运行验证幂等，再用一次查询验证来源与召回。
+
+## M1 完成：知识入库、题库 API 与真实前端会话（2026-12-16）
+
+- 知识入库：首次每篇调用后因 SQL 少传 checksum 参数而在写事务前失败；修正后改为一次批量请求处理全部 16 块，8 篇文档逐篇事务写入成功。最后执行一次真实查询，共 3 次 Embedding 调用，未超过用户授权的 9 次。
+- 幂等：重复执行 `--batch` 显示写入 0、跳过 8，未再次调用 Embedding；数据库确认 8 篇、16 块、统一 `BAAI/bge-m3`。
+- 检索：`Part 2 如何展开到两分钟` 返回 6 条，包含 Part 2 策略、官方格式与共享复练方法，均有来源和 RRF 分数。
+- 题库：新增 `/questions`，只返回 published/current 和必要字段；真实用户联调返回 6 套 guided 内容，子题完整且 reference_answer 不返回。后端测试增至 11 项并全部通过。
+- 前端：安装 `@supabase/supabase-js`，新增真实 session 初始化、自动续期、路由异步守卫、登录/注册与本地演示入口、服务状态和题库 API 映射。Node 测试环境强制走本地演示，保留原 23 项断言。
+- 浏览器验证：无会话时登录页显示“Supabase 已连接”和本地演示按钮。修复无会话分支未结束 checking 的问题，并为会话检查增加 8 秒超时降级。
+- 最终验证：后端 11 项 pytest、前端 23 项测试与构建通过；`docs/m1-checklist.md` 全部完成。下一阶段进入 M2：会话创建、signed upload、submit/arq、转写、分析、报告和复练，不扩大 P1 范围。

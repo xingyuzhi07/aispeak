@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, BookOpen, Check, ChevronDown, Clock3, Search, ShieldCheck, SlidersHorizontal, Sparkles, Star, X } from '@lucide/vue'
 import QuestionCard from '../components/QuestionCard.vue'
-import { questions } from '../data/mock'
+import { questions as mockQuestions } from '../data/mock'
+import { fetchQuestions } from '../api/questions'
 import { usePracticeStore } from '../stores/practice'
 import { useFavoritesStore } from '../stores/favorites'
 import type { PracticeMode, Question } from '../types'
@@ -20,13 +21,17 @@ const difficulty = ref('全部难度')
 const search = ref('')
 const selected = ref<Question | null>(null)
 const selectedMode = ref<PracticeMode>('strict')
+const questions = ref<Question[]>([])
+const loading = ref(true)
+const loadError = ref('')
+const source = ref<'server' | 'demo'>('server')
 const exams = ['全部', 'IELTS', 'TOEFL'] as const
-const topics = ['全部话题', ...new Set(questions.map((item) => item.topic))]
+const topics = computed(() => ['全部话题', ...new Set(questions.value.map((item) => item.topic))])
 const modeNames = { strict: '严格模式', guided: '引导模式', free_chat: '自由对话' }
 const modeDescriptions = { strict: '正式计时，无提示，不可暂停或重录', guided: '作答后可获得追问与提示，提交前可重录', free_chat: '低压力自由表达，只提供学习建议' }
 
-const tasks = computed(() => ['全部题型', ...new Set(questions.filter((item) => exam.value === '全部' || item.exam === exam.value).map((item) => item.task))])
-const filtered = computed(() => questions.filter((item) => {
+const tasks = computed(() => ['全部题型', ...new Set(questions.value.filter((item) => exam.value === '全部' || item.exam === exam.value).map((item) => item.task))])
+const filtered = computed(() => questions.value.filter((item) => {
   const keyword = search.value.trim().toLowerCase()
   return (!onlyFavorites.value || favorites.isFavorite('question', item.id))
     && (exam.value === '全部' || item.exam === exam.value)
@@ -36,6 +41,21 @@ const filtered = computed(() => questions.filter((item) => {
     && (!keyword || `${item.title} ${item.titleZh} ${item.topic}`.toLowerCase().includes(keyword))
 }))
 
+async function loadQuestions() {
+  loading.value = true
+  try {
+    questions.value = await fetchQuestions()
+    source.value = 'server'
+    loadError.value = ''
+  } catch {
+    questions.value = mockQuestions
+    source.value = 'demo'
+    loadError.value = '题库服务未连接，当前显示本地演示题目；这些结果不代表已从服务端读取。'
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(loadQuestions)
 function setExam(value: '全部' | 'IELTS' | 'TOEFL') {
   exam.value = value
   task.value = '全部题型'
@@ -47,7 +67,7 @@ watch(() => route.query.exam, (value) => {
 })
 watch(() => route.query.question, (value) => {
   if (typeof value !== 'string') return
-  const question = questions.find((item) => item.id === value)
+  const question = questions.value.find((item) => item.id === value)
   if (question) openQuestion(question)
 })
 function favoritePayload(question: Question) {
@@ -81,7 +101,7 @@ function resetFilters() {
   <div class="questions-page page-enter">
     <section class="page-heading-row">
       <div><p class="eyebrow">PRACTICE LIBRARY</p><h1>找到适合你的那一次开口</h1><p class="page-subtitle">现行 IELTS 与 2026 新 TOEFL 题型，每一次练习都有明确目标。</p></div>
-      <div class="library-stat"><strong>50<small>+</small></strong><span>高质量任务<br />持续更新</span></div>
+      <div class="library-stat"><strong>{{ source === 'server' ? questions.length : '50+' }}</strong><span>{{ source === 'server' ? '套当前内容' : '高质量任务' }}<br />{{ source === 'server' ? '已授权题目' : '持续更新' }}</span></div>
     </section>
 
     <section class="filter-panel" aria-label="题库筛选">
@@ -99,7 +119,9 @@ function resetFilters() {
       </div>
     </section>
 
-    <div v-if="filtered.length" class="question-grid"><QuestionCard v-for="question in filtered" :key="question.id" :question="question" @select="openQuestion" /></div>
+    <p v-if="loadError" class="service-note" role="status">{{ loadError }}</p>
+    <section v-if="loading" class="empty-state"><h2>正在读取题库…</h2><p>正在确认真实服务状态，请稍候。</p></section>
+    <div v-else-if="filtered.length" class="question-grid"><QuestionCard v-for="question in filtered" :key="question.id" :question="question" @select="openQuestion" /></div>
     <section v-else class="empty-state"><span><Search :size="25" /></span><h2>{{ onlyFavorites ? '还没有符合条件的收藏题目' : '暂时没有匹配的题目' }}</h2><p>{{ onlyFavorites ? '点击题目卡片右上角星标，即可在本机收藏。' : '试试减少筛选条件，或搜索其他话题。' }}</p><button class="button button--primary" @click="resetFilters">清除全部筛选</button></section>
 
     <section class="library-note"><ShieldCheck :size="19" /><div><strong>只练习现行、已授权的内容</strong><p>TOEFL 题目均为 2026 新题型；所有内容标注来源与授权，不混入旧 Task 1–4 或来源不明的“机经”。</p></div></section>
@@ -153,6 +175,7 @@ function resetFilters() {
 .favorites-filter span { font-variant-numeric: tabular-nums; }
 .dialog-favorite { margin-bottom: 10px; color: #7c551d; }
 .question-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.service-note { margin-bottom: 18px; padding: 13px 16px; border: 1px solid #e4c78d; border-radius: 11px; color: var(--warning); background: #fff7e5; font-size: 12px; line-height: 1.7; }
 .empty-state { padding: 70px 20px; border: 1px dashed var(--line); border-radius: 16px; text-align: center; background: var(--surface); }
 .empty-state > span { display: inline-flex; padding: 15px; border-radius: 50%; color: var(--forest); background: var(--mint); }
 .empty-state h2 { margin-top: 18px; font-size: 18px; }

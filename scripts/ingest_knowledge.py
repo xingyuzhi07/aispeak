@@ -49,6 +49,7 @@ async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", help="仅处理 knowledge/ 下的一个相对路径")
     parser.add_argument("--dry-run", action="store_true", help="只检查文档与分块，不调用 API 或数据库")
+    parser.add_argument("--batch", action="store_true", help="将全部待入库分块合并为一次 Embedding 请求")
     args = parser.parse_args()
     paths = collect_documents(args.only)
     parsed = [(path, *parse_document(path)) for path in paths]
@@ -67,31 +68,41 @@ async def main() -> None:
     connection = await asyncpg.connect(env["DATABASE_URL"])
     inserted = skipped = 0
     try:
+        pending = []
         for path, metadata, chunks in parsed:
-            raw = path.read_bytes()
-            checksum = hashlib.sha256(raw).hexdigest()
+            checksum = hashlib.sha256(path.read_bytes()).hexdigest()
             existing = await connection.fetchval(
-                "select id from public.knowledge_documents where checksum=$1 and rubric_version=$2",
+                "select id from public.knowledge_documents where checksum=$1 and rubric_version is not distinct from $2",
                 checksum, metadata["rubric_version"],
             )
             if existing:
                 skipped += 1
-                continue
-            response = await client.embeddings.create(model=env["EMBEDDING_MODEL"], input=[chunk["content"] for chunk in chunks])
-            if len(response.data) != len(chunks):
-                raise RuntimeError(f"{path}: 返回向量数量不一致")
-            expected = int(env["EMBEDDING_DIM"])
-            if any(len(item.embedding) != expected for item in response.data):
-                raise RuntimeError(f"{path}: 向量维度不符合 {expected}")
+            else:
+                pending.append((path, metadata, chunks, checksum))
+        if args.batch and pending:
+            texts = [chunk["content"] for _, _, chunks, _ in pending for chunk in chunks]
+            response = await client.embeddings.create(model=env["EMBEDDING_MODEL"], input=texts)
+            embeddings = iter(response.data)
+            pending = [(path, metadata, chunks, checksum, [next(embeddings) for _ in chunks]) for path, metadata, chunks, checksum in pending]
+        elif not args.batch:
+            responses = []
+            for path, metadata, chunks, checksum in pending:
+                response = await client.embeddings.create(model=env["EMBEDDING_MODEL"], input=[chunk["content"] for chunk in chunks])
+                responses.append((path, metadata, chunks, checksum, list(response.data)))
+            pending = responses
+        expected = int(env["EMBEDDING_DIM"])
+        for path, metadata, chunks, checksum, embeddings in pending:
+            if len(embeddings) != len(chunks) or any(len(item.embedding) != expected for item in embeddings):
+                raise RuntimeError(f"{path}: 向量数量或维度不符合 {expected}")
             async with connection.transaction():
                 document_id = await connection.fetchval(
                     """insert into public.knowledge_documents (
                          title, source_url, license, exam, task_type, rubric_version, checksum, effective_from
                        ) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id""",
                     str(metadata["title"]), str(metadata["source_url"]), str(metadata["license"]),
-                    metadata.get("exam"), metadata.get("task_type"), metadata["rubric_version"], metadata["effective_from"],
+                    metadata.get("exam"), metadata.get("task_type"), metadata["rubric_version"], checksum, metadata["effective_from"],
                 )
-                for chunk, embedding in zip(chunks, response.data, strict=True):
+                for chunk, embedding in zip(chunks, embeddings, strict=True):
                     content_hash = hashlib.sha256((env["EMBEDDING_MODEL"] + chunk["content"]).encode()).hexdigest()
                     vector = "[" + ",".join(f"{value:.8f}" for value in embedding.embedding) + "]"
                     await connection.execute(

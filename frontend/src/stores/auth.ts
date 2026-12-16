@@ -1,6 +1,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import type { Session } from '@supabase/supabase-js'
 import { fallbackAvatar, getAvatarPreset } from '../data/avatars'
+import { isSupabaseConfigured, requireSupabase } from '../lib/supabase'
 import type { AvatarValue } from '../types'
 
 const STORAGE_KEY = 'aispeak-auth-v1'
@@ -9,6 +11,7 @@ const MAX_CUSTOM_AVATAR_LENGTH = 1_500_000
 export interface DemoUser { nickname: string; email: string }
 interface StoredAuth { isLoggedIn: true; user: DemoUser }
 type AvatarMap = Record<string, AvatarValue>
+type ServiceStatus = 'local' | 'checking' | 'connected' | 'unavailable'
 
 function readAuth(): DemoUser | null {
   try {
@@ -57,10 +60,67 @@ function avatarForUser(user: DemoUser | null): AvatarValue | null {
 }
 
 export const useAuthStore = defineStore('auth', () => {
-  const user = ref<DemoUser | null>(readAuth())
+  const user = ref<DemoUser | null>(isSupabaseConfigured ? null : readAuth())
   const avatar = ref<AvatarValue | null>(avatarForUser(user.value))
+  const ready = ref(!isSupabaseConfigured)
+  const mode = ref<'demo' | 'supabase'>(isSupabaseConfigured ? 'supabase' : 'demo')
+  const serviceStatus = ref<ServiceStatus>(isSupabaseConfigured ? 'checking' : 'local')
   const isLoggedIn = computed(() => user.value !== null)
+  const isRealSession = computed(() => mode.value === 'supabase' && serviceStatus.value === 'connected' && user.value !== null)
+  let initialization: Promise<void> | null = null
+  let listening = false
 
+  function applySession(session: Session | null) {
+    const email = session?.user.email
+    if (email) {
+      const metadata = session?.user.user_metadata as Record<string, unknown> | undefined
+      const nickname = typeof metadata?.nickname === 'string' && metadata.nickname.trim()
+        ? metadata.nickname.trim().slice(0, 40)
+        : email.split('@')[0].slice(0, 40) || '学习者'
+      user.value = { email, nickname }
+      avatar.value = avatarForUser(user.value)
+      mode.value = 'supabase'
+      serviceStatus.value = 'connected'
+    } else {
+      user.value = null
+      avatar.value = null
+    }
+    serviceStatus.value = 'connected'
+    ready.value = true
+  }
+  function initialize() {
+    if (!isSupabaseConfigured) {
+      ready.value = true
+      return Promise.resolve()
+    }
+    if (initialization) return initialization
+    initialization = (async () => {
+      try {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const sessionResult = await Promise.race([
+          requireSupabase().auth.getSession(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Supabase session check timed out')), 8000)
+          }),
+        ]).finally(() => { if (timer) clearTimeout(timer) })
+        if (sessionResult.error) throw sessionResult.error
+        applySession(sessionResult.data.session)
+        if (!listening) {
+          requireSupabase().auth.onAuthStateChange((_event, session) => applySession(session))
+          listening = true
+        }
+      } catch {
+        if (!user.value) {
+          user.value = readAuth()
+          avatar.value = avatarForUser(user.value)
+        }
+        mode.value = 'demo'
+        serviceStatus.value = 'unavailable'
+        ready.value = true
+      }
+    })()
+    return initialization
+  }
   function persist() {
     if (!user.value) return
     const payload: StoredAuth = { isLoggedIn: true, user: user.value }
@@ -74,6 +134,9 @@ export const useAuthStore = defineStore('auth', () => {
   }
   function login(email = 'demo@aispeak.cn', nickname = '林同学') {
     const nextUser = { email, nickname }
+    mode.value = 'demo'
+    serviceStatus.value = 'local'
+    ready.value = true
     user.value = nextUser
     avatar.value = avatarForUser(nextUser)
     persist()
@@ -81,10 +144,25 @@ export const useAuthStore = defineStore('auth', () => {
   function register(email = 'demo@aispeak.cn', nickname = '林同学') {
     login(email, nickname)
   }
+  async function loginWithSupabase(email: string, password: string) {
+    const { data, error } = await requireSupabase().auth.signInWithPassword({ email, password })
+    if (error) throw error
+    applySession(data.session)
+  }
+  async function registerWithSupabase(email: string, password: string, nickname = '林同学') {
+    const { data, error } = await requireSupabase().auth.signUp({ email, password, options: { data: { nickname } } })
+    if (error) throw error
+    serviceStatus.value = 'connected'
+    if (!data.session) return true
+    applySession(data.session)
+    return false
+  }
   function logout() {
+    const signOut = mode.value === 'supabase'
     user.value = null
     avatar.value = null
     localStorage.removeItem(STORAGE_KEY)
+    if (signOut) void requireSupabase().auth.signOut()
   }
   function updateProfile(nickname: string) {
     const normalized = nickname.trim()
@@ -92,6 +170,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!user.value) return
     user.value.nickname = normalized
     persist()
+    if (mode.value === 'supabase') void requireSupabase().auth.updateUser({ data: { nickname: normalized } })
   }
   function setAvatar(value: AvatarValue) {
     if (!isValidAvatar(value)) throw new Error('头像数据无效，请重新选择')
@@ -109,5 +188,9 @@ export const useAuthStore = defineStore('auth', () => {
     resetAvatar()
   }
 
-  return { isLoggedIn, user, avatar, login, register, logout, updateProfile, setAvatar, resetAvatar, removeCustomAvatar }
+  return {
+    isLoggedIn, isRealSession, isSupabaseConfigured, user, avatar, ready, mode, serviceStatus,
+    initialize, login, register, loginWithSupabase, registerWithSupabase, logout, updateProfile,
+    setAvatar, resetAvatar, removeCustomAvatar,
+  }
 })

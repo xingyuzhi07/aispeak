@@ -22,8 +22,9 @@ function redirectTarget(value: unknown) {
   return typeof value === 'string' && value.startsWith('/') ? value : '/questions'
 }
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore()
+  await auth.initialize()
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }

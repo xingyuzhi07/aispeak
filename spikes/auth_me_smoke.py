@@ -40,6 +40,14 @@ def main() -> None:
             if updated.json()["nickname"] != "M1 验证" or updated.json()["target_exam"] != "toefl":
                 raise RuntimeError("/me PATCH 回显不一致")
             print("GET/PATCH /me: 已设置（身份与目标回显一致）")
+            library = api.get("/questions", headers=headers)
+            library.raise_for_status()
+            payload = library.json()["questions"]
+            if len(payload) != 6 or any("reference_answer" in question for question in payload):
+                raise RuntimeError("题库 published 数量或范文脱敏不符合预期")
+            if any(not question["items"] for question in payload):
+                raise RuntimeError("题库子题缺失")
+            print("GET /questions: 已设置（6 套 published，子题完整，范文未返回）")
     finally:
         if user_id:
             admin.auth.admin.delete_user(user_id)
