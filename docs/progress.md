@@ -144,3 +144,12 @@
 - 复练创建新 session，retry_of_session_id 与第一优先维度正确，旧报告保留。删除录音返回 204，文本报告继续可读；关联测试用户和音频均清理。
 - 联调中修复：Redis localhost IPv6/IPv4 解析、RAG chunk UUID JSON 序列化、JSON 顶层 type 元数据、修复路径 usage/白名单初始化、发音 null 维度，以及模型返回 3 个亮点。最终 schema/提示词强制恰好 1 个亮点，未通过截断掩盖错误。
 - 验证：后端 23 项 pytest、真实分析与复练、删除录音、前端 23 项测试与构建通过。下一步接入设备检测、录音上传、轮询、报告和复练前端主链路。
+
+## M2 前端真实流程接入（2026-12-16）
+
+- `DeviceCheckView` 改为真实安全上下文、麦克风、扬声器、网络与 MediaRecorder 检查，支持 5 秒真实试录回放和语音试听。
+- `PracticeView` 创建或恢复真实会话，使用服务端 prep/speak 秒数、MediaRecorder 采集、signed upload 和 submit；上传成功才完成活动并进入分析，不再使用假字幕/假上传。
+- `AnalysisView` 只轮询数据库状态，支持 failed 重新入队、unscorable/cancelled 提示和 2 秒至 10 秒退避。
+- `ReportView` 读取真实报告、维度、指标、证据、引用、转写与版本，支持 retry、评分反馈、收藏和本地示例回退。后端报告增加 question_id/transcript，session 增加 recording_id/status。
+- 验证：后端 23 项 pytest、前端 23 项测试与构建通过。真实浏览器测试账号已创建，但内置 Browser 后台 click/Enter 未触发登录提交，未宣称真实浏览器点击验收通过；后续需在可见浏览器补做。
+- 下一步：M3 ticket + MOSS 代理 + PCM/字幕/打断/重连与 M4/M5 硬化，保留该人工验收缺口。

@@ -19,13 +19,14 @@ async def connection() -> asyncpg.Connection:
 
 def report_payload(row: dict) -> dict:
     return {
-        "id": str(row["id"]), "session_id": str(row["session_id"]), "schema_version": row["schema_version"], "scope": row["scope"],
+        "id": str(row["id"]), "session_id": str(row["session_id"]), "question_id": str(row["question_id"]) if row.get("question_id") else None, "schema_version": row["schema_version"], "scope": row["scope"],
         "raw_score_estimate": float(row["raw_score_estimate"]) if row["raw_score_estimate"] is not None else None,
         "section_band_estimate": float(row["section_band_estimate"]) if row["section_band_estimate"] is not None else None,
         "confidence": row["confidence"], "metrics": parse_json(row["metrics"]), "dimensions": parse_json(row["dimensions"]),
         "strengths": parse_json(row["strengths"]), "improvements": parse_json(row["improvements"]), "citations": parse_json(row["citations"]),
         "unassessed_dimensions": row["unassessed_dimensions"], "prompt_version": row["prompt_version"], "rubric_version": row["rubric_version"],
         "model_id": row["model_id"], "model_version": row["model_version"], "created_at": row["created_at"].isoformat(),
+        "transcript": row.get("transcript"),
         "disclaimer": "AI 练习反馈，非官方成绩。",
     }
 
@@ -54,14 +55,17 @@ async def get_report(report_id: UUID, current_user: CurrentUserDep) -> dict:
     db = await connection()
     try:
         row = await db.fetchrow(
-            """select r.*,q.exam,q.task_type,q.title from public.reports r
+            """select r.*,q.id as question_id,q.exam,q.task_type,q.title from public.reports r
                join public.practice_sessions s on s.id=r.session_id
                join public.questions q on q.id=s.question_id where r.id=$1 and s.user_id=$2""",
             report_id, current_user.id,
         )
         if row is None:
             raise HTTPException(404, "Report not found")
-        return {**report_payload(dict(row)), "exam": row["exam"], "task_type": row["task_type"], "title": row["title"]}
+        transcripts = await db.fetch("select transcript from public.responses where session_id=$1 order by seq", row["session_id"])
+        row_dict = dict(row)
+        row_dict["transcript"] = "\n".join(item["transcript"] for item in transcripts if item["transcript"])
+        return {**report_payload(row_dict), "exam": row["exam"], "task_type": row["task_type"], "title": row["title"]}
     finally:
         await db.close()
 

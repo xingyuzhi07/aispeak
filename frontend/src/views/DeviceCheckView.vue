@@ -4,11 +4,13 @@ import { useRouter } from 'vue-router'
 import { ArrowRight, Check, ChevronLeft, CircleAlert, Clock3, Headphones, LoaderCircle, Mic2, MonitorCheck, Play, Radio, RotateCcw, ShieldCheck, Square, Volume2, Wifi } from '@lucide/vue'
 import { usePracticeStore } from '../stores/practice'
 import { useActivityStore } from '../stores/activity'
+import { useAuthStore } from '../stores/auth'
 
-type CheckStatus = 'waiting' | 'checking' | 'passed'
+type CheckStatus = 'waiting' | 'checking' | 'passed' | 'failed'
 const router = useRouter()
 const practice = usePracticeStore()
 const activity = useActivityStore()
+const auth = useAuthStore()
 const checks = ref([
   { id: 'browser', label: '浏览器与安全环境', description: 'Chrome / Edge · 本地安全连接', icon: MonitorCheck, status: 'waiting' as CheckStatus },
   { id: 'microphone', label: '麦克风权限与输入', description: '等待授权与音量检测', icon: Mic2, status: 'waiting' as CheckStatus },
@@ -20,54 +22,101 @@ const recordState = ref<'idle' | 'recording' | 'recorded' | 'playing'>('idle')
 const countdown = ref(5)
 const helpOpen = ref(false)
 const speakerPlaying = ref(false)
-const timers = new Set<ReturnType<typeof setTimeout>>()
+const testStream = ref<MediaStream | null>(null)
+const testRecorder = ref<MediaRecorder | null>(null)
+const testChunks = ref<Blob[]>([])
+const audioUrl = ref('')
+const audioElement = ref<HTMLAudioElement | null>(null)
 let recordInterval: ReturnType<typeof setInterval> | undefined
 const allPassed = computed(() => checks.value.every((item) => item.status === 'passed'))
 const volumeBars = Array.from({ length: 30 }, (_, index) => 7 + ((index * 13) % 22))
 
-function later(callback: () => void, delay: number) {
-  const timer = setTimeout(() => { timers.delete(timer); callback() }, delay)
-  timers.add(timer)
+function stopTestStream() {
+  testStream.value?.getTracks().forEach((track) => track.stop())
+  testStream.value = null
 }
 async function runChecks() {
   if (running.value) return
   running.value = true
   activity.start('device')
   checks.value.forEach((item) => { item.status = 'waiting' })
-  for (const [index, item] of checks.value.entries()) {
-    item.status = 'checking'
-    await new Promise<void>((resolve) => later(resolve, 550))
-    item.status = 'passed'
-    if (index === 1) item.description = '默认麦克风 · 输入音量良好'
-    if (index === 2) item.description = '默认输出设备 · 可以试听'
-    if (index === 3) item.description = '连接稳定 · 支持 WebM 录音'
+  const browser = checks.value[0]
+  browser.status = 'checking'
+  browser.status = window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia) ? 'passed' : 'failed'
+  browser.description = browser.status === 'passed' ? '安全上下文与媒体采集均可用' : '请使用 localhost 或 HTTPS，并启用浏览器媒体权限'
+  const microphone = checks.value[1]
+  microphone.status = 'checking'
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    const live = stream.getAudioTracks().some((track) => track.readyState === 'live')
+    stream.getTracks().forEach((track) => track.stop())
+    microphone.status = live ? 'passed' : 'failed'
+    microphone.description = live ? '麦克风已授权，输入设备可用' : '未检测到可用的音频输入'
+  } catch {
+    microphone.status = 'failed'
+    microphone.description = '麦克风未授权或不可用，请按下方方法修复'
   }
+  const speaker = checks.value[2]
+  speaker.status = 'checking'
+  speaker.status = 'speechSynthesis' in window ? 'passed' : 'failed'
+  speaker.description = speaker.status === 'passed' ? '系统语音输出可用，可继续试听' : '当前浏览器不支持语音播放'
+  const network = checks.value[3]
+  network.status = 'checking'
+  const supported = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus'].some((type) => MediaRecorder.isTypeSupported(type))
+  network.status = navigator.onLine && supported ? 'passed' : 'failed'
+  network.description = network.status === 'passed' ? '网络在线，支持 WebM/OGG 录音' : '网络离线或浏览器不支持所需录音格式'
   running.value = false
   activity.stop('device')
 }
-function startTestRecording() {
+async function startTestRecording() {
   if (recordState.value === 'recording') return
-  recordState.value = 'recording'
-  activity.start('device')
-  countdown.value = 5
-  recordInterval = setInterval(() => {
-    countdown.value -= 1
-    if (countdown.value <= 0) {
-      if (recordInterval) clearInterval(recordInterval)
+  try {
+    if (audioUrl.value) URL.revokeObjectURL(audioUrl.value)
+    testStream.value = await navigator.mediaDevices.getUserMedia({ audio: true })
+    const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus'].find((type) => MediaRecorder.isTypeSupported(type))
+    if (!mimeType) throw new Error('不支持录音格式')
+    testChunks.value = []
+    testRecorder.value = new MediaRecorder(testStream.value, { mimeType })
+    testRecorder.value.ondataavailable = (event) => { if (event.data.size) testChunks.value.push(event.data) }
+    testRecorder.value.onstop = () => {
+      audioUrl.value = URL.createObjectURL(new Blob(testChunks.value, { type: mimeType }))
+      stopTestStream()
       recordState.value = 'recorded'
       activity.stop('device')
     }
-  }, 1000)
+    testRecorder.value.start()
+    recordState.value = 'recording'
+    activity.start('device')
+    countdown.value = 5
+    recordInterval = setInterval(() => {
+      countdown.value -= 1
+      if (countdown.value <= 0) {
+        if (recordInterval) clearInterval(recordInterval)
+        testRecorder.value?.stop()
+      }
+    }, 1000)
+  } catch {
+    recordState.value = 'idle'
+    activity.stop('device')
+    checks.value[1].status = 'failed'
+    checks.value[1].description = '试录失败，请检查麦克风权限与设备'
+  }
 }
 function playTestRecording() {
+  if (!audioUrl.value) return
   recordState.value = 'playing'
   activity.start('device')
-  later(() => { recordState.value = 'recorded'; activity.stop('device') }, 2200)
+  audioElement.value = new Audio(audioUrl.value)
+  audioElement.value.onended = () => { recordState.value = 'recorded'; activity.stop('device') }
+  void audioElement.value.play()
 }
 function playSpeaker() {
   speakerPlaying.value = true
   activity.start('device')
-  later(() => { speakerPlaying.value = false; activity.stop('device') }, 1800)
+  const utterance = new SpeechSynthesisUtterance('This is a sound check.')
+  utterance.lang = 'en-US'
+  utterance.onend = () => { speakerPlaying.value = false; activity.stop('device') }
+  window.speechSynthesis.speak(utterance)
 }
 function startPractice() {
   practice.deviceReady = true
@@ -75,8 +124,10 @@ function startPractice() {
 }
 onUnmounted(() => {
   activity.stop('device')
-  timers.forEach(clearTimeout)
   if (recordInterval) clearInterval(recordInterval)
+  if (testRecorder.value && testRecorder.value.state !== 'inactive') testRecorder.value.stop()
+  stopTestStream()
+  if (audioUrl.value) URL.revokeObjectURL(audioUrl.value)
 })
 </script>
 
@@ -93,7 +144,7 @@ onUnmounted(() => {
           <div v-for="item in checks" :key="item.id" class="check-row">
             <span class="check-row__icon"><component :is="item.icon" :size="20" /></span>
             <div><strong>{{ item.label }}</strong><p>{{ item.description }}</p></div>
-            <span class="check-row__status" :class="`is-${item.status}`"><LoaderCircle v-if="item.status === 'checking'" :size="17" class="spin" /><Check v-else-if="item.status === 'passed'" :size="17" /><i v-else />{{ item.status === 'checking' ? '检测中' : item.status === 'passed' ? '正常' : '待检测' }}</span>
+            <span class="check-row__status" :class="`is-${item.status}`"><LoaderCircle v-if="item.status === 'checking'" :size="17" class="spin" /><Check v-else-if="item.status === 'passed'" :size="17" /><i v-else />{{ item.status === 'checking' ? '检测中' : item.status === 'passed' ? '正常' : item.status === 'failed' ? '未通过' : '待检测' }}</span>
           </div>
         </div>
         <button class="button button--secondary button--wide" :disabled="running" @click="runChecks"><RotateCcw v-if="allPassed" :size="16" /><Radio v-else :size="16" />{{ running ? '正在检测…' : allPassed ? '重新检测' : '开始检测' }}</button>
@@ -124,7 +175,7 @@ onUnmounted(() => {
           <div class="selected-task__facts"><span><Clock3 :size="14" />{{ practice.selectedQuestion.duration }}</span><span><ShieldCheck :size="14" />{{ practice.mode === 'strict' ? '严格模式' : '引导模式' }}</span></div>
           <RouterLink to="/questions" class="text-link">更换题目 <ArrowRight :size="14" /></RouterLink>
         </section>
-        <section class="privacy-note"><ShieldCheck :size="20" /><div><strong>你的声音，由你掌控</strong><p>录音仅用于本次练习分析，默认保留 30 天，可随时提前删除。本前端演示不会实际上传音频。</p></div></section>
+        <section class="privacy-note"><ShieldCheck :size="20" /><div><strong>你的声音，由你掌控</strong><p>{{ auth.isRealSession ? '录音仅用于本次练习分析，默认保留 30 天，可随时提前删除。真实服务会创建私有录音对象。' : '录音仅用于本次练习分析，默认保留 30 天。本前端演示不会实际上传音频。' }}</p></div></section>
         <button class="help-toggle" @click="helpOpen = !helpOpen"><CircleAlert :size="16" /> 麦克风无法使用？<span>{{ helpOpen ? '收起' : '查看修复方法' }}</span></button>
         <div v-if="helpOpen" class="help-content"><ol><li>点击浏览器地址栏左侧的锁形图标。</li><li>将“麦克风”权限改为“允许”。</li><li>确认系统没有禁用输入设备，再重新检测。</li></ol><p>你仍可浏览题目，但设备未通过前不能进入正式计时。</p></div>
       </aside>
@@ -161,6 +212,7 @@ onUnmounted(() => {
 .check-row__status i { width: 6px; height: 6px; border-radius: 50%; background: #c5cdc8; }
 .check-row__status.is-passed { color: var(--success); }
 .check-row__status.is-checking { color: var(--forest-light); }
+.check-row__status.is-failed { color: var(--danger); }
 .volume-test { margin-top: 22px; padding: 16px; border-radius: 11px; background: var(--canvas); }
 .volume-test__heading { display: flex; align-items: center; justify-content: space-between; }
 .volume-test__heading > span { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 650; }

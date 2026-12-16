@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.16  
+**版本**：v2.17  
 **日期**：2026-12-16  
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.17 变更记录（2026-12-16）**：前端真实闭环接入完成：设备检测、真实会话、MediaRecorder 上传、真实状态轮询、报告与复练均改为 API 驱动，并保留明确的本地演示回退。后端报告增加 question_id/transcript/recording 信息。前端 23 项测试与构建通过；内置 Browser 后台点击未触发，真实浏览器点击验收保留缺口，不宣称 M2 人工验收完成。
+>
 > **v2.16 变更记录（2026-12-16）**：真实 worker 分析闭环通过：上传→本地 ASR→RAG→DeepSeek→报告→复练。报告 1 个亮点、3 个改进、6 条合法引用，DeepSeek 输入 1514、输出 701 tokens；evidence 连续子串、引用白名单、section band=null 均通过。复练不覆盖旧报告，删除录音后文本报告仍可访问。前端真实闭环接入进行中。
 >
 > **v2.15 变更记录（2026-12-16）**：安装 faster-whisper 并直接下载 small 模型到项目外目录，真实本地英文 WAV 转写成功；ASR 模型路径通过后端环境变量配置。RAG/DeepSeek 真实分析尚未执行，无真实报告，M2 仍未完成。
@@ -2278,7 +2280,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.16，2026-12-16）**：M2 后端真实分析已完成。真实任务经过上传、ffprobe、FasterWhisper、RAG、DeepSeek、证据/引用校验后生成报告；1 个亮点、3 个改进、6 条引用，输入 1514、输出 701 tokens。复练创建新 session 并保留旧报告，录音删除后文本报告仍可访问。报告接口包含 recording_id/status，支持删除与后续前端接入。下一步完成设备检测、录音上传、状态轮询、报告与复练的浏览器主链路，M2 尚未做最终人工验收。
+**当前实施状态（v2.17，2026-12-16）**：M2 后端真实分析和前端 API 接入已完成。设备检测使用真实麦克风与录音能力检查；PracticeView 创建会话并 MediaRecorder 上传；AnalysisView 只显示数据库真实状态；ReportView 读取真实维度、指标、证据、引用和转写，支持真实 retry 与反馈。前端 23 项测试与构建通过，后端真实报告与复练删除已通过。内置 Browser 后台表单点击未触发，真实浏览器点击验收仍需补做，M2 不宣称最终人工验收完成。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2339,4 +2341,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.14 | 2026-12-16 | 功能 | 实现 arq worker、评分校验、报告/重试/复练/删除接口与 DeepSeek 修复重试 | `backend/app/workers/`、`backend/app/models/report.py`、`backend/app/services/`、`backend/app/integrations/`、`backend/app/api/v1/reports.py`、`backend/tests/`、`docs/progress.md`、`PRD.md` | 后端 23 项 pytest；真实 WAV ffprobe 通过、无效字节 unscorable；证据/引用/分制测试；worker 导入与 cron 检查；未执行真实 ASR/分析 |
 | v2.15 | 2026-12-16 | 测试 | 完成 faster-whisper small 本地真实英文转写与模型路径配置 | `backend/pyproject.toml`、`backend/uv.lock`、`backend/app/core/config.py`、`backend/app/services/transcription.py`、`spikes/asr_smoke.py`、`docs/m2-checklist.md`、`docs/progress.md`、`PRD.md` | 本地模型直接下载成功；真实 WAV 转写文本与测试语音一致；后端 pytest 与前端 23 项测试/构建通过；无云端 ASR 调用 |
 | v2.16 | 2026-12-16 | 测试 | 真实 ASR/RAG/DeepSeek 分析、报告复练与录音删除联调通过 | `backend/app/`、`spikes/analysis_e2e_smoke.py`、`docs/m2-checklist.md`、`docs/progress.md`、`PRD.md` | 1 个亮点、3 个改进、6 条合法引用；DeepSeek 1514/701 tokens；复练保留旧报告；删除录音保留文本；后端 pytest 与前端 23 项测试/构建通过 |
+| v2.17 | 2026-12-16 | 功能 | 前端设备检测、真实录音上传、轮询、报告与复练接入，保留本地演示回退 | `frontend/src/api/practice.ts`、`frontend/src/views/DeviceCheckView.vue`、`PracticeView.vue`、`AnalysisView.vue`、`ReportView.vue`、`backend/app/api/v1/reports.py`、`docs/m2-checklist.md`、`docs/progress.md`、`PRD.md` | 前端 23 项测试与构建通过；后端真实报告复练删除通过；后台浏览器点击未触发，真实点击验收待补 |
 
