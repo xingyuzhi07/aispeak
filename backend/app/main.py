@@ -2,7 +2,8 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from app.api.v1 import health, me, questions, sessions, uploads, reports
+from app.api.v1 import health, me, questions, sessions, uploads, reports, realtime
+from arq import ArqRedis
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -20,6 +21,9 @@ app.include_router(questions.router, prefix="/api/v1")
 app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(uploads.router, prefix="/api/v1")
 app.include_router(reports.router, prefix="/api/v1")
+app.include_router(realtime.router, prefix="/api/v1")
+app.include_router(realtime.websocket_router)
+app.state.redis = ArqRedis.from_url(settings.redis_url)
 
 ERROR_CODES = {
     401: "UNAUTHENTICATED",

@@ -8,6 +8,9 @@ import { usePracticeStore } from '../stores/practice'
 import { useActivityStore } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
 import { createPracticeSession, getPracticeSession, uploadAndSubmit, type PracticeRules } from '../api/practice'
+import { openRealtimeSession } from '../audio/realtime'
+import { startCapture } from '../audio/startCapture'
+import { PcmPlayer } from '../audio/PcmPlayer'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +28,13 @@ const errorMessage = ref('')
 const stream = ref<MediaStream | null>(null)
 const recorder = ref<MediaRecorder | null>(null)
 const chunks = ref<Blob[]>([])
+const realtimeSocket = ref<WebSocket | null>(null)
+const realtimeClosed = ref(false)
+const pcmPlayer = ref<PcmPlayer | null>(null)
+const capture = ref<{ stop: () => Promise<void> } | null>(null)
+const realtimeError = ref('')
+const coachState = ref('正在倾听')
+const subtitleLines = ref<string[]>([])
 let timer: ReturnType<typeof setInterval> | undefined
 const totalSeconds = computed(() => stage.value === 'preparing' ? (rules.value?.items[0]?.prep_seconds ?? practice.selectedQuestion.prepSeconds) : (rules.value?.items[0]?.speak_seconds ?? practice.selectedQuestion.responseSeconds))
 const timeLabel = computed(() => `${String(Math.floor(remaining.value / 60)).padStart(2, '0')}:${String(remaining.value % 60).padStart(2, '0')}`)
@@ -86,6 +96,7 @@ async function beginRecording() {
     recorder.value = new MediaRecorder(stream.value, { mimeType })
     recorder.value.ondataavailable = (event) => { if (event.data.size) chunks.value.push(event.data) }
     recorder.value.start(1000)
+    void startRealtime()
     stage.value = 'recording'
     remaining.value = rules.value?.items[0]?.speak_seconds ?? practice.selectedQuestion.responseSeconds
     elapsed.value = 0
@@ -94,6 +105,68 @@ async function beginRecording() {
     stopTracks()
     stage.value = 'error'
     errorMessage.value = error instanceof Error ? error.message : '麦克风不可用，请检查权限。'
+  }
+}
+async function startRealtime() {
+  if (!auth.isRealSession || !sessionId.value) return
+  realtimeError.value = ''
+  try {
+    const socket = await openRealtimeSession(sessionId.value, async (event) => {
+      const data = event.data as Record<string, any>
+      if (event.action === '__binary__') {
+        await pcmPlayer.value?.enqueue(data.bytes as ArrayBuffer)
+        coachState.value = '考官说话中'
+        return
+      }
+      if (event.action === 'session_attached') coachState.value = '正在倾听'
+      if (event.action === 'response.audio.context') pcmPlayer.value?.setContext(data as any)
+      if (event.action === 'response.audio.done') pcmPlayer.value?.markDone(data as any)
+      if (event.action === 'response.audio.stop') {
+        pcmPlayer.value?.stop(data.run_id, data.turn_id)
+        coachState.value = '正在倾听'
+      }
+      if (event.action === 'input.transcript.updated' || event.action === 'input.transcript.done' || event.action === 'input.transcript.revised') {
+        subtitleLines.value = [String(data.text ?? '')]
+      }
+      if (event.action === 'output.transcript.updated' || event.action === 'output.transcript.done') {
+        subtitleLines.value = [...subtitleLines.value, String(data.text ?? '')]
+      }
+      if (event.action === 'session.closed') {
+        coachState.value = '会话已结束'
+        realtimeClosed.value = true
+      }
+      if (event.action === 'error') realtimeError.value = '实时连接异常，已切换录音后上传分析。'
+    })
+    realtimeSocket.value = socket
+    pcmPlayer.value = new PcmPlayer((receipt) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(receipt))
+    })
+    socket.onerror = () => { realtimeError.value = '实时连接失败，已切换录音后上传分析。' }
+    capture.value = await startCapture(socket)
+  } catch {
+    realtimeError.value = '实时连接失败，已切换录音后上传分析。'
+    await stopRealtime()
+  }
+}
+async function stopRealtime() {
+  if (capture.value) {
+    await capture.value.stop()
+    capture.value = null
+  }
+  if (realtimeSocket.value) {
+    if (realtimeSocket.value.readyState === WebSocket.OPEN) {
+      realtimeSocket.value.send(JSON.stringify({ action: 'session.close' }))
+      const started = Date.now()
+      while (!realtimeClosed.value && Date.now() - started < 5000) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
+    realtimeSocket.value.close()
+    realtimeSocket.value = null
+  }
+  if (pcmPlayer.value) {
+    await pcmPlayer.value.close()
+    pcmPlayer.value = null
   }
 }
 function stopRecorder(): Promise<Blob> {
@@ -113,6 +186,7 @@ async function finishPractice() {
   errorMessage.value = ''
   try {
     const blob = await stopRecorder()
+    await stopRealtime()
     stopTracks()
     if (!blob.size) throw new Error('没有检测到有效录音，请重新作答。')
     await uploadAndSubmit(responseId.value, blob)
@@ -136,6 +210,7 @@ function confirmExit() {
 onMounted(loadSession)
 onUnmounted(() => {
   stopTimer()
+  void stopRealtime()
   if (recorder.value && recorder.value.state !== 'inactive') recorder.value.stop()
   stopTracks()
   activity.stop('practice')
@@ -152,7 +227,7 @@ onUnmounted(() => {
 
     <main class="practice-main">
       <div class="practice-context"><span>{{ practice.selectedQuestion.exam }} · {{ practice.selectedQuestion.task }}</span><i /><span>{{ practice.isRetry ? `针对复练 · ${practice.focus}` : practice.selectedQuestion.topic }}</span></div>
-      <div class="practice-coach"><AvatarScene compact :speaking="false" :status="stage === 'uploading' ? '正在整理作答' : stage === 'preparing' ? '准备题目' : stage === 'error' ? '连接异常' : '正在倾听'" /></div>
+      <div class="practice-coach"><AvatarScene compact :speaking="coachState === '考官说话中'" :status="stage === 'uploading' ? '正在整理作答' : stage === 'preparing' ? '准备题目' : stage === 'error' ? '连接异常' : coachState" /></div>
       <section v-if="stage !== 'uploading' && stage !== 'error'" class="question-stage">
         <p class="question-stage__label">{{ stage === 'preparing' ? 'READ & PREPARE' : 'YOUR RESPONSE' }}</p>
         <h1>{{ promptText }}</h1><p class="question-stage__zh">{{ practice.selectedQuestion.titleZh }}</p>
@@ -170,7 +245,7 @@ onUnmounted(() => {
       <section v-else-if="stage === 'recording'" class="record-stage recording-stage">
         <div class="recording-label"><i /> 正在录音 <span>请自然表达，不必追求完美</span></div>
         <div class="timer-ring timer-ring--recording" :style="ringStyle"><div><strong>{{ timeLabel }}</strong><span>作答剩余</span></div></div>
-        <div class="live-transcript" aria-live="polite"><div><span class="transcript-dot" /> 真实录音 <small>本地 ASR 将在上传后转写</small></div><p>录音正在保存到当前浏览器；提交前不会显示伪造的实时字幕。</p></div>
+        <div class="live-transcript" aria-live="polite"><div><span class="transcript-dot" /> {{ realtimeSocket ? '实时字幕' : '真实录音' }} <small>{{ realtimeSocket ? '来自 MOSS 实际事件' : '本地 ASR 将在上传后转写' }}</small></div><p v-if="!subtitleLines.length">正在聆听，开口后字幕会显示在这里…</p><p v-for="line in subtitleLines" :key="line">{{ line }}</p><p v-if="realtimeError" class="realtime-note" role="status">{{ realtimeError }}</p></div>
         <button class="finish-button" @click="finishPractice"><Square :size="16" fill="currentColor" /> 结束作答并提交</button>
         <p class="strict-note"><ShieldCheck :size="13" />{{ practice.mode === 'strict' ? '严格模式不可暂停或重录，计时结束会自动提交已录内容' : '引导模式将在作答后提供提示与追问' }}</p>
       </section>
@@ -226,6 +301,7 @@ onUnmounted(() => {
 .live-transcript small { margin-left: auto; color: #6f9382; }
 .transcript-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--lime); }
 .live-transcript p { color: #d9e5de; font-family: var(--font-editorial); font-size: 12px; line-height: 1.65; }
+.live-transcript .realtime-note { margin-top: 8px; color: #f0b9a7; font-family: var(--font-sans); font-size: 10px; }
 .finish-button { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; padding: 12px 19px; border: 1px solid #f3b09b; border-radius: 9px; color: #173e34; background: #f3b09b; font-size: 11px; font-weight: 700; cursor: pointer; }
 .finish-button:hover { background: #ffc1ac; }
 .strict-note { display: flex; align-items: center; gap: 5px; margin-top: 10px; color: #83a193; font-size: 8px; }

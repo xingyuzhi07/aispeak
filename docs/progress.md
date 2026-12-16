@@ -153,3 +153,13 @@
 - `ReportView` 读取真实报告、维度、指标、证据、引用、转写与版本，支持 retry、评分反馈、收藏和本地示例回退。后端报告增加 question_id/transcript，session 增加 recording_id/status。
 - 验证：后端 23 项 pytest、前端 23 项测试与构建通过。真实浏览器测试账号已创建，但内置 Browser 后台 click/Enter 未触发登录提交，未宣称真实浏览器点击验收通过；后续需在可见浏览器补做。
 - 下一步：M3 ticket + MOSS 代理 + PCM/字幕/打断/重连与 M4/M5 硬化，保留该人工验收缺口。
+
+## M3 实时语音后端与前端接入（2026-12-16）
+
+- 新增 30 秒单次 ticket、SHA-256 Redis 摘要、GETDEL 消费、active 并发锁/续期/释放；REST 使用 `/api/v1`，WS 独立使用 `/ws/realtime`。
+- MOSS 代理只转发白名单 action 与 PCM，Authorization 仅服务端握手；事件队列持久化 provider_session_id、turns、session.closed usage，并在关闭前 drain + task_done。
+- 实测：ticket 与并发拒绝通过；15 个转写事件；turns=4、usage_events=1、provider_session_id 正常；usage 为 audio_duration_ms=20203、video=0、search=0。测试用户和关联数据已清理。
+- 前端新增 PCM capture worklet、48k PcmPlayer、播放回执、stop 清队列、字幕和最多 5 秒关闭等待。实时失败明确切换录音后上传分析，不伪造实时字幕或说话状态。
+- 联调修复：REST/WS 前缀、Redis bytes、reloader 端口残留、CORS 本地 origins、队列提前取消和 task_done 缺失。
+- 验证：后端 25 项 pytest、真实 MOSS 双工与持久化、前端 23 项测试与构建通过。可见浏览器打断/重连仍需人工验收，不宣称 M3 全部完成。
+- 下一步：M4 质量/成本/额度/埋点与 M5 安全、部署、隐私、负载和最终验收。

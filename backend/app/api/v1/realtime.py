@@ -1,0 +1,127 @@
+import asyncio
+import json
+from uuid import UUID
+import asyncpg
+from arq import ArqRedis
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from app.core.config import get_settings
+from app.core.realtime_tickets import consume_ticket, issue_ticket, release_active, refresh_active
+from app.core.security import CurrentUserDep
+from app.integrations.moss_live import relay_realtime
+
+router = APIRouter(tags=["realtime"])
+websocket_router = APIRouter()
+
+async def connection() -> asyncpg.Connection:
+    return await asyncpg.connect(get_settings().database_url)
+
+class RealtimeEventStore:
+    def __init__(self, session_id: UUID, user_id: UUID):
+        self.session_id = session_id
+        self.user_id = user_id
+        self.queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=256)
+        self.task = asyncio.create_task(self.flush())
+
+    async def enqueue(self, event: dict) -> None:
+        await self.queue.put(event)
+
+    async def persist(self, event: dict) -> None:
+        action = event.get("action")
+        data = event.get("data", {})
+        db = await connection()
+        try:
+            if action == "session_attached":
+                await db.execute("update public.practice_sessions set provider_session_id=$1,updated_at=now() where id=$2 and user_id=$3", data.get("session_id"), self.session_id, self.user_id)
+            elif action in {"input.transcript.updated", "input.transcript.done", "output.transcript.updated", "output.transcript.done", "input.transcript.revised", "output.transcript.revised"}:
+                role = "user" if action.startswith("input") else "assistant"
+                seq = int(data.get("turn", data.get("seq", 0)) or 0)
+                revision = int(data.get("revision", 0) or 0)
+                await db.execute(
+                    """insert into public.turns (session_id,provider_turn_id,role,seq,text,is_final,revision)
+                       values ($1,$2,$3,$4,$5,$6,$7)
+                       on conflict (session_id,seq,revision) do update set text=excluded.text,is_final=excluded.is_final,provider_turn_id=excluded.provider_turn_id""",
+                    self.session_id, str(data.get("turn_id", data.get("turn", ""))), role, seq, str(data.get("text", "")), action.endswith(".done"), revision,
+                )
+            elif action == "session.closed":
+                usage = data.get("usage", {})
+                await db.execute(
+                    """insert into public.usage_events (user_id,session_id,provider,event_type,quantity,unit,provider_usage)
+                       values ($1,$2,'moss','realtime',$3,'milliseconds',$4::jsonb)""",
+                    self.user_id, self.session_id, usage.get("audio_duration_ms", 0), json.dumps(usage),
+                )
+                await db.execute("update public.practice_sessions set status='ready',updated_at=now() where id=$1 and user_id=$2", self.session_id, self.user_id)
+        finally:
+            await db.close()
+
+    async def flush(self) -> None:
+        while True:
+            event = await self.queue.get()
+            try:
+                await self.persist(event)
+            except Exception as exc:
+                print(f"Realtime persist error: {type(exc).__name__}")
+            finally:
+                self.queue.task_done()
+
+    async def drain(self) -> None:
+        await asyncio.wait_for(self.queue.join(), timeout=5)
+
+@router.post("/sessions/{session_id}/realtime-ticket", response_model=None, status_code=201)
+async def create_realtime_ticket(session_id: UUID, current_user: CurrentUserDep) -> dict:
+    db = await connection()
+    try:
+        row = await db.fetchrow("select id,status from public.practice_sessions where id=$1 and user_id=$2", session_id, current_user.id)
+        if row is None:
+            raise HTTPException(404, "Session not found")
+        if row["status"] not in ("ready", "recording", "uploading"):
+            raise HTTPException(409, "Session is not ready for realtime")
+        redis = ArqRedis.from_url(get_settings().redis_url)
+        try:
+            ticket = await issue_ticket(redis, current_user.id, session_id)
+        except RuntimeError as exc:
+            if str(exc) == "REALTIME_CONCURRENT_LIMIT":
+                raise HTTPException(429, "A realtime connection is already active") from None
+            raise
+        finally:
+            await redis.close()
+        return {"ticket": ticket, "expires_in": 30, "ws_url": f"/ws/realtime/{session_id}?ticket={ticket}"}
+    finally:
+        await db.close()
+
+@websocket_router.websocket("/ws/realtime/{session_id}")
+async def realtime(websocket: WebSocket, session_id: UUID, ticket: str):
+    redis = websocket.app.state.redis
+    user_id = await consume_ticket(redis, ticket, session_id)
+    if user_id is None:
+        print("Realtime ticket rejected")
+        await websocket.close(code=4401)
+        return
+    db = await connection()
+    try:
+        practice = await db.fetchrow("select id,provider_session_id,rules_snapshot from public.practice_sessions where id=$1 and user_id=$2", session_id, user_id)
+    finally:
+        await db.close()
+    if practice is None:
+        print("Realtime practice not found")
+        await websocket.close(code=4404)
+        return
+    await websocket.accept()
+    store = RealtimeEventStore(session_id, user_id)
+    refresh_task = asyncio.create_task(refresh_active(redis, user_id, session_id))
+    prompt = "You are an English speaking examiner. Follow the task rules and never interrupt strict monologues."
+    try:
+        await relay_realtime(websocket, user_id, practice["provider_session_id"], prompt, store.enqueue)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        refresh_task.cancel()
+        await asyncio.gather(refresh_task, return_exceptions=True)
+        try:
+            await store.drain()
+        except TimeoutError:
+            pass
+        store.task.cancel()
+        await asyncio.gather(store.task, return_exceptions=True)
+        await release_active(redis, user_id)
+        if websocket.client_state.name != "DISCONNECTED":
+            await websocket.close()
