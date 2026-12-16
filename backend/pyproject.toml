@@ -1,0 +1,29 @@
+[project]
+name = "aispeak-backend"
+version = "0.1.0"
+description = "AISpeak P0 backend and verification scripts"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "fastapi[standard]",
+  "pydantic-settings",
+  "PyJWT[cryptography]",
+  "httpx",
+  "openai",
+  "websockets",
+  "asyncpg",
+  "supabase",
+  "arq",
+  "redis",
+]
+
+[dependency-groups]
+dev = [
+  "pytest",
+  "pytest-asyncio",
+]
+
+[tool.uv]
+package = false
+
+[tool.fastapi]
+entrypoint = "app.main:app"

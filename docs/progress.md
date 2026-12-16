@@ -43,3 +43,13 @@
 2. 用户需提供可用的 Redis（安装/启动 Docker，或提供合规的 Upstash 连接），以及 Supabase 控制台扩展、JWKS、私有 `recordings` bucket 配置。
 3. 配置完成后先运行 M0 四个最小真实验证，记录 model、token/usage、JWKS/数据库/存储和向量维度证据；未通过不得冻结 M1 接口与迁移。
 4. 当前没有可宣称的 M0 通过项，也没有真实后端、数据库或实时语音结果。
+
+## M0 离线准备（2026-12-16）
+
+- 新增 `backend/.env.example`、`frontend/.env.example` 和 `backend/pyproject.toml`，只含占位符与 PRD 指定依赖，不含真实密钥。
+- 新增 `spikes/deepseek_json_test.py`、`moss_smoke.py`、`supabase_connect_test.py`、`embedding_test.py`；脚本只在显式运行时调用真实服务，分别校验 JSON 证据、MOSS 会话/PCM/usage、Supabase JWKS/扩展/私有桶/signed-upload grant 和 1024 维向量。
+- 新增 `scripts/check_env.py` 与 `docs/m0-checklist.md`，只输出变量“已设置/缺失”及真实证据栏，当前四项均未通过。
+- 已核对 Supabase changelog、JWKS、Storage signed upload、DeepSeek JSON Output 和 MOSS-Live 官方协议；signed-upload token 不打印，MOSS 密钥只在握手头，未收到 usage 不得记为 0。
+- 验证：4 个脚本 `py_compile` 通过；`pyproject.toml` 解析通过；环境检查报告缺失 20 项；前端 `npm run test` 23 项通过、`npm run build` 通过。未调用任何外部服务。
+- 新增阻塞：系统 Python 不是 3.11，`openai`/`asyncpg`/`httpx`/`websockets`/`supabase` 依赖未安装；`uv.lock` 暂未生成。需要用户准备 Python 3.11 后再执行 `uv sync --project backend`。
+- 下一步：用户完成一次性环境/账号准备后，先运行 `python scripts/check_env.py`，再按 `docs/m0-checklist.md` 做四个最小真实验证并填证据；M0 未通过前不开始 M1 migration 或接口冻结。
