@@ -1,0 +1,41 @@
+# AISpeak 部署与启动
+
+## 本地开发
+
+```bash
+# API 与 worker 分开启动
+cd backend && uv sync --frozen
+uv run fastapi dev app/main.py --host 127.0.0.1 --port 8000
+uv run arq app.workers.analysis.WorkerSettings
+
+# 前端
+cd frontend && npm ci && npm run dev
+
+# Redis 可用后验证
+curl http://127.0.0.1:8000/api/v1/health/live
+curl http://127.0.0.1:8000/api/v1/health/ready
+```
+
+迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
+
+## Docker Compose
+
+```bash
+docker compose up --build api worker redis
+```
+
+`api` 与 `worker` 是不同进程，Redis 使用持久卷。`.env` 只从 `backend/.env` 读取，不进入镜像；生产使用独立 Supabase 项目、模型预算和 CORS 域名。
+
+## 生产要求
+
+- API 与 worker 部署在支持长连接和 idle timeout 配置的容器平台，不用短寿命 Serverless 跑 WebSocket。
+- 设置全部 `SUPABASE_*`、`DATABASE_URL`、`REDIS_URL`、MOSS、DeepSeek、Embedding 和 `WHISPER_MODEL_PATH`。CORS 只列真实前端域名，开发使用的 localhost/127.0.0.1 不得进入生产。
+- 生产启用邮件验证、短期签名 URL、私有 bucket、RLS、限流和每日成本硬停止；安全响应头由 FastAPI middleware 输出，生产额外启用 HSTS。
+- 离线前端继续 `base='./'`、hash 路由与 `vite-plugin-singlefile`。`frontend/dist/index.html` 可双击，但不代表 Supabase/FastAPI/MOSS/DeepSeek 已连接。
+- 不执行公开部署、公开仓库、git push 或真实数据删除，除非用户另行明确授权。
+
+## 验收
+
+- `pytest`、`npm run test`、`npm run build` 全通过。
+- `/api/v1/health/live` 与 `/api/v1/health/ready` 均 200，后者只检查 Postgres/Redis，不调用付费模型。
+- Edge 双击 `frontend/dist/index.html` 验证静态/本地演示；真实登录、上传和分析必须在已配置服务的开发或 HTTPS 环境验证。

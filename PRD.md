@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.19  
+**版本**：v2.20  
 **日期**：2026-12-16  
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.20 变更记录（2026-12-16）**：M5 部署与安全硬化：新增 Docker/Compose、部署/隐私/安全/试点文档、安全响应头、秘密扫描与 50 并发健康检查。后端 32 项测试、前端 23 项测试与构建通过；2645 次请求全部成功、P95=0.625s。完整 30 分钟实时负载、可见浏览器点击、真实校准/成本和公开试点仍未完成，不宣称全部 P0 发布门槛通过。
+>
 > **v2.19 变更记录（2026-12-16）**：M4 质量与成本硬化：每月 3 次分析/2 次实时额度、user 限流、匿名事件、检索金标和成本/校准脚本。Recall@5=100%、MRR=0.95，后端 31 项测试与前端 23 项测试/构建通过。无 retained usage 时不估算金额，校准样本不足时不宣称 §6.7 评分闸门通过。
 >
 > **v2.18 变更记录（2026-12-16）**：M3 实时链路落地：单次 ticket、并发锁、MOSS 双向 PCM、真实字幕、turns/provider_session_id/usage 持久化。实测 15 个转写事件、turns=4、usage_events=1、audio_duration_ms=20203。前端接入 PCM 播放/回执/stop 清队列和关闭等待，实时失败明确降级为录音上传。后端 25 项测试与前端 23 项测试/构建通过；可见浏览器打断与重连验收待补。
@@ -2284,7 +2286,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.19，2026-12-16）**：M4 质量与成本硬化已落地。分析/实时免费额度、用户限流、匿名事件和白名单属性已接入；检索 Recall@5=100%、MRR=0.95，后端 31 项测试与前端 23 项测试/构建通过。成本报告只读取真实 usage，当前测试用户级联删除后无 retained usage，不估算金额；校准脚本在缺少人工样本时明确拒绝宣称评分闸门通过。M5 部署、隐私、负载与最终验收进行中。
+**当前实施状态（v2.20，2026-12-16）**：M5 部署与安全硬化已完成。新增 backend Dockerfile、Compose、部署/隐私/安全/试点文档、nosniff/DENY/CSP/HSTS 和秘密扫描；后端 32 项测试与前端 23 项测试/构建通过。50 并发短时健康检查共 2645 次请求全部成功、P95=0.625s，扫描未发现常见密钥形状。完整 30 分钟实时负载、真实浏览器点击、200 份校准、真实成本与公开试点仍待完成，不能宣称 P0 发布门槛全部通过。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2348,4 +2350,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.17 | 2026-12-16 | 功能 | 前端设备检测、真实录音上传、轮询、报告与复练接入，保留本地演示回退 | `frontend/src/api/practice.ts`、`frontend/src/views/DeviceCheckView.vue`、`PracticeView.vue`、`AnalysisView.vue`、`ReportView.vue`、`backend/app/api/v1/reports.py`、`docs/m2-checklist.md`、`docs/progress.md`、`PRD.md` | 前端 23 项测试与构建通过；后端真实报告复练删除通过；后台浏览器点击未触发，真实点击验收待补 |
 | v2.18 | 2026-12-16 | 功能 | 完成 M3 单次 ticket、MOSS 实时双工、字幕与 usage 持久化及前端 PCM 播放 | `backend/app/core/realtime_tickets.py`、`backend/app/integrations/moss_live.py`、`backend/app/api/v1/realtime.py`、`frontend/src/audio/`、`frontend/public/audio/`、`frontend/src/views/PracticeView.vue`、`spikes/realtime_smoke.py`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 25 项 pytest；真实 MOSS 15 个转写事件、turns=4、usage_events=1；前端 23 项测试与构建通过；打断/重连人工验收待补 |
 | v2.19 | 2026-12-16 | 功能 | 加入额度限流、匿名埋点、检索金标与成本校准工具 | `supabase/migrations/0005_analytics.sql`、`backend/app/core/rate_limit.py`、`backend/app/services/quotas.py`、`analytics.py`、`scripts/eval_retrieval.py`、`cost_report.py`、`calibration_metrics.py`、`data/retrieval_gold.json`、`docs/m4-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 31 项 pytest；Recall@5=100%、MRR=0.95；前端 23 项测试与构建通过；无 retained usage 不估金额，校准不足不宣称闸门通过 |
+| v2.20 | 2026-12-16 | 功能 | 完成部署安全硬化与 50 并发健康检查，补齐安全响应头与试点文档 | `backend/Dockerfile`、`backend/.dockerignore`、`docker-compose.yml`、`backend/app/main.py`、`backend/tests/test_security_headers.py`、`scripts/load_health.py`、`security_scan.py`、`docs/`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 32 项 pytest；前端 23 项测试与构建通过；50 并发 2645 次请求全成功、P95=0.625s；secret scan 通过；完整实时负载与公开试点未执行 |
 

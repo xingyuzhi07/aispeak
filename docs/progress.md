@@ -173,3 +173,13 @@
 - `cost_report.py` 只汇总真实 usage；测试用户级联删除后当前无 retained usage，明确不估算金额或毛利。
 - `calibration_metrics.py` 只计算已有人工仲裁与模型分的 MAE、容差一致率、Spearman 与 bias；空样本明确拒绝宣称 §6.7 通过。
 - 验证：后端 31 项 pytest、前端 23 项测试与构建通过。下一步 M5 部署、隐私、安全、负载与最终验收。
+
+## M5 部署、安全与短时负载（2026-12-16）
+
+- 新增 backend Dockerfile、.dockerignore、docker-compose（api/worker/redis 分进程）、deploy/security/privacy/pilot/e2e 文档。当前无 Docker，未执行镜像构建；Compose 只做配置交付，不宣称已启动。
+- FastAPI 增加 nosniff、X-Frame-Options=DENY、CSP frame-ancestors='none'，生产启用 HSTS；新增响应头测试。
+- 新增 `scripts/security_scan.py`，只输出路径不输出匹配内容；本次未发现常见密钥、数据库密码或私钥形状。
+- 新增 `scripts/load_health.py`，50 并发 10 秒健康检查：2645 次请求全部成功，P95=0.625s，总耗时 10.3s。此结果不代替 50 条实时会话连续 30 分钟负载。
+- 新增 deploy/privacy/security/pilot/e2e/m5 清单，明确真实浏览器点击、200 份校准、真实成本、30 分钟负载和公开试点仍需完成或另行授权。
+- 验证：后端 32 项 pytest、前端 23 项测试与构建通过；M0→M4 的真实链路、报告、复练、检索和额度均有证据。当前还不能宣称 P0 发布门槛全部通过。
+- 下一步：可见浏览器端到端点击、实时打断/重连、完整 30 分钟负载、校准/成本与公开试点授权。

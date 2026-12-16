@@ -25,6 +25,16 @@ app.include_router(realtime.router, prefix="/api/v1")
 app.include_router(realtime.websocket_router)
 app.state.redis = ArqRedis.from_url(settings.redis_url)
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    if settings.environment == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
 ERROR_CODES = {
     401: "UNAUTHENTICATED",
     403: "FORBIDDEN",
