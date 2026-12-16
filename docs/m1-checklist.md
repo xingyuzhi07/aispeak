@@ -12,7 +12,7 @@
 
 ## 待完成
 
-- [ ] 真实 Supabase 邮箱注册/登录与 `/me` 读写通过；开发期邮件自动确认状态不得直接带入试点。
+- [x] 真实 Supabase 邮箱注册/登录与 `/me` 读写通过：signup 曾成功创建用户，未确认登录被拒；admin 确认的一次性用户随后登录和 GET/PATCH 均通过，账号已清理。开发期邮件自动确认状态不得直接带入试点。
 - [x] 自建题库校验与导入完成：10 套；guided published=6，缺音频 strict draft=4；published/current 过滤与 strict 音频规则通过。
 - [x] IELTS/TOEFL rubric 快照无 `TODO_VERIFY`，不伪造官方措辞或 band 映射。
 - [ ] 至少 8 篇 P0 授权知识文档入库，ingest 幂等且 query 返回合法来源。

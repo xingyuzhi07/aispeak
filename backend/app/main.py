@@ -2,7 +2,7 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from app.api.v1 import health
+from app.api.v1 import health, me
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -15,6 +15,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
 app.include_router(health.router, prefix="/api/v1")
+app.include_router(me.router, prefix="/api/v1")
 
 ERROR_CODES = {
     401: "UNAUTHENTICATED",

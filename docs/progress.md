@@ -91,3 +91,11 @@
 - 新增 IELTS/TOEFL rubric 快照，使用自建实施指导与官方参考链接，无 `TODO_VERIFY`；TOEFL raw→band 保持 null，无旧 Task 1–4。
 - 验证：前端 23 项测试与构建通过；本文件组不调用模型。
 - 下一步：真实 Auth、知识文档与 ingest/query；Embedding 批量调用需单独估算与确认。
+
+## M1 真实 Auth 与知识库准备（2026-12-16）
+
+- 新增 `/me` GET/PATCH，资料查询和更新绑定已验证用户 ID；PATCH 禁止 role 等额外字段，后端测试增至 9 项并全部通过。
+- Auth 实测：随机 `example.com` 地址被 Supabase 拒绝后改用项目域名；signup 曾成功创建用户，未确认邮箱登录被明确拒绝。第三次 signup 遇到邮件频率限制后未继续刷接口，改用 admin 创建已确认的一次性用户，密码登录和 GET/PATCH `/me` 均通过，身份与目标回显一致，测试账号已清理。生产未验证邮箱限制保持有效。
+- 新增 8 篇自建/官方参考知识文档和 `scripts/ingest_knowledge.py`、`query_knowledge.py`。dry-run 通过：8 篇、16 块，front-matter、分块、checksum/content_hash、1024 维检查与幂等跳过逻辑已准备，未调用 API。
+- 完整入库需要 8 次 Embedding 调用（每篇 2 块），随后查询需要 1 次，共 9 次。当前用户只授权过 M0 最小样本，故暂停在费用授权点，不宣称知识已入库或 M1 完成。
+- 验证：后端 9 项 pytest、知识 dry-run、前端 23 项测试与构建通过。下一步获得本次 9 次调用授权后执行 ingest、重复运行验证幂等，再用一次查询验证来源与召回。

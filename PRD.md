@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.10  
+**版本**：v2.11  
 **日期**：2026-12-16  
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.11 变更记录（2026-12-16）**：实现真实 `/me` 资料读写并验证 Supabase Auth：未确认邮箱登录被拒，确认后的测试用户可登录和 GET/PATCH，测试账号已清理。新增 8 篇授权知识文档与 ingest/query 脚本，dry-run 为 16 块；完整入库需额外 8 次 Embedding 调用、查询需 1 次，未获本次批量授权前不执行，不宣称已入库。
+>
 > **v2.10 变更记录（2026-12-16）**：新增自建题库 schema、校验器、事务导入与两个 rubric 快照。已导入 10 套内容：6 套 guided published、4 套缺音频 strict draft；TOEFL L&R 各 7 句、Interview 各 4 问，重复 slug 与无音频 strict 上架均被拒绝。手册“各 2 套但共 8 套”的算术差异按实际 10 套记录；真实 Auth 与知识入库仍未完成。
 >
 > **v2.9 变更记录（2026-12-16）**：完成 M1 架构/API 契约、三个 Supabase migration 与 FastAPI 骨架。已创建 14 张 P0 表并全部启用 RLS，验证直接业务读取拒绝、私有桶与混合检索函数；后端 6 项单测和真实 health/ready/docs 均通过。题库、rubric、真实 Auth 与知识入库仍在推进，不提前宣称 M1 完成。
@@ -2266,7 +2268,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.10，2026-12-16）**：M0 已通过；M1 migration、FastAPI、题库与 rubric 文件组已完成。数据库现有 10 套自建题，6 套 guided published、4 套缺音频 strict draft；TOEFL L&R 各 7 句、Interview 各 4 问，事务导入与负面校验通过。两个 rubric 采用自建实施指导并链接官方依据，不含 `TODO_VERIFY`，TOEFL band 映射保持 null。下一步真实 Auth、知识文档与 ingest/query；批量 Embedding 未单独确认前不执行。
+**当前实施状态（v2.11，2026-12-16）**：M0 已通过；M1 migration、FastAPI、题库、rubric 与真实资料接口已完成。`/me` 已实现并验证当前用户读写，角色字段不可通过 PATCH 提权；Supabase 未确认邮箱登录被拒，确认后的测试用户登录和资料更新通过，测试账号已清理。知识库现有 8 篇授权文档、16 个分块及 ingest/query 脚本，dry-run 通过但尚未调用批量 Embedding，因此不能宣称向量已入库或 M1 完成。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2321,4 +2323,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.8 | 2026-12-16 | 测试 | M0 四条真实链路全部通过，完成 Supabase 扩展、私有桶与 signed-upload grant，进入 M1 | `spikes/`、`docs/m0-checklist.md`、`docs/progress.md`、`PRD.md`、`AISpeak-零基础实施手册.md` | DeepSeek 225/183 tokens 且 evidence 合法；MOSS usage 21592ms、PCM 184320B；Supabase JWKS/扩展/私有桶/grant；BGE `[1024,1024]`；前端回归测试与构建 |
 | v2.9 | 2026-12-16 | 功能 | 完成 M1 架构/API 契约、三个 migration 和 FastAPI 骨架，建立 14 张 RLS 保护表 | `docs/architecture.md`、`docs/api-contract.md`、`docs/m1-checklist.md`、`supabase/migrations/`、`backend/app/`、`backend/tests/`、`docs/progress.md`、`PRD.md` | 后端 6 项 pytest 通过；live/ready/docs 实测 200；14 表 RLS 全启用；authenticated 直读拒绝；前端 23 项测试与构建通过 |
 | v2.10 | 2026-12-16 | 功能 | 导入 10 套自建题与两个 rubric；strict 缺音频内容保持 draft | `data/`、`scripts/validate_questions.py`、`scripts/import_questions.py`、`backend/app/rubrics/`、`docs/m1-checklist.md`、`docs/progress.md`、`PRD.md` | 题库校验、重复 slug 与无音频 strict 负面测试通过；事务导入 10 套；L&R 各 7、Interview 各 4；rubric 无 TODO_VERIFY；前端测试与构建通过 |
+| v2.11 | 2026-12-16 | 功能 | 完成真实 Supabase 资料接口与 8 篇知识文档/检索脚本，批量向量入库待授权 | `backend/app/api/v1/me.py`、`backend/tests/test_me.py`、`spikes/auth_me_smoke.py`、`knowledge/`、`scripts/ingest_knowledge.py`、`scripts/query_knowledge.py`、`docs/progress.md`、`PRD.md` | 后端 9 项 pytest；确认用户登录和 GET/PATCH `/me` 通过且测试账号清理；知识 dry-run 8 篇 16 块；前端测试与构建通过；未执行批量 Embedding |
 

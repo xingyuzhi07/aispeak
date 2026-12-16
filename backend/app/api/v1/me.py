@@ -1,0 +1,54 @@
+from datetime import date
+from typing import Literal
+import asyncpg
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+from app.core.config import get_settings
+from app.core.security import CurrentUserDep
+
+router = APIRouter(prefix="/me", tags=["profile"])
+
+class ProfilePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nickname: str | None = Field(default=None, min_length=1, max_length=40)
+    target_exam: Literal["ielts", "toefl"] | None = None
+    target_band: float | None = Field(default=None, ge=0, le=9)
+    exam_date: date | None = None
+    feedback_language: str | None = Field(default=None, max_length=20)
+
+async def connection() -> asyncpg.Connection:
+    return await asyncpg.connect(get_settings().database_url)
+
+async def ensure_profile(db: asyncpg.Connection, user_id) -> None:
+    await db.execute("insert into public.profiles (id) values ($1) on conflict (id) do nothing", user_id)
+
+@router.get("", response_model=None)
+async def read_profile(current_user: CurrentUserDep) -> dict:
+    db = await connection()
+    try:
+        await ensure_profile(db, current_user.id)
+        row = await db.fetchrow(
+            "select id,nickname,target_exam,target_band,exam_date,feedback_language,role from public.profiles where id=$1",
+            current_user.id,
+        )
+        return dict(row)
+    finally:
+        await db.close()
+
+@router.patch("", response_model=None)
+async def update_profile(payload: ProfilePatch, current_user: CurrentUserDep) -> dict:
+    db = await connection()
+    try:
+        await ensure_profile(db, current_user.id)
+        values = payload.model_dump(exclude_unset=True)
+        if values:
+            assignments = [f"{key}=${index}" for index, key in enumerate(values, start=2)]
+            assignments.append("updated_at=now()")
+            row = await db.fetchrow(
+                f"update public.profiles set {', '.join(assignments)} where id=$1 returning id,nickname,target_exam,target_band,exam_date,feedback_language,role",
+                current_user.id, *values.values(),
+            )
+            return dict(row)
+        return await read_profile(current_user)
+    finally:
+        await db.close()

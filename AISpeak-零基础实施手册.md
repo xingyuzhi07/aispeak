@@ -287,7 +287,7 @@ ffmpeg -i 你的测试音频.m4a -ar 16000 -ac 1 -c:a pcm_s16le spikes/input_16k
 
 目标：数据库建好、后端能启动、前端能注册登录、题库里有题、知识库能入库。**这一步不碰录音和评分。**
 
-> **当前执行状态（2026-12-16，v2.10）**：migration、FastAPI、题库和 rubric 已完成。14 张 P0 表全部启用 RLS，后端 6 项单测和真实 health/ready/docs 通过；已导入 10 套自建题，6 套 guided published、4 套缺音频 strict draft，TOEFL 子题结构正确。手册此处“各 2 套”合计是 10 套，不是旧验收文字中的 8 套。真实 Auth 与知识入库仍在推进，`docs/m1-checklist.md` 全部完成前不得宣称 M1 完成。
+> **当前执行状态（2026-12-16，v2.11）**：migration、FastAPI、题库、rubric 与真实资料接口已完成。已导入 10 套自建题，确认后的 Supabase 测试用户可登录并 GET/PATCH `/me`，未确认邮箱登录被拒，测试账号已清理；后端 9 项单测通过。知识库已准备 8 篇文档与 ingest/query 脚本，dry-run 为 16 块，但完整入库需要额外 8 次 Embedding 调用、查询需 1 次，未获本次批量授权前不执行，不能宣称 M1 完成。
 
 ### 3.1 冻结架构与接口契约（Kimi 出方案）
 
