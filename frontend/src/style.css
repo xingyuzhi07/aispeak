@@ -1,0 +1,79 @@
+:root {
+  --canvas: #fbf8f3;
+  --surface: #fffdf9;
+  --ink: #2a2622;
+  --text-soft: #5a534b;
+  --muted: #776f65;
+  --forest: #123f33;
+  --forest-light: #2c6b56;
+  --mint: #e1f1e5;
+  --mint-soft: #f1f7ef;
+  --lime: #ddf66f;
+  --primary: #bfe8cf;
+  --primary-hover: #a9dfc0;
+  --primary-active: #95d2af;
+  --accent: #d98a6a;
+  --accent-dark: #9c4f37;
+  --accent-soft: #fff0e5;
+  --success: #267052;
+  --warning: #8a6337;
+  --danger: #b44d3f;
+  --line: #e4ddd3;
+  --line-soft: #eee7de;
+  --warm-peach: #fff0e5;
+  --warm-lilac: #f3edf7;
+  --warm-cream: #f6f1e6;
+  --shadow: 0 16px 50px rgba(75, 57, 40, .12);
+  --font-sans: Inter, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-editorial: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* { box-sizing: border-box; }
+html { min-width: 320px; scroll-behavior: smooth; }
+body { min-width: 320px; min-height: 100vh; margin: 0; }
+button, input, select, textarea { font: inherit; }
+button, a, input, select { -webkit-tap-highlight-color: transparent; }
+button { color: inherit; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, h4, p, blockquote { margin: 0; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 3px; }
+::selection { color: var(--forest); background: var(--primary); }
+
+.button { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; font-size: 12px; font-weight: 650; line-height: 1; cursor: pointer; transition: background .18s, border-color .18s, transform .18s; }
+.button:hover:not(:disabled) { transform: translateY(-1px); }
+.button:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.button:disabled { opacity: .42; cursor: not-allowed; }
+.button--primary { color: var(--forest); background: linear-gradient(135deg, var(--primary), var(--primary-hover)); }
+.button--primary:hover:not(:disabled) { background: var(--primary-hover); }
+.button--primary:active:not(:disabled) { background: var(--primary-active); }
+.button--secondary { color: var(--forest); border-color: var(--line); background: var(--surface); }
+.button--secondary:hover:not(:disabled) { border-color: #b8cabd; background: var(--mint-soft); }
+.button--lime { color: var(--forest); background: var(--lime); }
+.button--lime:hover:not(:disabled) { background: #e6fa8f; }
+.button--danger { color: var(--danger); border-color: #e6c9c0; background: #fffaf8; }
+.button--danger-solid { color: white; background: var(--danger); }
+.button--small { min-height: 35px; padding: 0 12px; font-size: 11px; }
+.button--wide { width: 100%; }
+.icon-button { width: 35px; height: 35px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--text-soft); background: var(--surface); cursor: pointer; }
+.icon-button:hover { color: var(--forest); background: var(--mint-soft); }
+.eyebrow { color: var(--forest-light); font-size: 10px; font-weight: 750; letter-spacing: 1.2px; text-transform: uppercase; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.page-enter { animation: page-enter .35s ease both; }
+@keyframes page-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: #c6b9aa; background-clip: padding-box; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .page-enter { animation: none; }
+}

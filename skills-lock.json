@@ -1,0 +1,17 @@
+{
+  "skills": {
+    "rag-implementation": {
+      "computedHash": "f488cd68c88657f8e0fb6476b4b6acf0142ab4aa17ceb036f0106829a94935ab",
+      "source": "../../AppData/Local/Temp/rag-skill-fallback/agents/plugins/llm-application-dev/skills/rag-implementation",
+      "sourceType": "local"
+    },
+    "supabase": {
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "computedHash": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
+      "skillPath": "skills/supabase/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
