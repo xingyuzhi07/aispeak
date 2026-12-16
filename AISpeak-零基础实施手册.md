@@ -195,9 +195,9 @@ Qoder 已提供 **Kimi** 和 **DeepSeek** 预设提供商：优先选择对应 P
 
 PRD §17 说"唯一推荐实施顺序：先做 M0 四个真实技术验证"。目的不是做功能，而是**用最小脚本证明四个外部服务在你的电脑上真的能用**。四个脚本都放 `spikes/`，每个不超过 100 行。
 
-> **当前执行状态（2026-12-16，v2.7）**：四个脚本及环境模板已准备；Python 3.11、后端依赖、英文测试音频、两个留空 `.env` 和本机 Redis 已由助手完成。真实验证全部未执行，仍需用户自行填写 Supabase/模型真实配置。脚本通过 `py_compile` 或 Redis 自检不代表四条外部链路通过，M0 四项没有真实证据前不得进入 M1 接口冻结或 migration。
+> **当前执行状态（2026-12-16，v2.8）**：M0 四条真实链路已全部通过，证据见 `docs/m0-checklist.md`。DeepSeek 返回合法 JSON，输入 225 / 输出 183 tokens 且 evidence 为连续子串；MOSS 收到转写、184320 字节下行 PCM 和 `audio_duration_ms=21592`；Supabase 已有非对称 JWKS、vector/pg_trgm、私有 recordings bucket 与 signed-upload grant；BGE-M3 的中英文向量均为 1024 维。现在进入 M1，可冻结接口与 migration。开发环境邮件自动确认关闭，试点前必须恢复真实邮箱验证。
 >
-> 运行方式统一为：先 `python scripts/check_env.py` 只检查“已设置/缺失”，再 `uv run --project backend python spikes/<脚本名>`。Supabase signed-upload grant 还需按清单临时设置 `M0_RUN_SIGNED_UPLOAD=1`；token 不打印、不上传真实用户文件。MOSS 只运行一段短测试录音，DeepSeek 只运行一个最小样本，Embedding 只输入中英文各一句，并记录实际 model、token/usage 与维度。用户级安装、模板创建、音频生成和无需管理员权限的 Redis 准备均由助手直接执行，不再分配给用户。
+> 复核方式：先 `python scripts/check_env.py` 只检查“已设置/缺失”，再 `uv run --project backend python spikes/<脚本名>`。Supabase signed-upload grant 还需按清单临时设置 `M0_RUN_SIGNED_UPLOAD=1`；token 不打印、不上传真实用户文件。为避免重复费用，证据已经齐全时不重复调用；需要复核时应明确这是新的最小调用并再次记录 usage。
 
 ### 2.1 验证 DeepSeek：能否返回合法 JSON
 

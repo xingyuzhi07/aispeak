@@ -47,41 +47,42 @@ async def main() -> None:
         f"{env['MOSS_WS_URL']}?{query}",
         additional_headers={"Authorization": f"Bearer {env['MOSS_API_KEY']}"},
         ping_interval=20, ping_timeout=20, max_size=2**20,
-    ) as ws, output_path.open("wb") as output:
-        await ws.send(json.dumps({"action": "attach_session", "session_id": None, "memory_scope": "session"}))
-        attached = await wait_action(ws, "session_attached")
-        print(f"session_attached: {attached.get('data', {}).get('session_id', '已收到')}")
-        await ws.send(json.dumps({"action": "session.update", "session": {"reply_language": "en", "persona": {"name": "AISpeak Examiner", "prompt": "You are a concise English speaking examiner for a smoke test."}}}))
-        updated = await wait_action(ws, "session.updated")
-        if updated.get("data", {}).get("error"):
-            raise RuntimeError("MOSS session.update 被拒绝")
-        print("session.updated: 已设置")
-        await ws.send(json.dumps({"action": "mic_state", "enabled": True}))
+    ) as ws:
+        with output_path.open("wb") as output:
+            await ws.send(json.dumps({"action": "attach_session", "session_id": None, "memory_scope": "session"}))
+            attached = await wait_action(ws, "session_attached")
+            print(f"session_attached: {attached.get('data', {}).get('session_id', '已收到')}")
+            await ws.send(json.dumps({"action": "session.update", "session": {"reply_language": "en", "persona": {"name": "AISpeak Examiner", "prompt": "You are a concise English speaking examiner for a smoke test."}}}))
+            updated = await wait_action(ws, "session.updated")
+            if updated.get("data", {}).get("error"):
+                raise RuntimeError("MOSS session.update 被拒绝")
+            print("session.updated: 已设置")
+            await ws.send(json.dumps({"action": "mic_state", "enabled": True}))
 
-        async def receive_events() -> None:
-            async for message in ws:
-                if isinstance(message, bytes):
-                    output.write(message)
-                    continue
-                event = json.loads(message)
-                action = event.get("action", "")
-                if "transcript" in action:
-                    print(f"收到事件: {action}")
-                if action == "session.closed":
-                    print(f"session.closed usage: {event.get('data', {}).get('usage', {})}")
-                    closed.set()
+            async def receive_events() -> None:
+                async for message in ws:
+                    if isinstance(message, bytes):
+                        output.write(message)
+                        continue
+                    event = json.loads(message)
+                    action = event.get("action", "")
+                    if "transcript" in action:
+                        print(f"收到事件: {action}")
+                    if action == "session.closed":
+                        print(f"session.closed usage: {event.get('data', {}).get('usage', {})}")
+                        closed.set()
 
-        receiver = asyncio.create_task(receive_events())
-        try:
-            for offset in range(0, len(pcm), 640):
-                await ws.send(pcm[offset:offset + 640])
-                await asyncio.sleep(0.02)
-            await asyncio.sleep(1)
-            await ws.send(json.dumps({"action": "session.close"}))
-            await asyncio.wait_for(closed.wait(), 5)
-        finally:
-            receiver.cancel()
-            await asyncio.gather(receiver, return_exceptions=True)
+            receiver = asyncio.create_task(receive_events())
+            try:
+                for offset in range(0, len(pcm), 640):
+                    await ws.send(pcm[offset:offset + 640])
+                    await asyncio.sleep(0.02)
+                await asyncio.sleep(1)
+                await ws.send(json.dumps({"action": "session.close"}))
+                await asyncio.wait_for(closed.wait(), 5)
+            finally:
+                receiver.cancel()
+                await asyncio.gather(receiver, return_exceptions=True)
     print(f"MOSS smoke 完成，音频写入: {output_path.name}")
 
 if __name__ == "__main__":

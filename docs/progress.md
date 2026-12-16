@@ -64,3 +64,12 @@
 - `scripts/check_env.py` 已增加模板 URL 占位符识别，当前只剩 9 项真实配置缺失：后端 7 项、前端 2 项。四个 M0 脚本在缺密钥时均安全退出，未产生网络模型调用。
 - 验证：后端依赖导入通过；4 个脚本语法检查通过；前端 23 项测试与生产构建通过；Redis ping/读写/GETDEL 通过；音频格式检查通过。
 - 当前阻塞仅为：用户创建/使用 Supabase 项目并填写约定的本地变量、创建/填写 DeepSeek/MOSS/Embedding API Key，以及确认允许一次最小样本验证。解除后先执行 `python scripts/check_env.py`，再按 M0 清单顺序实测并记录证据。
+
+## M0 真实验证通过（2026-12-16）
+
+- `scripts/check_env.py` 初始确认全部变量已设置。按 DeepSeek → MOSS → Supabase → Embedding 顺序各执行一次最小真实样本，未批量调用。
+- DeepSeek：返回 `deepseek-flash`，输入 225 / 输出 183 tokens；JSON 含 1 条 improvement，evidence 为输入转写连续子串，thinking disabled、temperature=0。
+- MOSS：首次因脚本把同步文件放入 `async with` 而在联网前失败，修正资源管理后完成真实会话。收到 attach/update、多个 input.transcript.updated/done、184320 字节下行 PCM（约 1.92 秒）和 `session.closed`；usage 为 `audio_duration_ms=21592`、`video_duration_ms=0`、`web_search_count=0`。已生成可播放 output.wav。
+- Supabase：配置 URL 原带 `/rest/v1`，已在脚本和本机 `.env` 归一化，不重改密钥。JWKS 返回 1 个非对称公钥；asyncpg 连接成功。通过 SQL 启用 vector/pg_trgm，通过 Storage API 创建私有 recordings bucket（25 MiB、4 种音频 MIME），signed-upload grant 成功且 token 未打印、未上传文件。Email provider 已开启；邮件自动确认关闭，试点前必须恢复真实验证。
+- Embedding：`BAAI/bge-m3` 的中英文输入分别返回 1024 维向量，结果为 `[1024, 1024]`，未打印向量。
+- 结果：`docs/m0-checklist.md` 四项全部勾选，M0 通过，允许进入 M1。下一步按手册 §3 编写 architecture/API contract、migration 与 FastAPI 骨架；不调用额外付费模型。

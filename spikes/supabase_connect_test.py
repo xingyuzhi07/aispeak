@@ -25,6 +25,8 @@ async def main() -> None:
     if missing:
         raise SystemExit("缺失环境变量：" + ", ".join(missing))
     base_url = env["SUPABASE_URL"].rstrip("/")
+    if base_url.endswith("/rest/v1"):
+        base_url = base_url[:-len("/rest/v1")]
     async with httpx.AsyncClient(timeout=20) as http:
         response = await http.get(f"{base_url}/auth/v1/.well-known/jwks.json")
         response.raise_for_status()
