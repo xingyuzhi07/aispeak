@@ -3,6 +3,7 @@ from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query
 from app.core.config import get_settings
+from app.core.json_values import parse_json
 from app.core.security import CurrentUserDep
 
 router = APIRouter(prefix="/questions", tags=["questions"])
@@ -19,8 +20,8 @@ def serialize_question(row: dict, items: list[dict]) -> dict:
         "title": row["title"],
         "topic": row["topic"],
         "difficulty": row["difficulty"],
-        "instructions": row["instructions"],
-        "scoring_points": row["scoring_points"],
+        "instructions": parse_json(row["instructions"]),
+        "scoring_points": parse_json(row["scoring_points"]),
         "rubric_version": row["rubric_version"],
         "content_version": row["content_version"],
         "source": row["source"],

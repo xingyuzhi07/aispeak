@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.12  
+**版本**：v2.13  
 **日期**：2026-12-16  
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.13 变更记录（2026-12-16）**：完成 M2 真实上传切片：会话创建与规则快照、幂等重试、signed upload、实际 WAV 上传、对象大小/SHA-256 校验、submit 唯一 job 与跨用户拒绝。新增 recording 上传状态 migration，后端 13 项测试和两用户真实联调通过；当前仍为 processing，worker/ASR/DeepSeek/报告尚未完成，不宣称 M2 完成。
+>
 > **v2.12 变更记录（2026-12-16）**：M1 全部完成。8 篇知识文档和 16 个向量块已入库，重复运行全部跳过，真实混合检索返回 6 条带来源结果；本次 Embedding 实际 3 次调用，未超过 9 次授权。新增 published/current 题库 API 与前端 Supabase 真会话、会话超时降级和题库本地回退，后端 11 项测试、真实用户 `/me` + `/questions` 联调、前端 23 项测试与构建通过。下一阶段进入 M2 离线闭环。
 >
 > **v2.11 变更记录（2026-12-16）**：实现真实 `/me` 资料读写并验证 Supabase Auth：未确认邮箱登录被拒，确认后的测试用户可登录和 GET/PATCH，测试账号已清理。新增 8 篇授权知识文档与 ingest/query 脚本，dry-run 为 16 块；完整入库需额外 8 次 Embedding 调用、查询需 1 次，未获本次批量授权前不执行，不宣称已入库。
@@ -2270,7 +2272,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.12，2026-12-16）**：M1 全部完成。14 张 RLS 保护表、真实 Auth 与 `/me`、10 套自建题、rubric、8 篇/16 块知识向量均已落地。`/questions` 仅返回 6 套 guided published 内容，不泄漏 reference_answer，一次性真实用户联调通过；缺音频 strict 内容仍为 draft。前端已接入 Supabase 真会话、路由初始化、服务状态与题库本地回退，Node 单测继续隔离为本地演示。后端 11 项、前端 23 项测试及构建通过，下一阶段开始 M2 会话、上传、异步分析与复练。
+**当前实施状态（v2.13，2026-12-16）**：M1 已完成，M2 真实上传切片已落地。会话创建使用服务端题目规则与幂等键；signed upload 已实际写入 WAV，submit 通过官方 admin SDK 校验对象大小和 SHA-256，创建唯一 analysis job 并接入 arq enqueue。重复提交不重复建 job，第二用户访问返回 404。`0004_recording_upload_state.sql` 已执行。当前状态仍是 processing，arq worker、ASR、DeepSeek 分析、报告与复练尚未完成，只有 `docs/m2-checklist.md` 全部通过后才能宣称 M2 完成。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2327,4 +2329,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.10 | 2026-12-16 | 功能 | 导入 10 套自建题与两个 rubric；strict 缺音频内容保持 draft | `data/`、`scripts/validate_questions.py`、`scripts/import_questions.py`、`backend/app/rubrics/`、`docs/m1-checklist.md`、`docs/progress.md`、`PRD.md` | 题库校验、重复 slug 与无音频 strict 负面测试通过；事务导入 10 套；L&R 各 7、Interview 各 4；rubric 无 TODO_VERIFY；前端测试与构建通过 |
 | v2.11 | 2026-12-16 | 功能 | 完成真实 Supabase 资料接口与 8 篇知识文档/检索脚本，批量向量入库待授权 | `backend/app/api/v1/me.py`、`backend/tests/test_me.py`、`spikes/auth_me_smoke.py`、`knowledge/`、`scripts/ingest_knowledge.py`、`scripts/query_knowledge.py`、`docs/progress.md`、`PRD.md` | 后端 9 项 pytest；确认用户登录和 GET/PATCH `/me` 通过且测试账号清理；知识 dry-run 8 篇 16 块；前端测试与构建通过；未执行批量 Embedding |
 | v2.12 | 2026-12-16 | 功能 | M1 全部完成：知识向量入库、题库 API、Supabase 真会话与本地降级接入 | `knowledge/`、`scripts/ingest_knowledge.py`、`scripts/query_knowledge.py`、`backend/app/api/v1/questions.py`、`frontend/src/lib/`、`frontend/src/api/`、`frontend/src/stores/auth.ts`、`frontend/src/views/`、`docs/m1-checklist.md`、`docs/progress.md`、`PRD.md` | 8 篇 16 块入库、幂等跳过、检索 6 条；后端 11 项 pytest；真实用户 `/me` + `/questions` 通过；前端 23 项测试与构建通过；浏览器服务状态验证 |
+| v2.13 | 2026-12-16 | 功能 | 完成 M2 真实会话、signed upload、submit/job 与跨用户拒绝切片 | `supabase/migrations/0004_recording_upload_state.sql`、`backend/app/models/`、`backend/app/services/`、`backend/app/api/v1/sessions.py`、`uploads.py`、`spikes/practice_upload_smoke.py`、`docs/m2-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 13 项 pytest；实际 WAV 上传；创建/提交幂等；对象 SHA-256 与唯一 job；第二用户 404；前端 23 项测试与构建通过 |
 

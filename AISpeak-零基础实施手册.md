@@ -573,6 +573,8 @@ effective_from: 2026-12-15
 
 目标：不接实时语音，先把 **"选真题 → 设备检测 → 录音 → 上传 → 异步分析 → 报告 → 针对复练"** 跑通。这一章做完，你的项目就已经能演示了。
 
+> **当前执行状态（2026-12-16，v2.13）**：真实会话与上传切片已完成。创建/提交幂等、signed upload、实际 WAV 上传、对象 SHA-256、唯一 analysis job 和跨用户拒绝均通过，后端 13 项单测通过。当前仍为 processing，worker、ASR、DeepSeek 分析、报告与复练尚未完成，不得把 queued 状态写成分析成功。下一步按 §5.2–5.5 实现 worker、评分和前端闭环。
+
 ```text
 浏览器（Vue）                         FastAPI                      Worker（arq）             外部
 设备检测/录音 MediaRecorder  ──→  POST upload-url ──→ Supabase Storage（私有）

@@ -109,3 +109,12 @@
 - 前端：安装 `@supabase/supabase-js`，新增真实 session 初始化、自动续期、路由异步守卫、登录/注册与本地演示入口、服务状态和题库 API 映射。Node 测试环境强制走本地演示，保留原 23 项断言。
 - 浏览器验证：无会话时登录页显示“Supabase 已连接”和本地演示按钮。修复无会话分支未结束 checking 的问题，并为会话检查增加 8 秒超时降级。
 - 最终验证：后端 11 项 pytest、前端 23 项测试与构建通过；`docs/m1-checklist.md` 全部完成。下一阶段进入 M2：会话创建、signed upload、submit/arq、转写、分析、报告和复练，不扩大 P1 范围。
+
+## M2 真实会话与上传切片（2026-12-16）
+
+- 新增 `0004_recording_upload_state.sql`，允许上传前元数据占位；已执行并验证 byte_size/duration/sha256 可空、upload_status 必填。
+- 新增 `POST /sessions`：只接受 published/current 题目，校验 allowed_modes，服务端生成规则快照和 responses；同用户同 Idempotency-Key 返回同一会话，跨用户 GET 为 404。JSONB instructions/rules/metrics 均做类型归一化。
+- 新增 upload-url：按 `{user_id}/{session_id}/{response_id}.{ext}` 生成路径，MIME 主类型白名单，signed token 仅返回给当前用户；不写日志。
+- 实际联调：创建会话及重复请求通过；官方 SDK 实际上传 `input_16k.wav` 成功。手工 signed URL 出现 InvalidSignature 后改官方 SDK，错误输出统一脱敏。
+- submit：官方 admin SDK 下载对象，校验非空、≤25MiB 和 SHA-256，更新 response/session、创建唯一 analysis job 并 enqueue arq。重复 submit 返回同一 job；第二用户访问为 404。当前 processing，未宣称分析完成。
+- 验证：后端 13 项 pytest、两用户真实上传/提交联调、前端 23 项测试与构建通过。下一步实现 worker/ffprobe/ASR/scoring/report/retry 和前端离线闭环。

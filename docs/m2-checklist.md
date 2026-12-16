@@ -1,0 +1,21 @@
+# M2 离线闭环检查清单
+
+## 已完成
+
+- [x] `POST /sessions` 从 published/current 题目创建服务端规则快照，支持严格模式校验和 Idempotency-Key 重试。
+- [x] `POST /responses/{id}/upload-url` 由服务端生成用户/会话/响应路径，签发一次性上传 token。
+- [x] 使用官方 Supabase SDK 实际上传 16kHz WAV；token 不打印、不提交。
+- [x] `submit` 通过 admin SDK 下载并校验真实对象大小和 SHA-256，更新 response/session 并创建唯一 analysis job。
+- [x] 重复创建和重复 submit 均返回同一结果；第二用户访问会话返回 404。
+- [x] `0004_recording_upload_state.sql` 支持上传前占位、上传后真实元数据；当前 queued/processing 不冒充分析完成。
+- [x] 后端 13 项测试通过；真实两用户、存储、Redis enqueue 联调通过。
+
+## 待完成
+
+- [ ] arq worker 条件抢占、重复消息幂等、补偿投递与 dead-letter。
+- [ ] ffprobe 真实格式/时长/音量质检，unscorable 路径。
+- [ ] 独立 ASR 适配器与最终转写；Mock 仅用于单元测试，不能冒充真实转写。
+- [ ] RAG + DeepSeek 最小真实分析，证据/引用/分制校验与实际 usage 记录。
+- [ ] 报告、历史、失败重试、复练不覆盖旧报告、录音删除与过期处理。
+- [ ] 前端设备检测→录音→上传→真实状态轮询→报告→复练，保留本地演示降级。
+- [ ] M2 主链路人工审查和真实端到端验收。
