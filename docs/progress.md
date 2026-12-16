@@ -118,3 +118,13 @@
 - 实际联调：创建会话及重复请求通过；官方 SDK 实际上传 `input_16k.wav` 成功。手工 signed URL 出现 InvalidSignature 后改官方 SDK，错误输出统一脱敏。
 - submit：官方 admin SDK 下载对象，校验非空、≤25MiB 和 SHA-256，更新 response/session、创建唯一 analysis job 并 enqueue arq。重复 submit 返回同一 job；第二用户访问为 404。当前 processing，未宣称分析完成。
 - 验证：后端 13 项 pytest、两用户真实上传/提交联调、前端 23 项测试与构建通过。下一步实现 worker/ffprobe/ASR/scoring/report/retry 和前端离线闭环。
+
+## M2 worker、评分与报告实现（2026-12-16）
+
+- 新增 worker 条件抢占：只有全部 responses 为 submitted 才执行；分布式锁、已有报告幂等、暂时性错误指数退避+jitter、dead-letter 和每 30 秒补偿投递。删除录音后不再下载分析。
+- 新增 ffprobe/ffplay 辅助质检：真实 WAV 通过格式、时长和音量检查，无效字节返回 unscorable；时长写入 recording，空/短/低音量不硬给 0 分。
+- 新增独立 ASR Protocol 与 FasterWhisper 实现，真实模型调用在线程执行，MockTranscriptAdapter 仅用于显式测试。
+- 新增 RAG、DeepSeek JSON 候选和修复重试一次；strength/improvement evidence 都必须是连续子串，citation_ids 必须是本次检索白名单。IELTS 仅四维齐全计算 half-up，TOEFL 11 项才求 raw total，section band 始终 null。
+- 新增报告列表/详情、失败重试、completed 复练（新 session + retry_of + 第一优先维度）、录音删除和报告 1–5 分反馈。复练不覆盖旧报告。
+- 验证：后端 23 项 pytest 通过，worker/cron 导入通过，前端 23 项测试与构建通过。尚未执行真实 ASR、Embedding 检索或 DeepSeek 分析，因此没有真实报告。
+- 下一步：安装 faster-whisper 并实测本地转写；随后单独授权一次 RAG Embedding 与一次 DeepSeek 分析（如需修复最多再 1 次）后才能执行真实 worker 联调。
