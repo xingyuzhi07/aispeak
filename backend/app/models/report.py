@@ -21,7 +21,7 @@ class AnalysisCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     raw_score_estimate: float | None = Field(default=None, ge=0, le=5)
     dimensions: list[dict] = Field(default_factory=list, max_length=6)
-    strengths: list[Strength] = Field(default_factory=list, max_length=2)
+    strengths: list[Strength] = Field(default_factory=list, max_length=1)
     improvements: list[Improvement] = Field(min_length=1, max_length=3)
     confidence: Literal["low", "medium", "high"]
     unassessed_dimensions: list[str] = Field(default_factory=list)

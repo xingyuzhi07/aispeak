@@ -87,12 +87,13 @@ async def analyze_session(ctx, session_id: str) -> None:
                     query_text=build_retrieval_query(question["exam"], question["task_type"]),
                     model_name=settings.embedding_model, exam=question["exam"], task_type=question["task_type"], limit=6,
                 )
+                allowed = {str(chunk["id"]) for chunk in chunks}
+                usage = {"model": settings.deepseek_model, "input_tokens": 0, "output_tokens": 0}
                 try:
                     candidate, usage = await ctx["deepseek"].analyze(
                         rubric=rubric, transcript=final_transcript, contexts=chunks, metrics=metrics,
                         exam=question["exam"], task_type=question["task_type"],
                     )
-                    allowed = {str(chunk["id"]) for chunk in chunks}
                     validate_candidate(candidate, final_transcript, allowed)
                 except ValueError as validation_error:
                     candidate, repair_usage = await ctx["deepseek"].analyze(
@@ -108,7 +109,7 @@ async def analyze_session(ctx, session_id: str) -> None:
                 scope = "single_response" if len(responses) == 1 else "task_set"
                 raw_score = candidate.raw_score_estimate if scope == "single_response" else None
                 if question["exam"] == "ielts":
-                    scores = [float(item["score"]) for item in candidate.dimensions]
+                    scores = [float(item["score"]) for item in candidate.dimensions if isinstance(item.get("score"), (int, float))]
                     raw_score = ielts_practice_estimate(scores) if len(scores) == 4 else None
                 citations = [{"id": str(chunk["id"]), "title": chunk["document_title"], "source_url": chunk["source_url"], "rubric_version": chunk["rubric_version"], "score": chunk["score"]} for chunk in chunks]
                 async with db.transaction():

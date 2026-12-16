@@ -136,3 +136,11 @@
 - 本地 faster-whisper small 已真实转写 `input_16k.wav`，输出与合成英文一致：`Welcome to this English speaking practice...different cultures every day.` 未使用 Mock 或云端 ASR。
 - 新增 `WHISPER_MODEL_PATH` 配置，worker 与 `spikes/asr_smoke.py` 均从后端环境读取；示例默认 `small`，本机使用项目外模型目录。
 - 验证：后端 23 项 pytest、前端 23 项测试与构建通过。下一步需单独授权 1 次 RAG Embedding 和 1 次 DeepSeek 分析（仅校验失败时允许再修复 1 次），然后执行真实 worker 联调。
+
+## M2 真实分析与复练通过（2026-12-16）
+
+- 用户授权 1 次 RAG Embedding、1 次 DeepSeek 分析及必要时修复后，真实 worker 已完成上传→ffprobe→FasterWhisper→RAG→DeepSeek→报告→复练。
+- 报告：1 个亮点、3 个改进、6 条引用；实际 `deepseek-flash` 输入 1514、输出 701 tokens。strength/improvement evidence 均为最终转写连续子串，citation_ids 均来自本次检索白名单，section_band_estimate=null。
+- 复练创建新 session，retry_of_session_id 与第一优先维度正确，旧报告保留。删除录音返回 204，文本报告继续可读；关联测试用户和音频均清理。
+- 联调中修复：Redis localhost IPv6/IPv4 解析、RAG chunk UUID JSON 序列化、JSON 顶层 type 元数据、修复路径 usage/白名单初始化、发音 null 维度，以及模型返回 3 个亮点。最终 schema/提示词强制恰好 1 个亮点，未通过截断掩盖错误。
+- 验证：后端 23 项 pytest、真实分析与复练、删除录音、前端 23 项测试与构建通过。下一步接入设备检测、录音上传、轮询、报告和复练前端主链路。

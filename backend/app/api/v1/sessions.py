@@ -26,12 +26,21 @@ async def session_payload(db: asyncpg.Connection, session_id: UUID, user_id: UUI
     if row is None:
         raise HTTPException(404, "Session not found")
     responses = await db.fetch("select id,seq,status,transcript,metrics,submitted_at from public.responses where session_id=$1 order by seq", session_id)
+    response_items = []
+    for item in responses:
+        recording = await db.fetchrow("select id,upload_status,expires_at,deleted_at from public.recordings where response_id=$1", item["id"])
+        response_items.append({
+            "id": str(item["id"]), "seq": item["seq"], "status": item["status"], "transcript": item["transcript"],
+            "metrics": parse_json(item["metrics"]), "submitted_at": item["submitted_at"].isoformat() if item["submitted_at"] else None,
+            "recording_id": str(recording["id"]) if recording else None,
+            "recording_status": recording["upload_status"] if recording else None,
+        })
     report = await db.fetchrow("select id,schema_version,scope,raw_score_estimate,section_band_estimate,confidence,created_at from public.reports where session_id=$1", session_id)
     return {
         "id": str(row["id"]), "question_id": str(row["question_id"]), "retry_of_session_id": str(row["retry_of_session_id"]) if row["retry_of_session_id"] else None,
         "mode": row["mode"], "status": row["status"], "rules_snapshot": parse_json(row["rules_snapshot"]),
         "failure_code": row["failure_code"], "created_at": row["created_at"].isoformat(), "completed_at": row["completed_at"].isoformat() if row["completed_at"] else None,
-        "responses": [{"id": str(item["id"]), "seq": item["seq"], "status": item["status"], "transcript": item["transcript"], "metrics": parse_json(item["metrics"]), "submitted_at": item["submitted_at"].isoformat() if item["submitted_at"] else None} for item in responses],
+        "responses": response_items,
         "report": dict(report) if report else None,
     }
 
