@@ -1,0 +1,16 @@
+{
+  "rubric_version": "toefl_speaking_2026_v1",
+  "exam": "toefl",
+  "exam_version": "toefl_2026",
+  "source_url": "https://www.eu.ets.org/pdfs/toefl/toefl-ibt-test-overview.pdf",
+  "license": "self-authored implementation guidance; official reference linked, not redistributed",
+  "tasks": [
+    {"task_type": "listen_and_repeat", "items_per_scene": 7, "seconds_per_item": "8-12", "score": {"min": 0, "max": 5}, "guidance": "关注准确复现、完整度与可理解度；每句原音只播放一次，作答中禁止 AI 追问。"},
+    {"task_type": "take_an_interview", "items_per_scene": 4, "seconds_per_item": 45, "score": {"min": 0, "max": 5}, "guidance": "关注切题展开、会话语速、可理解度、节奏、词汇与语法；正式流程使用预录问题，guided 才可动态追问。"}
+  ],
+  "raw_total": {"min": 0, "max": 55, "calculation": "完整 11 项由服务端求和"},
+  "section_band_estimate": null,
+  "band_mapping_status": "没有经审核的官方映射或校准规则前保持 null，不做线性插值",
+  "legacy_task_1_to_4_allowed": false,
+  "unassessed_dimensions_without_acoustic": ["phoneme_accuracy"]
+}

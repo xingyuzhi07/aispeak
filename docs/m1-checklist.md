@@ -13,8 +13,8 @@
 ## 待完成
 
 - [ ] 真实 Supabase 邮箱注册/登录与 `/me` 读写通过；开发期邮件自动确认状态不得直接带入试点。
-- [ ] 自建题库校验与导入完成，published/current 过滤与 strict 音频规则通过。
-- [ ] IELTS/TOEFL rubric 快照无 `TODO_VERIFY`，不伪造官方措辞或 band 映射。
+- [x] 自建题库校验与导入完成：10 套；guided published=6，缺音频 strict draft=4；published/current 过滤与 strict 音频规则通过。
+- [x] IELTS/TOEFL rubric 快照无 `TODO_VERIFY`，不伪造官方措辞或 band 映射。
 - [ ] 至少 8 篇 P0 授权知识文档入库，ingest 幂等且 query 返回合法来源。
 - [ ] 知识库批量 Embedding 的调用次数与费用已单独确认；未确认前只准备文档和脚本，不伪称入库。
 - [ ] 前端继续保留本地演示降级，真实 Auth 接入后明确区分服务状态。

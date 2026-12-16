@@ -82,3 +82,12 @@
 - 新增 FastAPI 配置、JWKS 验证、problem+json 错误处理和健康检查；`/api/v1/health/live`、`/api/v1/health/ready`、`/docs` 实测均 200，DB/Redis ready。
 - 测试：后端 6 项 pytest 通过；修复 uv package=false 的 pytest 导入路径，并补齐 FastAPI CLI 所需 `__init__.py`。前端 23 项测试与构建通过。
 - 下一步：自建题库与 rubric、真实 Supabase Auth、知识文档与 ingest/query。知识库批量 Embedding 未获额外调用授权前不执行，不伪称 M1 全部完成。
+
+## M1 题库与 rubric（2026-12-16）
+
+- 新增 `data/questions_seed.schema.json`、`data/questions_seed.json`、校验器和事务导入脚本；实际导入 10 套自建内容。手册“IELTS 各 2 + TOEFL 各 2”合计应为 10 而非验收文字中的 8，按实际数量记录差异。
+- 内容状态：6 套 guided published；IELTS Part 2 与 TOEFL L&R 共 4 套因缺少预录音频保持 draft，未放宽 strict 上架规则。TOEFL L&R 各 7 句、Interview 各 4 问且每问 45 秒。
+- 校验通过：重复 slug 被拒绝，无音频 strict 发布被拒绝；导入使用单事务 upsert，子题数量已在数据库复核。
+- 新增 IELTS/TOEFL rubric 快照，使用自建实施指导与官方参考链接，无 `TODO_VERIFY`；TOEFL raw→band 保持 null，无旧 Task 1–4。
+- 验证：前端 23 项测试与构建通过；本文件组不调用模型。
+- 下一步：真实 Auth、知识文档与 ingest/query；Embedding 批量调用需单独估算与确认。

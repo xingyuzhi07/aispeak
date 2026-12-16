@@ -1,0 +1,80 @@
+{
+  "questions": [
+    {
+      "exam": "ielts", "exam_version": "ielts_current", "task_type": "ielts_part_1", "slug": "ielts-p1-hometown-routine", "title": "Hometown and daily routine", "topic": "hometown", "difficulty": 1,
+      "instructions": {"allowed_modes": ["guided"], "current": true}, "reference_answer": "I like my hometown because it is easy to get around. I usually start my day with a short walk and then study or work in a quiet cafe nearby.", "scoring_points": ["直接回答", "补充一个日常细节"], "rubric_version": "ielts_speaking_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "published",
+      "items": [{"seq": 1, "prompt_text": "What do you like most about your hometown, and how do you usually spend a weekday there?", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 35}]
+    },
+    {
+      "exam": "ielts", "exam_version": "ielts_current", "task_type": "ielts_part_1", "slug": "ielts-p1-learning-space", "title": "A place where you learn", "topic": "education", "difficulty": 1,
+      "instructions": {"allowed_modes": ["guided"], "current": true}, "reference_answer": "I learn best at my local library because it has fewer distractions. I go there twice a week, put my phone away and focus for about two hours.", "scoring_points": ["地点明确", "频率与具体习惯"], "rubric_version": "ielts_speaking_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "published",
+      "items": [{"seq": 1, "prompt_text": "Where do you usually study or learn new things, and why does this place work for you?", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 35}]
+    },
+    {
+      "exam": "ielts", "exam_version": "ielts_current", "task_type": "ielts_part_2", "slug": "ielts-p2-skill-from-person", "title": "A skill you learned from someone", "topic": "personal experience", "difficulty": 2,
+      "instructions": {"allowed_modes": ["strict"], "current": true}, "reference_answer": "My grandmother taught me how to make dumplings. At first my dumplings always broke, but she showed me how to use less filling and press the edges firmly. I felt proud when my family finally enjoyed a plate I had made myself.", "scoring_points": ["人物与技能", "困难—行动—变化", "真实感受"], "rubric_version": "ielts_speaking_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "draft",
+      "items": [{"seq": 1, "prompt_text": "Describe a skill you learned from someone. You should say who taught you, what you learned, how you learned it, and how you felt about it.", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 60, "speak_seconds": 120}]
+    },
+    {
+      "exam": "ielts", "exam_version": "ielts_current", "task_type": "ielts_part_2", "slug": "ielts-p2-useful-object", "title": "An object that makes life easier", "topic": "technology", "difficulty": 2,
+      "instructions": {"allowed_modes": ["strict"], "current": true}, "reference_answer": "My noise-cancelling headphones are useful because they help me concentrate on a noisy commute. I bought them after missing several online classes, and now I can listen carefully and take notes almost anywhere.", "scoring_points": ["物品与用途", "具体问题", "使用前后变化"], "rubric_version": "ielts_speaking_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "draft",
+      "items": [{"seq": 1, "prompt_text": "Describe an object that makes your life easier. You should say what it is, when you got it, how you use it, and why it is useful to you.", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 60, "speak_seconds": 120}]
+    },
+    {
+      "exam": "ielts", "exam_version": "ielts_current", "task_type": "ielts_part_3", "slug": "ielts-p3-cities-opportunities", "title": "Opportunities in cities", "topic": "city life", "difficulty": 3,
+      "instructions": {"allowed_modes": ["guided"], "current": true}, "reference_answer": "Cities offer more opportunities because companies, schools and communities are close together. For example, a student can attend a class, join a club and find a part-time job in the same area, although the cost of living can be high.", "scoring_points": ["观点—原因—例子", "适度让步"], "rubric_version": "ielts_speaking_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "published",
+      "items": [{"seq": 1, "prompt_text": "Why do some people believe cities offer better opportunities than small towns?", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45}]
+    },
+    {
+      "exam": "ielts", "exam_version": "ielts_current", "task_type": "ielts_part_3", "slug": "ielts-p3-technology-learning", "title": "Technology and independent learning", "topic": "education and technology", "difficulty": 3,
+      "instructions": {"allowed_modes": ["guided"], "current": true}, "reference_answer": "Technology supports independent learning by making feedback easier to access. A learner can record an answer, review it and compare versions over time. The tool is useful only when the learner also takes action on the feedback.", "scoring_points": ["明确立场", "机制解释", "条件与边界"], "rubric_version": "ielts_speaking_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "published",
+      "items": [{"seq": 1, "prompt_text": "How has technology changed the way people learn independently?", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45}]
+    },
+    {
+      "exam": "toefl", "exam_version": "toefl_2026", "task_type": "listen_and_repeat", "slug": "toefl-lr-campus-orientation", "title": "Campus orientation", "topic": "campus life", "difficulty": 2,
+      "instructions": {"allowed_modes": ["strict"], "current": true}, "reference_answer": "The library opens at eight. Please bring your student card. The workshop starts at noon. You can register online. Follow the signs to the main hall. The tour ends near the cafe. Ask a volunteer for directions.", "scoring_points": ["完整复现", "意群与主干", "可理解度"], "rubric_version": "toefl_speaking_2026_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "draft",
+      "items": [
+        {"seq": 1, "prompt_text": "The library opens at eight.", "prompt_audio_path": null, "expected_text": "The library opens at eight.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 2, "prompt_text": "Please bring your student card.", "prompt_audio_path": null, "expected_text": "Please bring your student card.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 3, "prompt_text": "The workshop starts at noon.", "prompt_audio_path": null, "expected_text": "The workshop starts at noon.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 4, "prompt_text": "You can register online.", "prompt_audio_path": null, "expected_text": "You can register online.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 5, "prompt_text": "Follow the signs to the main hall.", "prompt_audio_path": null, "expected_text": "Follow the signs to the main hall.", "prep_seconds": 0, "speak_seconds": 9},
+        {"seq": 6, "prompt_text": "The tour ends near the cafe.", "prompt_audio_path": null, "expected_text": "The tour ends near the cafe.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 7, "prompt_text": "Ask a volunteer for directions.", "prompt_audio_path": null, "expected_text": "Ask a volunteer for directions.", "prep_seconds": 0, "speak_seconds": 8}
+      ]
+    },
+    {
+      "exam": "toefl", "exam_version": "toefl_2026", "task_type": "listen_and_repeat", "slug": "toefl-lr-community-center", "title": "Community center notice", "topic": "community", "difficulty": 2,
+      "instructions": {"allowed_modes": ["strict"], "current": true}, "reference_answer": "The class is free today. It begins at six thirty. Wear comfortable shoes. Bring a bottle of water. The room is upstairs. Tell the teacher your name. We hope to see you soon.", "scoring_points": ["完整复现", "重音与意群", "可理解度"], "rubric_version": "toefl_speaking_2026_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "draft",
+      "items": [
+        {"seq": 1, "prompt_text": "The class is free today.", "prompt_audio_path": null, "expected_text": "The class is free today.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 2, "prompt_text": "It begins at six thirty.", "prompt_audio_path": null, "expected_text": "It begins at six thirty.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 3, "prompt_text": "Wear comfortable shoes.", "prompt_audio_path": null, "expected_text": "Wear comfortable shoes.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 4, "prompt_text": "Bring a bottle of water.", "prompt_audio_path": null, "expected_text": "Bring a bottle of water.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 5, "prompt_text": "The room is upstairs.", "prompt_audio_path": null, "expected_text": "The room is upstairs.", "prep_seconds": 0, "speak_seconds": 8},
+        {"seq": 6, "prompt_text": "Tell the teacher your name.", "prompt_audio_path": null, "expected_text": "Tell the teacher your name.", "prep_seconds": 0, "speak_seconds": 9},
+        {"seq": 7, "prompt_text": "We hope to see you soon.", "prompt_audio_path": null, "expected_text": "We hope to see you soon.", "prep_seconds": 0, "speak_seconds": 8}
+      ]
+    },
+    {
+      "exam": "toefl", "exam_version": "toefl_2026", "task_type": "take_an_interview", "slug": "toefl-interview-study-choices", "title": "Study choices", "topic": "education", "difficulty": 3,
+      "instructions": {"allowed_modes": ["guided"], "current": true}, "reference_answer": "I prefer studying with a small group because we can explain ideas to one another. For example, I understood a difficult concept after hearing my classmate's example. Studying alone is quieter, but a group keeps me accountable.", "scoring_points": ["直接回答", "原因与例子", "自然衔接"], "rubric_version": "toefl_speaking_2026_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "published",
+      "items": [
+        {"seq": 1, "prompt_text": "Do you prefer studying alone or with a small group? Explain your choice.", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45},
+        {"seq": 2, "prompt_text": "Describe a teacher or classmate who helped you learn something difficult.", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45},
+        {"seq": 3, "prompt_text": "What is one study habit that works well for you? Give an example.", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45},
+        {"seq": 4, "prompt_text": "How can schools help students become more independent learners?", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45}
+      ]
+    },
+    {
+      "exam": "toefl", "exam_version": "toefl_2026", "task_type": "take_an_interview", "slug": "toefl-interview-city-life", "title": "City life and community", "topic": "city life", "difficulty": 3,
+      "instructions": {"allowed_modes": ["guided"], "current": true}, "reference_answer": "I enjoy living in a city because public transport makes daily life convenient. I can visit a library or meet friends without driving. Cities can be crowded, but neighborhoods still feel friendly when people organize local activities.", "scoring_points": ["观点明确", "个人细节", "让步与总结"], "rubric_version": "toefl_speaking_2026_v1", "content_version": 1, "source": "self-authored", "license": "self-authored, CC BY-NC 4.0", "status": "published",
+      "items": [
+        {"seq": 1, "prompt_text": "What do you like most about the place where you live?", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45},
+        {"seq": 2, "prompt_text": "Describe a community activity you would like to join and explain why.", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45},
+        {"seq": 3, "prompt_text": "How can cities make public spaces more welcoming?", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45},
+        {"seq": 4, "prompt_text": "Is it better to live near work or school, or in a quieter area farther away? Explain your view.", "prompt_audio_path": null, "expected_text": null, "prep_seconds": 0, "speak_seconds": 45}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "rubric_version": "ielts_speaking_v1",
+  "exam": "ielts",
+  "source_url": "https://ielts.org/cdn/ielts-downloadable-assets/ielts-guidance-and-support/ielts-guides/ielts-speaking-band-descriptors.pdf",
+  "license": "self-authored implementation guidance; official reference linked, not redistributed",
+  "score": {"min": 0, "max": 9, "step": 0.5},
+  "dimensions": [
+    {"id": "fluency_coherence", "name": "Fluency and Coherence", "guidance": "评估持续表达、衔接、停顿与观点组织；优先指出影响连贯性的具体原话。"},
+    {"id": "lexical_resource", "name": "Lexical Resource", "guidance": "评估词汇是否准确、自然并支持具体表达，不鼓励无必要堆叠生僻词。"},
+    {"id": "grammatical_range_accuracy", "name": "Grammatical Range and Accuracy", "guidance": "评估句式范围与准确性；引用连续原话并给出保持原意的改写。"},
+    {"id": "pronunciation", "name": "Pronunciation", "guidance": "没有经验证的声学证据时返回 null/unassessed，不得从文本推断音素或单词发音分。"}
+  ],
+  "practice_estimate": "只有四个维度均有充分证据时才计算；内部均值 half-up 到 0.5，并始终标注 AI 练习反馈，非官方成绩。",
+  "section_band_estimate": null,
+  "unassessed_dimensions_without_acoustic": ["pronunciation", "phoneme_accuracy"]
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AISpeak self-authored question seed",
+  "type": "object",
+  "required": ["questions"],
+  "properties": {
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["exam", "exam_version", "task_type", "slug", "title", "topic", "difficulty", "instructions", "reference_answer", "scoring_points", "rubric_version", "content_version", "source", "license", "status", "items"],
+        "properties": {
+          "exam": {"enum": ["ielts", "toefl"]},
+          "exam_version": {"enum": ["ielts_current", "toefl_2026"]},
+          "task_type": {"enum": ["ielts_part_1", "ielts_part_2", "ielts_part_3", "listen_and_repeat", "take_an_interview"]},
+          "slug": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+          "title": {"type": "string", "minLength": 1},
+          "topic": {"type": "string", "minLength": 1},
+          "difficulty": {"type": "integer", "minimum": 1, "maximum": 5},
+          "instructions": {"type": "object", "required": ["allowed_modes", "current"]},
+          "reference_answer": {"type": "string", "minLength": 1},
+          "scoring_points": {"type": "array", "minItems": 1},
+          "rubric_version": {"type": "string"},
+          "content_version": {"type": "integer", "minimum": 1},
+          "source": {"const": "self-authored"},
+          "license": {"type": "string", "minLength": 1},
+          "status": {"enum": ["draft", "published", "archived"]},
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["seq", "prompt_text", "prep_seconds", "speak_seconds"],
+              "properties": {
+                "seq": {"type": "integer", "minimum": 1},
+                "prompt_text": {"type": "string", "minLength": 1},
+                "prompt_audio_path": {"type": ["string", "null"]},
+                "expected_text": {"type": ["string", "null"]},
+                "prep_seconds": {"type": "integer", "minimum": 0},
+                "speak_seconds": {"type": "integer", "minimum": 1, "maximum": 300}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
