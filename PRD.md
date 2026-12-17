@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.30
+**版本**：v2.31
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.31 变更记录（2026-12-17）**：首次练习设备守卫：`/practice/new` 在 `deviceReady=false` 时重定向 `/device-check`，已有 session UUID 可直接进入恢复/复练流程，保留 strict 刷新中断语义。Edge 验证新练习被拦截、已有会话不被误重定向。后端 49 项、前端 30 项测试与构建通过，零付费调用。
+>
 > **v2.30 变更记录（2026-12-17）**：重连播放器资源修复：新增结构化泛型 `replacePcmPlayer`，`connectRealtime` 每次替换前 await close 旧实例，避免多次重连累积 AudioContext。新增连续替换 Vitest，后端 49 项、前端 30 项测试与构建通过，零付费调用。
 >
 > **v2.29 变更记录（2026-12-17）**：guided 提交前重录落地：录音停止后进入真实回放 review，记录本地 attempt，重录不上传、不创建分析 job；确认后沿用同一 responseId 幂等提交，多子题上传后进入下一项。Edge 验证两次录制仅一次 submit、session URL 不变、上传失败可复用录音重试。后端 49 项、前端 29 项测试与构建通过，零付费调用。
@@ -350,7 +352,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | 公开官网 `/` | 产品介绍、核心闭环、使用步骤、题型介绍、FAQ、隐私说明与 CTA；详见 §5.2 | 无 JS / 无 WebGL 仍可阅读；不得显示伪真实用户数据 |
 | 题库 `/questions` | 考试 / 任务 / 话题筛选、模式说明；可承载登录后的继续练习、推荐、最近闭环与额度 | 无结果、内容下架；新用户无历史时给首个任务 |
 | 设备检测 `/device-check` | 权限、输入音量、试听、试录、网络 | 权限拒绝、无设备、无声、格式不支持 |
-| 练习页 `/practice/:sessionId` | 题目、阶段、计时、字幕、录音状态、网络状态、复用的虚拟考官及文字状态 | preparing/listening/speaking/uploading/reconnecting/interrupted；连接异常必须可见 |
+| 练习页 `/practice/:sessionId` | 题目、阶段、计时、字幕、录音状态、网络状态、复用的虚拟考官及文字状态 | preparing/listening/speaking/uploading/reconnecting/interrupted；连接异常必须可见；`/practice/new` 未完成设备检测时重定向 `/device-check`，已有 UUID 允许恢复 |
 | 分析页 `/analysis/:sessionId` | 当前阶段、可离开提示、失败重试 | 不做虚假百分比；只显示真实阶段 |
 | 报告页 `/report/:reportId` | 表现摘要、证据反馈、改写、引用、复练、收藏、免责声明 | unscorable、部分结果、版本过旧 |
 | 历史 / 对比 `/history` | 筛选、同版本趋势、复练对比 | 样本不足时不给趋势结论 |
@@ -2397,4 +2399,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.28 | 2026-12-17 | 功能/测试 | 实现多子题逐项状态机与最后子题入队，修复 sessionReady 和 strict 创建重挂载 | `frontend/src/views/PracticeView.vue`、`frontend/src/api/practice.ts`、`backend/app/api/v1/uploads.py`、`spikes/multi_response_smoke.py`、`frontend/e2e/multi-item.spec.ts`、`frontend/e2e/global-setup.ts`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | API 4 问前 3 项 recording/最后 processing；Edge L&R 7/Interview 4 全部 unscorable；后端 49 项、前端 29 项与构建通过；零付费调用 |
 | v2.29 | 2026-12-17 | 功能/测试 | 增加 guided 提交前回放与本地 attempt 重录，保持 response 幂等 | `frontend/src/views/PracticeView.vue`、`frontend/e2e/guided-rerecord.spec.ts`、`docs/progress.md`、`PRD.md` | Edge 两次录制仅一次 submit、同一 session URL、下一项正常；后端 49 项、前端 29 项与构建通过；零付费调用 |
 | v2.30 | 2026-12-17 | 修复/测试 | 重连替换 PcmPlayer 前先关闭旧实例，避免 AudioContext 累积 | `frontend/src/audio/realtime.ts`、`frontend/src/views/PracticeView.vue`、`frontend/src/tests/realtime.test.ts`、`docs/progress.md`、`PRD.md` | 连续替换关闭顺序 Vitest 通过；后端 49 项、前端 30 项与构建通过；零付费调用 |
+| v2.31 | 2026-12-17 | 功能/测试 | 新增首次练习 deviceReady 路由守卫，保留已有会话恢复 | `frontend/src/router/index.ts`、`frontend/e2e/device-guard.spec.ts`、`docs/progress.md`、`PRD.md` | `/practice/new` 重定向设备页，已有 UUID 不误拦截；后端 49 项、前端 30 项与构建通过；零付费调用 |
 

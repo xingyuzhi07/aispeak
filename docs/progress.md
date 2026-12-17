@@ -279,3 +279,9 @@
 - 新增 `replacePcmPlayer` 结构化泛型，只要求 `close()`；`connectRealtime` 每次创建新播放器前 await close 旧实例，避免多次重连遗留 AudioContext。
 - Vitest 连续替换 first→second→third，确认关闭顺序为 first、second；构建通过，未改变重连业务策略或暖色视觉。
 - 验证：后端 49 项 pytest、前端 30 项测试与生产构建通过，零付费调用。下一项 deviceReady 路由守卫。
+
+## P0-4 首次练习 deviceReady 路由守卫（2026-12-17）
+
+- `router.beforeEach` 新增 `/practice/new` 检查，未完成设备检测时重定向 `/device-check`；已有 session UUID 不受此限制，恢复、复练和 strict 中断逻辑保持。
+- 新增 `device-guard.spec.ts`：新练习被导向设备页，已有 UUID 不再重定向并进入实际会话恢复错误处理，证明不是简单拦截所有 practice URL。
+- 验证：后端 49 项 pytest、前端 30 项测试与生产构建、device guard Edge 1 项通过，零付费调用。下一项真实 History API。

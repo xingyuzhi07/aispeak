@@ -1,5 +1,6 @@
 import { createWebHashHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { usePracticeStore } from '../stores/practice'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -27,6 +28,9 @@ router.beforeEach(async (to) => {
   await auth.initialize()
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.path === '/practice/new' && !usePracticeStore().deviceReady) {
+    return { path: '/device-check' }
   }
   if (to.path === '/login' && auth.isLoggedIn) {
     return redirectTarget(to.query.redirect)
