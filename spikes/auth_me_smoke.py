@@ -43,11 +43,11 @@ def main() -> None:
             library = api.get("/questions", headers=headers)
             library.raise_for_status()
             payload = library.json()["questions"]
-            if len(payload) != 6 or any("reference_answer" in question for question in payload):
+            if len(payload) != 10 or any("reference_answer" in question for question in payload):
                 raise RuntimeError("题库 published 数量或范文脱敏不符合预期")
             if any(not question["items"] for question in payload):
                 raise RuntimeError("题库子题缺失")
-            print("GET /questions: 已设置（6 套 published，子题完整，范文未返回）")
+            print("GET /questions: 已设置（10 套 published，子题完整，范文未返回）")
     finally:
         if user_id:
             admin.auth.admin.delete_user(user_id)

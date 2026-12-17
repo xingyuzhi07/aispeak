@@ -44,6 +44,15 @@ const timeLabel = computed(() => `${String(Math.floor(remaining.value / 60)).pad
 const progress = computed(() => Math.max(0, Math.min(100, ((totalSeconds.value - remaining.value) / Math.max(1, totalSeconds.value)) * 100)))
 const ringStyle = computed(() => ({ background: `conic-gradient(var(--lime) ${progress.value * 3.6}deg, rgba(255,255,255,.1) 0deg)` }))
 const promptText = computed(() => rules.value?.items[0]?.prompt_text ?? practice.selectedQuestion.title)
+const promptAudioUrl = computed(() => {
+  const path = rules.value?.items[0]?.prompt_audio_path
+  if (!path) return ''
+  const base = String(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '')
+  return `${base}/storage/v1/object/public/${path}`
+})
+const promptPlayed = ref(false)
+const promptPlaying = ref(false)
+const promptAudio = ref<HTMLAudioElement | null>(null)
 const sessionMode = computed(() => rules.value?.mode ?? practice.mode)
 const strictMonologue = computed(() => sessionMode.value === 'strict' && ['ielts_part_2', 'listen_and_repeat'].includes(rules.value?.task_type ?? ''))
 const sessionExam = computed(() => questionMeta.value?.exam.toUpperCase() ?? practice.selectedQuestion.exam)
@@ -62,6 +71,28 @@ function stopTracks() {
   stream.value?.getTracks().forEach((track) => track.stop())
   stream.value = null
 }
+function stopPromptAudio() {
+  promptAudio.value?.pause()
+  promptAudio.value = null
+  promptPlaying.value = false
+}
+function playPromptAudio() {
+  if (!promptAudioUrl.value || promptPlaying.value || (rules.value?.task_type === 'listen_and_repeat' && promptPlayed.value)) return
+  stopPromptAudio()
+  const audio = new Audio(promptAudioUrl.value)
+  promptAudio.value = audio
+  promptPlaying.value = true
+  promptPlayed.value = true
+  audio.onended = stopPromptAudio
+  audio.onerror = () => {
+    stopPromptAudio()
+    errorMessage.value = '题目音频播放失败，请检查网络后重试。'
+  }
+  void audio.play().catch(() => {
+    stopPromptAudio()
+    errorMessage.value = '浏览器阻止了音频播放，请再次点击播放。'
+  })
+}
 function startTimer() {
   stopTimer()
   timer = setInterval(() => {
@@ -75,6 +106,8 @@ function startTimer() {
 }
 async function loadSession() {
   stopTimer()
+  stopPromptAudio()
+  promptPlayed.value = false
   stage.value = 'preparing'
   errorMessage.value = ''
   sessionTerminal.value = false
@@ -115,6 +148,7 @@ async function loadSession() {
 async function beginRecording() {
   if (stage.value === 'uploading') return
   stopTimer()
+  stopPromptAudio()
   errorMessage.value = ''
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器不支持麦克风采集，请使用 Chrome 或 Edge。')
@@ -265,6 +299,7 @@ async function exitPractice() {
 onMounted(loadSession)
 onUnmounted(() => {
   stopTimer()
+  stopPromptAudio()
   void stopRealtime()
   if (recorder.value && recorder.value.state !== 'inactive') recorder.value.stop()
   stopTracks()
@@ -293,6 +328,7 @@ onUnmounted(() => {
         <div class="prep-note"><Clock3 :size="16" /> 准备时间 · 可以记下关键词，但不要写完整句子</div>
         <div class="timer-ring" :style="ringStyle"><div><strong>{{ timeLabel }}</strong><span>准备剩余</span></div></div>
         <p class="record-stage__hint">准备结束后将自动请求麦克风并开始录音</p>
+        <button v-if="promptAudioUrl" class="button button--secondary" :disabled="promptPlaying || (rules?.task_type === 'listen_and_repeat' && promptPlayed)" @click="playPromptAudio"><Headphones :size="17" />{{ promptPlaying ? '正在播放题目音频' : rules?.task_type === 'listen_and_repeat' && promptPlayed ? '题目音频已播放一次' : '播放题目音频' }}</button>
         <button class="button button--lime button--large" @click="beginRecording"><Mic2 :size="18" /> 我准备好了，开始作答 <ArrowRight :size="17" /></button>
         <span class="demo-hint">真实练习会创建会话；准备计时来自服务端题目规则</span>
       </section>

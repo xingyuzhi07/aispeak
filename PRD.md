@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.25
+**版本**：v2.26
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.26 变更记录（2026-12-17）**：批次 3B 现有 draft 内容补齐：仅为 2 套 IELTS Part 2 与 2 套 TOEFL L&R 生成 16 个 Windows 本地 TTS 提示音频，记录生成方式、来源与 AI 辅助审题，发布到 10 套，真实 `/questions` 已验证。新增 `question-prompts` 公共内容桶、前端题目音频播放和 L&R 每会话一次限制；题库导入改为保留历史响应引用的 upsert。剩余 40 套未生成，仅提供 24–32 小时估算。后端 49 项、前端 29 项测试与构建通过，零付费调用。
+>
 > **v2.25 变更记录（2026-12-17）**：批次 3A 成本、校准、保留期与部署前检：成本脚本按 session 输出真实 usage，未确认单价不计算金额；校准强制两名评分者、200 份门槛判定与空样本拒绝。新录音保留 30 天，增加每日过期清理。新增 Dockerfile/Compose/本地启动一键静态前检，本机无 Docker，未构建镜像。后端 49 项、前端 29 项测试与构建通过，零付费调用。
 >
 > **v2.24 变更记录（2026-12-17）**：批次 2 零付费浏览器与运维预检：新增开发用 Playwright 和 12 项真实 Edge 验收，覆盖 dist 离线深链、无 WebGL、五种宽度、热力图横滚、20 次路由循环、麦克风拒绝和题库故障降级；`AvatarScene.cleanup()` 统一失败/卸载资源释放。新增只读备份/隔离恢复预检和测试。后端 45 项、前端 29 项测试与构建通过；真实移动设备与真实备份恢复仍未执行。
@@ -195,6 +197,8 @@
 | TOEFL 2026 | Take an Interview | 10 个场景，每场 4 问，发布候选 20 个 | 预录面试；每问 45 秒 |
 
 每套内容需有唯一 ID、来源 / 授权、版本、答案或评分要点、审题人、上下架状态。旧托福 Task 1–4 不进入现行题库；如需保留历史资料，使用独立只读归档，不能混入现行练习。
+
+当前已有五个任务族各 2 套、合计 10 套 published；距离每族 10 套仍需新增 40 套，未获批量生成授权前不得自动扩写。strict 预录提示音可使用本地 TTS，但必须在内容中记录生成方式、文本来源与审题人，不冒充真人录音。`question-prompts` 只存发布的自建内容音频，私有用户录音继续放 `recordings`。Listen and Repeat 的题目音频每会话只播放一次。
 
 ### 2.4 核心用户旅程
 
@@ -2379,4 +2383,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.23 | 2026-12-17 | 功能/测试 | 实现实时三次重连、会话取消/中断、strict 无追问与播放回执 | `frontend/src/audio/realtime.ts`、`PcmPlayer.ts`、`frontend/src/views/PracticeView.vue`、`frontend/src/tests/`、`backend/app/api/v1/sessions.py`、`realtime.py`、`uploads.py`、`backend/app/integrations/moss_live.py`、`backend/app/models/practice.py`、`docs/api-contract.md`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 44 项、前端 28 项测试与构建通过；真实取消/权限脚本通过；零付费调用，真实 MOSS 插话/断网重连待授权 |
 | v2.24 | 2026-12-17 | 测试/运维 | 完成离线包、响应式、Three.js 生命周期和备份/恢复零付费预检 | `frontend/e2e/`、`frontend/playwright.config.ts`、`frontend/package.json`、`frontend/src/components/AvatarScene.vue`、`frontend/src/tests/activity.test.ts`、`scripts/backup_restore_preflight.py`、`backend/tests/test_backup_preflight.py`、`docs/deploy.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 45 项、前端 29 项与构建通过；Edge 12 项通过并人工抽查截图；备份/恢复预检只读通过，未真实恢复 |
 | v2.25 | 2026-12-17 | 功能/测试 | 完善真实 usage 成本模板、校准门槛、30 天清理与 Docker 前检 | `scripts/cost_report.py`、`calibration_metrics.py`、`docker_preflight.py`、`docs/cost_rates_template.csv`、`docs/calibration_template.csv`、`backend/app/workers/analysis.py`、`backend/app/api/v1/uploads.py`、`backend/tests/`、`docs/m4-checklist.md`、`docs/security-checklist.md`、`docs/deploy.md`、`docs/progress.md`、`PRD.md` | 后端 49 项、前端 29 项与构建通过；空样本拒绝、单价未确认不估算、每日清理假存储和静态 Docker 前检通过；零付费调用 |
+| v2.26 | 2026-12-17 | 内容/功能 | 为现有 4 套 draft 生成 16 个自建 TTS 音频并发布到 10 套，补音频播放与历史安全 upsert | `data/questions_seed.json`、`data/questions_seed.schema.json`、`scripts/generate_prompt_audio.py`、`validate_questions.py`、`import_questions.py`、`supabase/migrations/0006_question_prompts.sql`、`frontend/src/views/PracticeView.vue`、`spikes/auth_me_smoke.py`、`docs/content-expansion-estimate.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 本地 TTS 16 文件与两个公开音频 200；真实 `/questions` 10 套；后端 49 项、前端 29 项与构建通过；剩余 40 套仅估算，零付费调用 |
 

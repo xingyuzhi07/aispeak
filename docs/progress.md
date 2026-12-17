@@ -237,3 +237,14 @@
 - 新增 `docker_preflight.py`：静态 Dockerfile/Compose/.dockerignore、变量名、lockfile 和前端入口通过；本机无 Docker，明确未构建镜像。`docs/deploy.md` 已补命令。
 - 验证：后端 49 项 pytest、前端 29 项测试与生产构建通过，零付费调用。真实单价、200 份校准、实际清理和 Docker 构建不冒充完成。
 - 下一步：批次 3B 仅为现有 4 套 draft 生成 16 个自建 TTS 提示音频并发布到 10 套。
+
+## 批次 3B：现有 draft 自建音频与发布（2026-12-17）
+
+- 新增 `0006_question_prompts.sql` 并执行，创建公开 `question-prompts` 内容桶，只放自建已发布题目音频，与用户私有 `recordings` 分离。
+- `generate_prompt_audio.py` 严格限制现有 4 套 draft/16 个子题，使用 Windows `System.Speech` 本地生成并转 16kHz 单声道 WAV；记录 generator/source/reviewed_by=“Qoder AI 辅助审题（非真人）”、human_review=pending，不冒充真人录音。
+- 两套 IELTS Part 2 与两套 TOEFL L&R 已发布，当前五个任务族各 2 套、总计 10 套。`validate_questions.py` 强制 strict 音频与 provenance；真实 `/questions` 返回 10 套且不泄漏 reference_answer，两个抽样公开音频均 200 audio/wav。
+- `import_questions.py` 从先删后插改为 `question_id+seq` upsert，只清理无历史响应引用的旧子题；首次导入因 FK 回滚后未产生半套数据，修复后事务成功。
+- `PracticeView` 增加预录题目音频播放、失败提示和 L&R 每会话一次限制；开始作答/卸载停止音频，strict 无 AI 追问的后端防护不变。
+- 新增 `docs/content-expansion-estimate.md`：补齐到 50 套还需 40 套/112 个提示单元，估算 24–32 小时；默认本地 TTS 现金 API 成本 0 元，未获确认前不生成。
+- 验证：后端 49 项 pytest、前端 29 项测试与生产构建通过；真实发布与音频访问通过；零付费调用。多子题端到端作答仍是既有前端限制，报告列为后续 P0 修复，不扩当前任务。
+- 下一步：汇总全项目报告、handoff 与待用户操作清单，真实付费/硬件/部署事项不执行。

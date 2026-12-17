@@ -46,6 +46,9 @@ def validate_document(document: dict) -> list[dict]:
                 require(item["speak_seconds"] == 45, f"items[{item.get('seq')}].speak_seconds 必须为 45")
             if question["status"] == "published" and "strict" in modes:
                 require(bool(item.get("prompt_audio_path")), f"items[{item.get('seq')}].prompt_audio_path 为 strict 上架必需")
+        if question["status"] == "published" and "strict" in modes:
+            provenance = question.get("prompt_audio_provenance", {})
+            require(bool(provenance.get("generator")) and bool(provenance.get("source")) and bool(provenance.get("reviewed_by")), "prompt_audio_provenance 生成方式/来源/审题人")
     return questions
 
 def main() -> None:

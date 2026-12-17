@@ -18,6 +18,9 @@ async def main() -> None:
     try:
         async with connection.transaction():
             for question in questions:
+                instructions = dict(question["instructions"])
+                if question.get("prompt_audio_provenance"):
+                    instructions["prompt_audio_provenance"] = question["prompt_audio_provenance"]
                 row = await connection.fetchrow(
                     """insert into public.questions (
                          exam, exam_version, task_type, slug, title, topic, difficulty,
@@ -38,19 +41,27 @@ async def main() -> None:
                        returning id""",
                     question["exam"], question["exam_version"], question["task_type"],
                     question["slug"], question["title"], question["topic"], question["difficulty"],
-                    json.dumps(question["instructions"], ensure_ascii=False), question["reference_answer"],
+                    json.dumps(instructions, ensure_ascii=False), question["reference_answer"],
                     json.dumps(question["scoring_points"], ensure_ascii=False), question["rubric_version"],
                     question["content_version"], question["source"], question["license"], question["status"],
                 )
-                await connection.execute("delete from public.question_items where question_id=$1", row["id"])
                 for item in question["items"]:
                     await connection.execute(
                         """insert into public.question_items (
                              question_id, seq, prompt_text, prompt_audio_path, expected_text, prep_seconds, speak_seconds
-                           ) values ($1,$2,$3,$4,$5,$6,$7)""",
+                           ) values ($1,$2,$3,$4,$5,$6,$7)
+                           on conflict (question_id,seq) do update set
+                             prompt_text=excluded.prompt_text,prompt_audio_path=excluded.prompt_audio_path,
+                             expected_text=excluded.expected_text,prep_seconds=excluded.prep_seconds,speak_seconds=excluded.speak_seconds""",
                         row["id"], item["seq"], item["prompt_text"], item.get("prompt_audio_path"),
                         item.get("expected_text"), item["prep_seconds"], item["speak_seconds"],
                     )
+                await connection.execute(
+                    """delete from public.question_items q
+                       where q.question_id=$1 and q.seq <> all($2::int[])
+                         and not exists (select 1 from public.responses r where r.question_item_id=q.id)""",
+                    row["id"], [item["seq"] for item in question["items"]],
+                )
         print(f"题库导入完成：{len(questions)} 套；事务已提交")
     finally:
         await connection.close()
