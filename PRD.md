@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.28
+**版本**：v2.29
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.29 变更记录（2026-12-17）**：guided 提交前重录落地：录音停止后进入真实回放 review，记录本地 attempt，重录不上传、不创建分析 job；确认后沿用同一 responseId 幂等提交，多子题上传后进入下一项。Edge 验证两次录制仅一次 submit、session URL 不变、上传失败可复用录音重试。后端 49 项、前端 29 项测试与构建通过，零付费调用。
+>
 > **v2.28 变更记录（2026-12-17）**：P0 多子题状态机落地：`PracticeView` 按 seq 对齐 rules/responses，逐项 prep/listen/speak/upload，新增 sessionReady 防止空 response 提交，非最后子题保持 recording，最后子题才 processing/入队。修复创建后 URL 更新导致 strict 误刷新中断。真实 API 4 问及 Edge L&R 7 句/Interview 4 问均完成并进入 unscorable，未调用 DeepSeek/MOSS。后端 49 项、前端 29 项测试与构建通过。
 >
 > **v2.27 变更记录（2026-12-17）**：完成全项目交付文档：`docs/full-project-report.md` 按 0–12 节记录真实实现、需求矩阵、前后端、15 表/2 桶/Redis、变量名、部署、测试、风险与下游待办；`docs/handoff.md` 汇总批次、HEAD、待用户操作和下游首指令。后端 49 项、前端 29 项、Edge 12 项测试与构建通过。真实付费、硬件、人工校准、公开部署继续列为待办，不改变 P0 范围。
@@ -219,7 +221,7 @@
 - 实时连接失败：自动重连最多 3 次；仍失败则切换“录音后上传分析”，明确提示当前不再实时追问。重连复用同一 practice/provider session，每次使用新的单次 ticket；主动关闭不得触发重连。
 - strict 活动会话刷新或中途退出通过 `POST /sessions/{id}/cancel` 记为 `interrupted`，guided 记为 `cancelled`；重复取消幂等，终态返回 409，后续上传和 `session.closed` 不得覆盖取消状态。
 - IELTS Part 2 与 TOEFL Listen and Repeat 的 strict 作答除提示词约束外，后端必须丢弃 AI 音频与 output 字幕，不能仅靠界面文案保证无追问。
-- 上传失败：保留本地未提交录音，允许同一 idempotency key 重试；不重复创建练习。
+- 上传失败：保留本地未提交录音，允许同一 idempotency key 重试；不重复创建练习。guided 停止录音后先进入真实回放 review，重录只替换本地 attempt，不上传、不创建分析任务；确认后仍使用同一 responseId 幂等提交。
 - 空录音、过短、非英语、严重切音：状态为 `unscorable`，返回可理解原因，不硬给 0 分（官方 rubric 明确适用者除外）。
 - 分析失败：保留录音与已确认转写，自动重试；最终失败允许一键重新入队，不重复扣额度。
 - 刷新：恢复数据库中已有状态和已上传文件；未上传的浏览器内存音频不在 P0 恢复承诺内。
@@ -2391,4 +2393,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.26 | 2026-12-17 | 内容/功能 | 为现有 4 套 draft 生成 16 个自建 TTS 音频并发布到 10 套，补音频播放与历史安全 upsert | `data/questions_seed.json`、`data/questions_seed.schema.json`、`scripts/generate_prompt_audio.py`、`validate_questions.py`、`import_questions.py`、`supabase/migrations/0006_question_prompts.sql`、`frontend/src/views/PracticeView.vue`、`spikes/auth_me_smoke.py`、`docs/content-expansion-estimate.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 本地 TTS 16 文件与两个公开音频 200；真实 `/questions` 10 套；后端 49 项、前端 29 项与构建通过；剩余 40 套仅估算，零付费调用 |
 | v2.27 | 2026-12-17 | 文档/交付 | 完成全项目真实实施报告与一页 handoff | `docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | 0–12 节结构与路径校验；后端 49 项、前端 29 项、Edge 12 项与构建通过；secret scan 通过；无付费/硬件/部署事项冒充完成 |
 | v2.28 | 2026-12-17 | 功能/测试 | 实现多子题逐项状态机与最后子题入队，修复 sessionReady 和 strict 创建重挂载 | `frontend/src/views/PracticeView.vue`、`frontend/src/api/practice.ts`、`backend/app/api/v1/uploads.py`、`spikes/multi_response_smoke.py`、`frontend/e2e/multi-item.spec.ts`、`frontend/e2e/global-setup.ts`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | API 4 问前 3 项 recording/最后 processing；Edge L&R 7/Interview 4 全部 unscorable；后端 49 项、前端 29 项与构建通过；零付费调用 |
+| v2.29 | 2026-12-17 | 功能/测试 | 增加 guided 提交前回放与本地 attempt 重录，保持 response 幂等 | `frontend/src/views/PracticeView.vue`、`frontend/e2e/guided-rerecord.spec.ts`、`docs/progress.md`、`PRD.md` | Edge 两次录制仅一次 submit、同一 session URL、下一项正常；后端 49 项、前端 29 项与构建通过；零付费调用 |
 

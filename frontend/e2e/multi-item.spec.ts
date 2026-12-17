@@ -32,13 +32,18 @@ async function completeItems(page: Page, taskName: string, count: number) {
     await expect(finish).toBeVisible({ timeout: 20_000 })
     await page.waitForTimeout(1200)
     await finish.click()
+    const confirm = page.getByRole('button', { name: '确认并上传本项' })
+    if (taskName === 'Take an Interview') {
+      await expect(confirm).toBeVisible({ timeout: 45_000 })
+      await confirm.click()
+    }
     if (index < count) await expect(start).toBeVisible({ timeout: 45_000 })
   }
-  await expect(page.getByText('这次录音暂时无法可靠分析')).toBeVisible({ timeout: 180_000 })
+  await expect(page.getByText('这次录音暂时无法可靠分析')).toBeVisible({ timeout: 240_000 })
 }
 
 test('Listen and Repeat uploads all seven responses without paid analysis', async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(420_000)
   await completeItems(page, 'Listen and Repeat', 7)
 })
 

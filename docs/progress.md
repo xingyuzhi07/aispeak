@@ -266,3 +266,10 @@
 - 新增 `frontend/e2e/multi-item.spec.ts`：真实 Edge + 短音频采集，阻止 realtime ticket 后 L&R 7 句与 Interview 4 问全部逐项上传并进入 unscorable。`global-setup.ts` 生成短测试 WAV，文件仅位于被忽略的 test-results。
 - 调试修正：sessionReady 防止早点击、MediaRecorder 等待数据块、7 次本地 ASR 的最终等待按真实时长调整；两项最终均为 empty_transcript，不触发付费分析。
 - 验证：后端 49 项 pytest、前端 29 项测试与生产构建通过；Edge 多子题 2 项通过，零付费调用。下一项 guided 提交前重录。
+
+## P0-2 guided 提交前重录（2026-12-17）
+
+- `PracticeView` 新增 `review` 阶段、`recordedBlob/recordingUrl/recordingAttempt`：guided 停止录音后显示真实 audio 回放，可重录或确认上传，不提前创建分析任务。
+- 重录只清理本地 Blob/URL 并递增 attempt，不调用 upload/submit；最终仍使用同一 responseId 和原幂等键，下一项时释放 URL 并重置 attempt。上传失败可复用原录音重试，不重复进入 review。
+- 新增 `guided-rerecord.spec.ts`：真实 Edge 两次录制，第一次 submit=0，第二次确认后 submit=1，session URL 不变并进入 Interview 下一项；realtime ticket 被阻止，第一子题不创建分析 job，零付费调用。
+- 验证：后端 49 项 pytest、前端 29 项测试与生产构建、guided Edge 1 项通过。下一项重连播放器资源释放。

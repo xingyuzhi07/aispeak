@@ -17,7 +17,7 @@ const router = useRouter()
 const practice = usePracticeStore()
 const activity = useActivityStore()
 const auth = useAuthStore()
-const stage = ref<'preparing' | 'recording' | 'uploading' | 'error'>('preparing')
+const stage = ref<'preparing' | 'recording' | 'review' | 'uploading' | 'error'>('preparing')
 const remaining = ref(practice.selectedQuestion.prepSeconds || 3)
 const elapsed = ref(0)
 const showExit = ref(false)
@@ -32,6 +32,9 @@ const sessionReady = ref(false)
 const stream = ref<MediaStream | null>(null)
 const recorder = ref<MediaRecorder | null>(null)
 const chunks = ref<Blob[]>([])
+const recordedBlob = ref<Blob | null>(null)
+const recordingUrl = ref('')
+const recordingAttempt = ref(1)
 const realtimeSocket = ref<WebSocket | null>(null)
 const realtimeReconnect = ref<RealtimeReconnect | null>(null)
 const realtimeClosed = ref(false)
@@ -81,6 +84,11 @@ function stopPromptAudio() {
   promptAudio.value = null
   promptPlaying.value = false
 }
+function clearRecording() {
+  if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value)
+  recordingUrl.value = ''
+  recordedBlob.value = null
+}
 function playPromptAudio() {
   if (!promptAudioUrl.value || promptPlaying.value || (rules.value?.task_type === 'listen_and_repeat' && promptPlayed.value)) return
   stopPromptAudio()
@@ -112,6 +120,8 @@ function startTimer() {
 async function loadSession() {
   stopTimer()
   stopPromptAudio()
+  clearRecording()
+  recordingAttempt.value = 1
   promptPlayed.value = false
   stage.value = 'preparing'
   errorMessage.value = ''
@@ -269,19 +279,28 @@ function stopRecorder(): Promise<Blob> {
   })
 }
 async function finishPractice() {
-  if (stage.value !== 'recording') return
+  if (stage.value !== 'recording' && stage.value !== 'review') return
   stopTimer()
-  stage.value = 'uploading'
   errorMessage.value = ''
   try {
-    const blob = await stopRecorder()
+    const blob = recordedBlob.value ?? await stopRecorder()
     await stopRealtime()
     stopTracks()
     if (!blob.size) throw new Error('没有检测到有效录音，请重新作答。')
+    if (sessionMode.value === 'guided' && stage.value === 'recording' && !recordedBlob.value) {
+      clearRecording()
+      recordedBlob.value = blob
+      recordingUrl.value = URL.createObjectURL(blob)
+      stage.value = 'review'
+      return
+    }
+    stage.value = 'uploading'
     await uploadAndSubmit(responseId.value, blob)
     sessionResponses.value[currentItemIndex.value].status = 'submitted'
     if (currentItemIndex.value + 1 < (rules.value?.items.length ?? 1)) {
       currentItemIndex.value += 1
+      clearRecording()
+      recordingAttempt.value = 1
       stage.value = 'preparing'
       promptPlayed.value = false
       remaining.value = currentRule.value?.prep_seconds ?? practice.selectedQuestion.prepSeconds
@@ -295,8 +314,16 @@ async function finishPractice() {
     errorMessage.value = error instanceof Error ? error.message : '录音上传失败，请重试。'
   }
 }
+function retryRecording() {
+  if (sessionMode.value !== 'guided') return
+  clearRecording()
+  recordingAttempt.value += 1
+  chunks.value = []
+  stage.value = 'recording'
+  void beginRecording()
+}
 function retryFinish() {
-  if (recorder.value && chunks.value.length) {
+  if (recordedBlob.value || (recorder.value && chunks.value.length)) {
     stage.value = 'recording'
     void finishPractice()
   } else void beginRecording()
@@ -321,6 +348,7 @@ onMounted(loadSession)
 onUnmounted(() => {
   stopTimer()
   stopPromptAudio()
+  clearRecording()
   void stopRealtime()
   if (recorder.value && recorder.value.state !== 'inactive') recorder.value.stop()
   stopTracks()
@@ -338,7 +366,7 @@ onUnmounted(() => {
 
     <main class="practice-main">
       <div class="practice-context"><span>{{ sessionExam }} · {{ sessionTask }}</span><i /><span>{{ practice.isRetry ? `针对复练 · ${practice.focus}` : sessionTopic }}</span><template v-if="(rules?.items.length ?? 1) > 1"><i /><span>第 {{ itemPosition }} 项</span></template></div>
-      <div class="practice-coach"><AvatarScene compact :speaking="coachState === '考官说话中'" :status="stage === 'uploading' ? '正在整理作答' : stage === 'preparing' ? '准备题目' : stage === 'error' ? '连接异常' : coachState" /></div>
+      <div class="practice-coach"><AvatarScene compact :speaking="coachState === '考官说话中'" :status="stage === 'uploading' ? '正在整理作答' : stage === 'review' ? '等待确认' : stage === 'preparing' ? '准备题目' : stage === 'error' ? '连接异常' : coachState" /></div>
       <section v-if="stage !== 'uploading' && stage !== 'error'" class="question-stage">
         <p class="question-stage__label">{{ stage === 'preparing' ? 'READ & PREPARE' : 'YOUR RESPONSE' }}</p>
         <h1>{{ promptText }}</h1><p class="question-stage__zh">{{ sessionTopic }}</p>
@@ -363,6 +391,12 @@ onUnmounted(() => {
       </section>
 
       <section v-else-if="stage === 'preparing' && !sessionReady" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>正在恢复练习会话</h1><p>正在读取题目规则和每个子题的响应，请稍候。</p></section>
+      <section v-else-if="stage === 'review'" class="record-stage">
+        <h2>本项试录完成</h2>
+        <p class="record-stage__hint">第 {{ recordingAttempt }} 次录制。请先回放，再决定重录或上传；重录不会创建分析任务。</p>
+        <audio :src="recordingUrl" controls aria-label="本项录音回放" />
+        <div class="review-actions"><button class="button button--secondary" @click="retryRecording">重录本项</button><button class="button button--lime" @click="finishPractice">确认并上传本项</button></div>
+      </section>
       <section v-else-if="stage === 'uploading'" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>第 {{ itemPosition }} 项作答完成，正在安全提交</h1><p>正在上传真实录音，全部子题完成后才会创建分析任务，请保持当前页面打开。</p><div><Check :size="15" /> 录音已在本机完成 <span>上传中</span></div></section>
       <section v-else class="upload-stage error-stage" role="alert"><span class="upload-icon"><CircleAlert :size="32" /></span><h1>暂时无法完成真实练习</h1><p>{{ errorMessage }}</p><div><button class="button button--lime" v-if="sessionId && !sessionTerminal" @click="retryFinish">重试上传</button><button class="button button--lime" v-else-if="!sessionTerminal" @click="loadSession">重新创建会话</button><RouterLink v-if="sessionTerminal" class="button button--lime" to="/questions">返回题库</RouterLink><RouterLink class="button button--secondary" to="/report/demo-report">查看本地演示报告</RouterLink></div></section>
     </main>
@@ -400,6 +434,7 @@ onUnmounted(() => {
 .timer-ring strong { color: white; font-size: 37px; font-weight: 450; font-variant-numeric: tabular-nums; letter-spacing: -1.5px; }
 .timer-ring span { margin-top: 3px; color: #91ad9e; font-size: 9px; }
 .record-stage__hint { margin: 14px 0 20px; color: #9ab3a6; font-size: 10px; }
+.review-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 20px; }
 .button--large { min-height: 48px; padding: 0 22px; }
 .demo-hint { margin-top: 12px; color: #6f9382; font-size: 8px; }
 .recording-stage { margin-top: 21px; }

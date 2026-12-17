@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+test('guided rerecord keeps one response and submits only after confirmation', async ({ page }) => {
+  test.setTimeout(180_000)
+  const credentials = JSON.parse(readFileSync('C:/Users/45441/AppData/Local/Temp/aispeak-m2-login.json', 'utf8'))
+  let submitCount = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/submit') && request.method() === 'POST') submitCount += 1
+  })
+  await page.goto('/#/login')
+  await page.getByLabel('邮箱地址').fill(credentials.email)
+  await page.getByLabel('密码', { exact: true }).fill(credentials.password)
+  await page.getByRole('button', { name: '进入 AISpeak爱说' }).click()
+  await expect(page).toHaveURL(/#\/questions/)
+  await page.route('**/api/v1/sessions/*/realtime-ticket', (route) => route.abort())
+  await page.locator('.question-card').filter({ hasText: 'Take an Interview' }).first().locator('.round-action').click()
+  await page.getByRole('button', { name: '检查设备并开始' }).click()
+  await page.getByRole('button', { name: '开始检测' }).click()
+  await page.getByRole('button', { name: '进入练习' }).click()
+  const start = page.getByRole('button', { name: '我准备好了，开始作答' })
+  await expect(start).toBeVisible({ timeout: 45_000 })
+  const sessionUrl = page.url()
+  await start.click()
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: '结束作答并提交' }).click()
+  await expect(page.getByText('第 1 次录制')).toBeVisible()
+  await expect(page.locator('audio[aria-label="本项录音回放"]')).toHaveAttribute('src', /^blob:/)
+  expect(submitCount).toBe(0)
+  await page.getByRole('button', { name: '重录本项' }).click()
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: '结束作答并提交' }).click()
+  await expect(page.getByText('第 2 次录制')).toBeVisible()
+  expect(submitCount).toBe(0)
+  await page.getByRole('button', { name: '确认并上传本项' }).click()
+  await expect(page.getByRole('button', { name: '我准备好了，开始作答' })).toBeVisible({ timeout: 45_000 })
+  expect(submitCount).toBe(1)
+  expect(page.url()).toBe(sessionUrl)
+  await page.getByRole('button', { name: '退出练习' }).click()
+  await page.getByRole('button', { name: '确认退出' }).click()
+})
