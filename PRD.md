@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.26
+**版本**：v2.27
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.27 变更记录（2026-12-17）**：完成全项目交付文档：`docs/full-project-report.md` 按 0–12 节记录真实实现、需求矩阵、前后端、15 表/2 桶/Redis、变量名、部署、测试、风险与下游待办；`docs/handoff.md` 汇总批次、HEAD、待用户操作和下游首指令。后端 49 项、前端 29 项、Edge 12 项测试与构建通过。真实付费、硬件、人工校准、公开部署继续列为待办，不改变 P0 范围。
+>
 > **v2.26 变更记录（2026-12-17）**：批次 3B 现有 draft 内容补齐：仅为 2 套 IELTS Part 2 与 2 套 TOEFL L&R 生成 16 个 Windows 本地 TTS 提示音频，记录生成方式、来源与 AI 辅助审题，发布到 10 套，真实 `/questions` 已验证。新增 `question-prompts` 公共内容桶、前端题目音频播放和 L&R 每会话一次限制；题库导入改为保留历史响应引用的 upsert。剩余 40 套未生成，仅提供 24–32 小时估算。后端 49 项、前端 29 项测试与构建通过，零付费调用。
 >
 > **v2.25 变更记录（2026-12-17）**：批次 3A 成本、校准、保留期与部署前检：成本脚本按 session 输出真实 usage，未确认单价不计算金额；校准强制两名评分者、200 份门槛判定与空样本拒绝。新录音保留 30 天，增加每日过期清理。新增 Dockerfile/Compose/本地启动一键静态前检，本机无 Docker，未构建镜像。后端 49 项、前端 29 项测试与构建通过，零付费调用。
@@ -2313,7 +2315,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.21，2026-12-17）**：M5 部署、安全硬化和可见 Edge 主链路验收已完成到当前边界。独立 Chromium WAV 采集设备下，真实登录、6 套题库、实际音量检测、35 秒 WebM 上传、异步分析和两次复练报告均通过；报告各含 1 个亮点、3 个改进、6 条合法引用，复练链 `retry_of_session_id` 正确且旧报告保留。两次 DeepSeek 实际用量分别为 1573+658、1565+678 tokens，真实额度侧栏显示剩余 1/3。后端 35 项、前端 23 项测试与构建通过，ticket/access token 查询参数在访问日志中脱敏。普通 Edge 的真实硬件录音为 -91 dB 数字静音，系统按 unscorable 处理且新增实际音量检测阻止继续，不宣称真实硬件通过。实时插话/重连、50 条实时 30 分钟、200 份校准、真实成本/预算和公开试点仍待完成，不能宣称 P0 发布门槛全部通过。
+**当前实施状态（v2.27，2026-12-17）**：M0–M5 的现有实现与三个零付费补缺批次已提交。两用户/RLS/Storage/ticket、三次重连、取消/中断、strict 无追问、播放回执、离线浏览器、成本/校准、30 天清理、Docker/备份预检均已有对应证据；现有五个任务族各 2 套、合计 10 套 published。后端 49 项、前端 29 项、Edge 12 项测试与生产构建通过。`docs/full-project-report.md` 和 `docs/handoff.md` 已给出真实矩阵与后续操作。多子题完整流程、账号删除、真实 History API、重连播放器释放仍需代码修复；真实 MOSS 插话/断网、50 条实时 30 分钟、真实麦克风/移动/邮件/备份/Docker、200 份校准、真实成本预算和公开试点仍未完成，不能宣称 P0 发布门槛全部通过。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2384,4 +2386,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.24 | 2026-12-17 | 测试/运维 | 完成离线包、响应式、Three.js 生命周期和备份/恢复零付费预检 | `frontend/e2e/`、`frontend/playwright.config.ts`、`frontend/package.json`、`frontend/src/components/AvatarScene.vue`、`frontend/src/tests/activity.test.ts`、`scripts/backup_restore_preflight.py`、`backend/tests/test_backup_preflight.py`、`docs/deploy.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 45 项、前端 29 项与构建通过；Edge 12 项通过并人工抽查截图；备份/恢复预检只读通过，未真实恢复 |
 | v2.25 | 2026-12-17 | 功能/测试 | 完善真实 usage 成本模板、校准门槛、30 天清理与 Docker 前检 | `scripts/cost_report.py`、`calibration_metrics.py`、`docker_preflight.py`、`docs/cost_rates_template.csv`、`docs/calibration_template.csv`、`backend/app/workers/analysis.py`、`backend/app/api/v1/uploads.py`、`backend/tests/`、`docs/m4-checklist.md`、`docs/security-checklist.md`、`docs/deploy.md`、`docs/progress.md`、`PRD.md` | 后端 49 项、前端 29 项与构建通过；空样本拒绝、单价未确认不估算、每日清理假存储和静态 Docker 前检通过；零付费调用 |
 | v2.26 | 2026-12-17 | 内容/功能 | 为现有 4 套 draft 生成 16 个自建 TTS 音频并发布到 10 套，补音频播放与历史安全 upsert | `data/questions_seed.json`、`data/questions_seed.schema.json`、`scripts/generate_prompt_audio.py`、`validate_questions.py`、`import_questions.py`、`supabase/migrations/0006_question_prompts.sql`、`frontend/src/views/PracticeView.vue`、`spikes/auth_me_smoke.py`、`docs/content-expansion-estimate.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 本地 TTS 16 文件与两个公开音频 200；真实 `/questions` 10 套；后端 49 项、前端 29 项与构建通过；剩余 40 套仅估算，零付费调用 |
+| v2.27 | 2026-12-17 | 文档/交付 | 完成全项目真实实施报告与一页 handoff | `docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | 0–12 节结构与路径校验；后端 49 项、前端 29 项、Edge 12 项与构建通过；secret scan 通过；无付费/硬件/部署事项冒充完成 |
 
