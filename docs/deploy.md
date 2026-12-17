@@ -37,5 +37,8 @@ docker compose up --build api worker redis
 ## 验收
 
 - `pytest`、`npm run test`、`npm run build` 全通过。
+- `cd frontend && npm run test:e2e:local` 使用本机 Edge 运行离线深链、无 WebGL、五种宽度、热力图、20 次路由循环、麦克风拒绝和题库故障验收；截图写入被忽略的 `test-results/`。
+- `python scripts/backup_restore_preflight.py backup` 只读检查数据库表计数和 pg 工具，不导出数据。
+- `python scripts/backup_restore_preflight.py restore --dump <path> --target aispeak_restore_<name>` 只检查转储格式/目录与隔离目标，不创建数据库、不恢复数据；正式恢复必须另行授权。
 - `/api/v1/health/live` 与 `/api/v1/health/ready` 均 200，后者只检查 Postgres/Redis，不调用付费模型。
 - Edge 双击 `frontend/dist/index.html` 验证静态/本地演示；真实登录、上传和分析必须在已配置服务的开发或 HTTPS 环境验证。

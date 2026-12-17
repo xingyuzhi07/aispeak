@@ -11,6 +11,8 @@
 - [x] 访问日志 ticket/token 脱敏回归测试通过；真实硬件静音被识别为 unscorable，不再被固定音量动画放行。
 - [x] 50 并发短时健康检查：2645 次请求全部成功，P95=0.625s。
 - [x] `security_scan.py` 未发现常见密钥、数据库密码或私钥形状。
+- [x] Playwright 本机 Edge 12 项：离线深链/报告/profile、无 WebGL、1440/1600/1920/375/390、热力图横滚、20 次路由循环、麦克风拒绝与题库降级。
+- [x] `backup_restore_preflight.py` 只读 backup 与隔离 restore 预检通过；未导出、创建数据库或恢复数据，不冒充真实备份恢复演练。
 
 ## 待实际执行/发布门槛
 

@@ -18,3 +18,5 @@ Thumbs.db
 spikes/*.pcm
 spikes/*.wav
 knowledge/_raw/
+test-results/
+playwright-report/

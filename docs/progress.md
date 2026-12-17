@@ -218,3 +218,13 @@
 - 真实一次性账号脚本新增：guided cancelled 与重复取消幂等、strict refresh interrupted、取消后 upload-url 409。全过程零付费调用。
 - 验证：后端 44 项 pytest、前端 28 项测试与生产构建、真实取消/权限脚本全部通过。真实 MOSS 插话和真实断网重连仍待授权，不宣称完成。
 - 下一步：批次 2 离线包、响应式、Three.js 生命周期、失败路径与备份预检。
+
+## 批次 2：离线浏览器验收与运维预检（2026-12-17）
+
+- 新增开发用 `@playwright/test`、`playwright.config.ts` 和 `test:e2e:local`，使用已安装 Edge，不增加生产依赖。Vitest 排除 e2e 目录，测试截图写入被忽略的 `test-results/`。
+- 真实 Edge 12 项通过：dist file:// 离线深链/本地登录/示例报告/profile、WebGL 禁用静态回退、1440/1600/1920/375/390 无整页横向溢出、375/390 热力图内部横滚、20 次路由循环 canvas 不累积、麦克风拒绝禁止练习、题库服务失败明确本地演示。
+- 响应式用例同时覆盖 reduced-motion，并人工抽查 1920/375 官网与 390 个人中心截图；首版 reveal 未触发的截图未作为通过证据，修正后版式与内容均可见。
+- `AvatarScene.cleanup()` 统一初始化失败与卸载的 RAF、observer、监听器、geometry/material/renderer 释放且幂等；活动迁移增加 0/59/60/119/120/179/180 秒边界测试。
+- 新增 `scripts/backup_restore_preflight.py`：backup 使用只读事务，实测 10 题、7 会话、2 报告、8 文档/16 块等计数；pg_dump/pg_restore 当前缺失。restore 使用临时 plain SQL 和 `aispeak_restore_check` 目标，只验证格式与隔离，不创建数据库或恢复数据；临时文件已清理。
+- 验证：后端 45 项 pytest、前端 29 项测试与生产构建、Edge 12 项全部通过，零付费调用。真实移动设备、真实备份恢复和 pg 工具安装仍待后续条件。
+- 下一步：批次 3 成本/校准、过期清理、Docker 前检和 4 套 draft 自建音频发布。

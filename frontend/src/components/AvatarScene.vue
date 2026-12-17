@@ -205,6 +205,36 @@ watch(() => props.speaking, () => {
   }
 })
 
+function cleanup() {
+  if (disposed) return
+  disposed = true
+  cancelAnimationFrame(frame)
+  frame = 0
+  resizeObserver?.disconnect()
+  resizeObserver = undefined
+  host.value?.removeEventListener('pointermove', onPointerMove)
+  host.value?.removeEventListener('pointerleave', onPointerLeave)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  scene?.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      object.geometry.dispose()
+      const materials = Array.isArray(object.material) ? object.material : [object.material]
+      materials.forEach((item) => item.dispose())
+    }
+  })
+  renderer?.dispose()
+  renderer?.domElement.remove()
+  renderer = undefined
+  scene = undefined
+  camera = undefined
+  laptop = undefined
+  examiner = undefined
+  head = undefined
+  mouth = undefined
+  eyes = []
+  clock = undefined
+}
+
 onMounted(() => {
   if (!canvasHost.value) return
   try {
@@ -244,27 +274,12 @@ onMounted(() => {
     if (reducedMotion) renderer.render(scene, camera)
     else animate()
   } catch {
+    cleanup()
     webglFailed.value = true
   }
 })
 
-onUnmounted(() => {
-  disposed = true
-  cancelAnimationFrame(frame)
-  resizeObserver?.disconnect()
-  host.value?.removeEventListener('pointermove', onPointerMove)
-  host.value?.removeEventListener('pointerleave', onPointerLeave)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-  scene?.traverse((object) => {
-    if (object instanceof THREE.Mesh) {
-      object.geometry.dispose()
-      const materials = Array.isArray(object.material) ? object.material : [object.material]
-      materials.forEach((item) => item.dispose())
-    }
-  })
-  renderer?.dispose()
-  renderer?.domElement.remove()
-})
+onUnmounted(cleanup)
 </script>
 
 <template>

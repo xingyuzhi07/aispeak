@@ -1,8 +1,9 @@
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
 export default defineConfig({
   base: './',
   plugins: [vue(), viteSingleFile()],
+  test: { exclude: ['e2e/**', 'node_modules/**', 'dist/**'] },
 })

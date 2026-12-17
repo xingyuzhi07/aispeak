@@ -156,6 +156,20 @@ describe('practice activity tracking', () => {
     })
   })
 
+  it('migrates exact minute boundaries without rounding remainders up', () => {
+    storage.set(V1_KEY, JSON.stringify({
+      '2026-12-01': { seconds: 0, completed: 0 },
+      '2026-12-02': { seconds: 59, completed: 0 },
+      '2026-12-03': { seconds: 60, completed: 0 },
+      '2026-12-04': { seconds: 119, completed: 0 },
+      '2026-12-05': { seconds: 120, completed: 0 },
+      '2026-12-06': { seconds: 179, completed: 0 },
+      '2026-12-07': { seconds: 180, completed: 0 },
+    }))
+    const activity = useActivityStore()
+    expect(Object.values(activity.days).map((day) => day.minutes)).toEqual([0, 0, 1, 1, 2, 2, 3])
+  })
+
   it('recovers from damaged v2 storage and keeps the warning', () => {
     storage.set(V2_KEY, '{broken')
     const activity = useActivityStore()
