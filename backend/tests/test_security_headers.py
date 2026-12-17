@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
 import logging
-from app.main import app, SensitiveLogFilter
+import pytest
+from app.main import app, SensitiveLogFilter, settings
+from app.core.config import Settings
 
 client = TestClient(app)
 
@@ -19,3 +21,26 @@ def test_access_log_filter_redacts_realtime_ticket() -> None:
     assert "test-token" not in rendered
     assert "ticket=[REDACTED]" in rendered
     assert "token=[REDACTED]" in rendered
+
+def test_production_hsts_and_cors_controls(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "environment", "production")
+    response = client.get("/api/v1/health/live")
+    assert response.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
+    rejected = client.options("/api/v1/questions", headers={"Origin": "https://untrusted.example", "Access-Control-Request-Method": "GET"})
+    assert rejected.status_code == 400
+    assert "access-control-allow-origin" not in rejected.headers
+    allowed_origin = settings.cors_origins[0]
+    allowed = client.options("/api/v1/questions", headers={"Origin": allowed_origin, "Access-Control-Request-Method": "GET"})
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == allowed_origin
+
+def test_production_settings_reject_local_cors() -> None:
+    values = {
+        "environment": "production", "supabase_url": "https://example.supabase.co",
+        "supabase_publishable_key": "x", "supabase_secret_key": "x", "database_url": "postgresql://x",
+        "moss_api_key": "x", "embedding_api_key": "x", "embedding_base_url": "https://example.com",
+    }
+    with pytest.raises(ValueError, match="must not include localhost"):
+        Settings(**values)
+    settings_value = Settings(**values, cors_origins=["https://app.example.com"])
+    assert settings_value.cors_origins == ["https://app.example.com"]

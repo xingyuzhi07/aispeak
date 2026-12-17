@@ -1,4 +1,6 @@
 from pathlib import Path
+import io
+import wave
 import pytest
 from app.services.audio import inspect_audio
 
@@ -33,3 +35,21 @@ async def test_webm_without_metadata_duration_uses_decode_timestamp(monkeypatch:
     assert quality.scorable is True
     assert quality.duration_ms == 2500
     assert quality.mean_volume_db == -20.0
+
+def wav_bytes(milliseconds: int) -> bytes:
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(b"\0\0" * (16000 * milliseconds // 1000))
+    return output.getvalue()
+
+@pytest.mark.asyncio
+async def test_short_and_silent_audio_are_unscorable() -> None:
+    short = await inspect_audio(wav_bytes(200), ".wav")
+    silent = await inspect_audio(wav_bytes(1200), ".wav")
+    assert short.scorable is False
+    assert short.reason == "有效语音过短"
+    assert silent.scorable is False
+    assert silent.reason == "音量过低，无法可靠分析"

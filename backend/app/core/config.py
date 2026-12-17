@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import AnyHttpUrl
+from pydantic import AnyHttpUrl, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     embedding_dim: int = 1024
     whisper_model_path: str = "small"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000", "http://127.0.0.1:8000"]
+
+    @model_validator(mode="after")
+    def reject_local_cors_in_production(self):
+        if self.environment == "production" and any("localhost" in origin or "127.0.0.1" in origin for origin in self.cors_origins):
+            raise ValueError("Production CORS_ORIGINS must not include localhost or 127.0.0.1")
+        return self
 
     @property
     def supabase_issuer(self) -> str:

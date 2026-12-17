@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.21
+**版本**：v2.22
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.22 变更记录（2026-12-17）**：批次 1 零付费权限与安全矩阵：两用户 session/report/upload-url/realtime-ticket/recording 全部 404，匿名 401；15 张 RLS 表 anon/authenticated 直读/写入拒绝；Storage 私有路径、空文件、25 MiB+1、过期签名与删除失效通过。新增 ticket TTL/刷新、action 白名单、埋点、HSTS/CORS 与音频边界测试，后端 42 项 pytest 通过。生产配置拒绝 localhost CORS，未调用付费模型。
+>
 > **v2.21 变更记录（2026-12-17）**：可见 Edge 真实闭环验收与稳定性修复：使用独立 Chromium WAV 采集设备完成登录→真实题库→实际音量检测→WebM 上传→ASR/RAG/DeepSeek→两次复练报告；修复题目/会话 UUID 路由冲突、WebM 无元数据时长、arq 旧结果阻止重试、复练元数据、固定演示额度及 ticket 日志泄露。后端 35 项、前端 23 项测试与构建通过。真实硬件麦克风实测静音且被正确判为不可评分；实时插话/重连、30 分钟负载、校准/成本和公开试点仍未完成。
 >
 > **v2.20 变更记录（2026-12-16）**：M5 部署与安全硬化：新增 Docker/Compose、部署/隐私/安全/试点文档、安全响应头、秘密扫描与 50 并发健康检查。后端 32 项测试、前端 23 项测试与构建通过；2645 次请求全部成功、P95=0.625s。完整 30 分钟实时负载、可见浏览器点击、真实校准/成本和公开试点仍未完成，不宣称全部 P0 发布门槛通过。
@@ -2157,6 +2159,7 @@ export default defineConfig({
 ### 14.3 安全与合规
 
 - 全站 HTTPS / WSS；安全响应头包含严格 CSP、`frame-ancestors 'none'`、`nosniff`、合理 HSTS。
+- `Settings` 在 `environment=production` 时拒绝包含 localhost/127.0.0.1 的 `CORS_ORIGINS`，防止开发域名误带上线；预检只允许显式前端域名。
 - Vue 默认转义；模型 Markdown 使用白名单 sanitize，防 XSS 后才能读取 Supabase token。
 - REST 限流按 user + IP，WS ticket 一次性，上传路径服务端生成；管理员操作写不可变审计日志。
 - 日志对 Authorization、ticket、signed URL、Storage path 签名参数脱敏；不记录完整录音、访问令牌或模型隐式思维链。
@@ -2360,4 +2363,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.19 | 2026-12-16 | 功能 | 加入额度限流、匿名埋点、检索金标与成本校准工具 | `supabase/migrations/0005_analytics.sql`、`backend/app/core/rate_limit.py`、`backend/app/services/quotas.py`、`analytics.py`、`scripts/eval_retrieval.py`、`cost_report.py`、`calibration_metrics.py`、`data/retrieval_gold.json`、`docs/m4-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 31 项 pytest；Recall@5=100%、MRR=0.95；前端 23 项测试与构建通过；无 retained usage 不估金额，校准不足不宣称闸门通过 |
 | v2.20 | 2026-12-16 | 功能 | 完成部署安全硬化与 50 并发健康检查，补齐安全响应头与试点文档 | `backend/Dockerfile`、`backend/.dockerignore`、`docker-compose.yml`、`backend/app/main.py`、`backend/tests/test_security_headers.py`、`scripts/load_health.py`、`security_scan.py`、`docs/`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 32 项 pytest；前端 23 项测试与构建通过；50 并发 2645 次请求全成功、P95=0.625s；secret scan 通过；完整实时负载与公开试点未执行 |
 | v2.21 | 2026-12-17 | 修复/验收 | 完成可见 Edge 真实闭环，修复会话路由、WebM 时长、arq 重试、复练元数据、真实音量/额度及日志脱敏 | `backend/app/api/v1/`、`backend/app/services/audio.py`、`backend/app/workers/analysis.py`、`backend/app/main.py`、`backend/tests/`、`frontend/src/api/practice.ts`、`frontend/src/components/AppShell.vue`、`frontend/src/views/`、`docs/m2-checklist.md`、`docs/m3-checklist.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 35 项、前端 23 项测试与构建通过；WAV 设备下两次真实报告及复练链通过，DeepSeek 1573+658/1565+678 tokens；真实硬件静音正确 unscorable；打断/重连与发布门槛待补 |
+| v2.22 | 2026-12-17 | 测试/安全 | 补齐两用户、RLS、Storage、ticket、上传、埋点与响应头零付费验收矩阵 | `spikes/security_matrix_smoke.py`、`scripts/verify_rls.py`、`backend/app/core/config.py`、`backend/tests/test_*.py`、`docs/security-checklist.md`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 两用户 404/匿名 401；15 表 RLS 拒绝；Storage 边界/过期签名通过；后端 42 项 pytest；生产 localhost CORS 拒绝；零付费调用 |
 

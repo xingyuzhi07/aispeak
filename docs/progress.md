@@ -198,3 +198,12 @@
 - 真实硬件结果：普通 Edge 两次 35 秒 WebM 均成功上传，但实测 -91 dB，按 unscorable 处理；系统语音/ffplay 外放不能证明麦克风可用。新增实际音量检测后，静音设备会阻止正式练习，仍需真实硬件复测。
 - 验证：后端 35 项 pytest、前端 23 项测试与生产构建通过。可见 realtime 开始/停止和 usage 持久化通过；插话/播放回执与断网重连仍未验收。
 - 下一步：真实硬件麦克风、实时插话/重连、50 条实时 30 分钟、移动/弱网/备份演练、200 份校准与真实成本预算；公开部署和试点仍需单独明确授权。
+
+## 批次 1A：零付费权限与安全矩阵（2026-12-17）
+
+- 新增 `spikes/security_matrix_smoke.py`：两个一次性账号实测 session/report/upload-url/realtime-ticket/recording 跨用户全部 404、匿名 401；报告仅为权限夹具，不用于评分证据。Storage 验证私有路径、伪造 MIME、空文件、25 MiB+1、1 秒签名过期及删除失效；真实 Redis ticket 绑定、GETDEL 单次消费与并发 429 通过。测试对象与账号自动清理。
+- 新增 `scripts/verify_rls.py`：15 张 RLS 表在 anon/authenticated 下直读/写入均拒绝；public SECURITY DEFINER=0；recordings 私有桶与 25 MiB 上限通过。
+- 后端新增 7 项回归：ticket TTL/active 刷新、错误归属释放、PCM/receipt action 白名单、短/静音音频、嵌套敏感埋点、生产 HSTS/CORS、生产 localhost CORS 拒绝。`Settings` 新增生产本地 CORS 校验。
+- 实测首轮修正：报告夹具不能用受限 PostgREST service_role 插入，改与后端一致的数据库连接；他用户路径测试目录写错后修正并清理误传对象，不保留孤儿音频。
+- 验证：后端 42 项 pytest 通过；RLS 和两用户脚本通过；基线前端 23 项测试与生产构建通过；零 DeepSeek/Embedding/MOSS 调用。30 天过期清理、账号删除仍未完成。
+- 下一步：批次 1B 实现 realtime 重连≤3、strict interrupted、播放回执与 strict 无追问。

@@ -25,5 +25,5 @@
 
 - [x] 可见浏览器中实际开始和停止 realtime，确认关闭后进入上传分析。
 - [ ] 可见浏览器中实际插话，验证打断和播放回执；本轮未模拟或宣称通过。
-- [ ] 两用户交叉申请 realtime ticket 和会话资源（当前单用户并发、归属查询与 API 404 已覆盖）。
+- [x] 两用户交叉申请 realtime ticket 和会话资源：`spikes/security_matrix_smoke.py` 实测跨用户 ticket/session 均 404，同用户并发 429，真实 Redis 单次 GETDEL 通过。
 - [ ] 断网重连最多 3 次及 strict interrupted 行为。
