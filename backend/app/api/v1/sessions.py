@@ -11,7 +11,7 @@ from app.services.analytics import anonymous_key, record_event
 import json
 from arq import ArqRedis
 from app.core.security import CurrentUserDep
-from app.models.practice import SessionCreate
+from app.models.practice import SessionCreate, SessionCancel
 
 router = APIRouter(prefix="/sessions", tags=["practice sessions"])
 
@@ -92,5 +92,23 @@ async def get_session(session_id: UUID, current_user: CurrentUserDep) -> dict:
     db = await connection()
     try:
         return await session_payload(db, session_id, current_user.id)
+    finally:
+        await db.close()
+
+@router.post("/{session_id}/cancel", response_model=None)
+async def cancel_session(session_id: UUID, payload: SessionCancel, current_user: CurrentUserDep) -> dict:
+    db = await connection()
+    try:
+        async with db.transaction():
+            row = await db.fetchrow("select id,mode,status from public.practice_sessions where id=$1 and user_id=$2 for update", session_id, current_user.id)
+            if row is None:
+                raise HTTPException(404, "Session not found")
+            if row["status"] in ("cancelled", "interrupted"):
+                return {"id": str(session_id), "status": row["status"], "mode": row["mode"]}
+            if row["status"] not in ("draft", "ready", "preparing", "recording", "uploading"):
+                raise HTTPException(409, "Session cannot be cancelled in its current state")
+            status = "interrupted" if row["mode"] == "strict" else "cancelled"
+            await db.execute("update public.practice_sessions set status=$2,updated_at=now() where id=$1", session_id, status)
+        return {"id": str(session_id), "status": status, "mode": row["mode"], "reason": payload.reason}
     finally:
         await db.close()

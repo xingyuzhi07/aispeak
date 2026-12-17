@@ -207,3 +207,14 @@
 - 实测首轮修正：报告夹具不能用受限 PostgREST service_role 插入，改与后端一致的数据库连接；他用户路径测试目录写错后修正并清理误传对象，不保留孤儿音频。
 - 验证：后端 42 项 pytest 通过；RLS 和两用户脚本通过；基线前端 23 项测试与生产构建通过；零 DeepSeek/Embedding/MOSS 调用。30 天过期清理、账号删除仍未完成。
 - 下一步：批次 1B 实现 realtime 重连≤3、strict interrupted、播放回执与 strict 无追问。
+
+## 批次 1B：实时重连、取消/中断与播放回执（2026-12-17）
+
+- 前端新增 `RealtimeReconnect`：最多三次重连、退避、成功后重置、主动停止/正常 session.closed 不重连；三次失败后保留 MediaRecorder 上传降级。Vitest 覆盖恢复、上限和主动停止。
+- 新增 `POST /sessions/{id}/cancel` 及 `reason=exit/refresh`：strict 进入 interrupted，guided 进入 cancelled；重复取消幂等，其他终态 409，他人 404。`docs/api-contract.md` 已同步，400 统一 `RECORDING_INVALID`。
+- 恢复已有 strict 活动会话时先取消再显示终止状态，不重新计时；主动退出先调用取消 API。upload-url/submit 增加会话状态约束，`session.closed` 不覆盖 cancelled/interrupted。
+- strict Part 2 与 TOEFL L&R 新增 `is_strict_monologue`/`examiner_prompt`，MOSS 转发层丢弃 AI 音频、output 字幕和 response.audio 事件；前端同步防御，不依赖提示词或文案。
+- `PcmPlayer` 支持 chunk/final completed、stop played_audio_ms、重复 stop 不重复回执；`response.interrupted` 清理播放和字幕。前端新增 5 项 realtime/播放测试。
+- 真实一次性账号脚本新增：guided cancelled 与重复取消幂等、strict refresh interrupted、取消后 upload-url 409。全过程零付费调用。
+- 验证：后端 44 项 pytest、前端 28 项测试与生产构建、真实取消/权限脚本全部通过。真实 MOSS 插话和真实断网重连仍待授权，不宣称完成。
+- 下一步：批次 2 离线包、响应式、Three.js 生命周期、失败路径与备份预检。

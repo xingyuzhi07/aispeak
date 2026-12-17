@@ -9,6 +9,7 @@ from app.core.realtime_tickets import consume_ticket, issue_ticket, release_acti
 from app.core.rate_limit import enforce_rate_limit
 from app.services.quotas import assert_realtime_quota
 from app.core.security import CurrentUserDep
+from app.core.json_values import parse_json
 from app.integrations.moss_live import relay_realtime
 
 router = APIRouter(tags=["realtime"])
@@ -16,6 +17,16 @@ websocket_router = APIRouter()
 
 async def connection() -> asyncpg.Connection:
     return await asyncpg.connect(get_settings().database_url)
+
+def is_strict_monologue(rules: dict) -> bool:
+    return rules.get("mode") == "strict" and rules.get("task_type") in {"ielts_part_2", "listen_and_repeat"}
+
+def examiner_prompt(rules: dict) -> str:
+    if is_strict_monologue(rules):
+        return "You are an English speaking examiner. Play only the pre-recorded task flow. Do not ask follow-up questions, add commentary, or interrupt the candidate. Only transcribe candidate speech."
+    if rules.get("mode") == "strict":
+        return "You are an English speaking examiner. Follow the task rules and never interrupt the candidate or ask follow-up questions."
+    return "You are an English speaking examiner. Follow the task rules and allow at most two contextual follow-up questions after the candidate finishes."
 
 class RealtimeEventStore:
     def __init__(self, session_id: UUID, user_id: UUID):
@@ -51,7 +62,7 @@ class RealtimeEventStore:
                        values ($1,$2,'moss','realtime',$3,'milliseconds',$4::jsonb)""",
                     self.user_id, self.session_id, usage.get("audio_duration_ms", 0), json.dumps(usage),
                 )
-                await db.execute("update public.practice_sessions set status='ready',updated_at=now() where id=$1 and user_id=$2", self.session_id, self.user_id)
+                await db.execute("update public.practice_sessions set status='ready',updated_at=now() where id=$1 and user_id=$2 and status not in ('cancelled','interrupted','completed','failed','unscorable')", self.session_id, self.user_id)
         finally:
             await db.close()
 
@@ -112,9 +123,10 @@ async def realtime(websocket: WebSocket, session_id: UUID, ticket: str):
     await websocket.accept()
     store = RealtimeEventStore(session_id, user_id)
     refresh_task = asyncio.create_task(refresh_active(redis, user_id, session_id))
-    prompt = "You are an English speaking examiner. Follow the task rules and never interrupt strict monologues."
+    rules = parse_json(practice["rules_snapshot"])
+    prompt = examiner_prompt(rules)
     try:
-        await relay_realtime(websocket, user_id, practice["provider_session_id"], prompt, store.enqueue)
+        await relay_realtime(websocket, user_id, practice["provider_session_id"], prompt, store.enqueue, allow_assistant_output=not is_strict_monologue(rules))
     except WebSocketDisconnect:
         pass
     finally:

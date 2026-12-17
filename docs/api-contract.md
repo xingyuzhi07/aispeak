@@ -10,6 +10,7 @@
 | GET | `/questions/{id}` | 路径 ID | 200 | 是 | 未提交不泄漏 reference_answer |
 | POST | `/sessions` | question_id、mode；`Idempotency-Key` 必填 | 201 / 200 | 是 | 同用户同 key 返回同会话；规则由服务端生成 |
 | GET | `/sessions/{id}` | 路径 ID | 200 | 是 | owner；他人资源按 404 |
+| POST | `/sessions/{id}/cancel` | `{reason: "exit" \| "refresh"}` | 200；严格模式为 interrupted，其他为 cancelled | 是 | owner；重复取消幂等；终态冲突 409 |
 | POST | `/sessions/{id}/realtime-ticket` | 无 | 201，30 秒单次 ticket | 是 | owner、状态、额度、并发校验 |
 | POST | `/responses/{id}/upload-url` | 白名单 mime_type | 201，path/token/expires_in | 是 | owner；路径由服务端生成 |
 | POST | `/responses/{id}/submit` | 已上传对象；`Idempotency-Key` | 202 processing | 是 | 事务校验对象/状态/归属；唯一 job，不重复扣费 |
@@ -20,7 +21,11 @@
 | DELETE | `/recordings/{id}` | 路径 ID | 204 | 是 | owner；对象与签名 URL 失效 |
 | DELETE | `/me` | 删除确认 | 202 | 是 | 可审计删除流程，不立即伪装完成 |
 
-固定错误 code：`UNAUTHENTICATED`、`FORBIDDEN`、`NOT_FOUND`、`SESSION_STATE_CONFLICT`、`RECORDING_INVALID`、`UNSCORABLE`、`RATE_LIMITED`、`UPSTREAM_UNAVAILABLE`、`ANALYSIS_FAILED`。
+固定错误 code：`UNAUTHENTICATED`、`FORBIDDEN`、`RECORDING_INVALID`、`NOT_FOUND`、`SESSION_STATE_CONFLICT`、`UNSCORABLE`、`RATE_LIMITED`、`UPSTREAM_UNAVAILABLE`、`ANALYSIS_FAILED`。
+
+## 会话取消与中断
+
+`POST /sessions/{id}/cancel` 仅接受 `exit` 或 `refresh`。`draft/ready/preparing/recording/uploading` 可进入取消流程：strict 统一记为 `interrupted`，guided/free_chat 记为 `cancelled`。重复取消返回既有状态且成功；completed/failed/unscorable/submitted/processing 等不可取消状态返回 409 `SESSION_STATE_CONFLICT`，他人或不存在资源返回 404。后续 upload-url、submit 和 realtime-ticket 拒绝终止会话，`session.closed` 不得把 cancelled/interrupted 覆盖回 ready。浏览器主动退出时先调用本接口再关闭 WS；strict 已存在活动会话在刷新恢复时调用 `reason=refresh`，不得重新计时。
 
 ## WebSocket
 

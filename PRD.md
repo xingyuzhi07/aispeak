@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.22
+**版本**：v2.23
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.23 变更记录（2026-12-17）**：批次 1B 实时状态机与播放回执：新增 `RealtimeReconnect` 三次重连上限和主动停止抑制；新增 `POST /sessions/{id}/cancel`，strict 刷新为 interrupted、guided 为 cancelled，后续上传/关闭事件不覆盖终态。strict Part 2 与 TOEFL L&R 在后端丢弃 AI 音频/字幕追问，PcmPlayer 支持完成/打断回执和重复 stop 去重。后端 44 项、前端 28 项测试与构建通过，真实取消/权限脚本通过，零付费调用；真实 MOSS 插话/断网重连待授权。
+>
 > **v2.22 变更记录（2026-12-17）**：批次 1 零付费权限与安全矩阵：两用户 session/report/upload-url/realtime-ticket/recording 全部 404，匿名 401；15 张 RLS 表 anon/authenticated 直读/写入拒绝；Storage 私有路径、空文件、25 MiB+1、过期签名与删除失效通过。新增 ticket TTL/刷新、action 白名单、埋点、HSTS/CORS 与音频边界测试，后端 42 项 pytest 通过。生产配置拒绝 localhost CORS，未调用付费模型。
 >
 > **v2.21 变更记录（2026-12-17）**：可见 Edge 真实闭环验收与稳定性修复：使用独立 Chromium WAV 采集设备完成登录→真实题库→实际音量检测→WebM 上传→ASR/RAG/DeepSeek→两次复练报告；修复题目/会话 UUID 路由冲突、WebM 无元数据时长、arq 旧结果阻止重试、复练元数据、固定演示额度及 ticket 日志泄露。后端 35 项、前端 23 项测试与构建通过。真实硬件麦克风实测静音且被正确判为不可评分；实时插话/重连、30 分钟负载、校准/成本和公开试点仍未完成。
@@ -202,7 +204,9 @@
 ### 2.5 失败路径
 
 - 未授权麦克风：提供系统设置指引，可浏览题目，但不能伪造练习完成。
-- 实时连接失败：自动重连最多 3 次；仍失败则切换“录音后上传分析”，明确提示当前不再实时追问。
+- 实时连接失败：自动重连最多 3 次；仍失败则切换“录音后上传分析”，明确提示当前不再实时追问。重连复用同一 practice/provider session，每次使用新的单次 ticket；主动关闭不得触发重连。
+- strict 活动会话刷新或中途退出通过 `POST /sessions/{id}/cancel` 记为 `interrupted`，guided 记为 `cancelled`；重复取消幂等，终态返回 409，后续上传和 `session.closed` 不得覆盖取消状态。
+- IELTS Part 2 与 TOEFL Listen and Repeat 的 strict 作答除提示词约束外，后端必须丢弃 AI 音频与 output 字幕，不能仅靠界面文案保证无追问。
 - 上传失败：保留本地未提交录音，允许同一 idempotency key 重试；不重复创建练习。
 - 空录音、过短、非英语、严重切音：状态为 `unscorable`，返回可理解原因，不硬给 0 分（官方 rubric 明确适用者除外）。
 - 分析失败：保留录音与已确认转写，自动重试；最终失败允许一键重新入队，不重复扣额度。
@@ -2364,4 +2368,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.20 | 2026-12-16 | 功能 | 完成部署安全硬化与 50 并发健康检查，补齐安全响应头与试点文档 | `backend/Dockerfile`、`backend/.dockerignore`、`docker-compose.yml`、`backend/app/main.py`、`backend/tests/test_security_headers.py`、`scripts/load_health.py`、`security_scan.py`、`docs/`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 32 项 pytest；前端 23 项测试与构建通过；50 并发 2645 次请求全成功、P95=0.625s；secret scan 通过；完整实时负载与公开试点未执行 |
 | v2.21 | 2026-12-17 | 修复/验收 | 完成可见 Edge 真实闭环，修复会话路由、WebM 时长、arq 重试、复练元数据、真实音量/额度及日志脱敏 | `backend/app/api/v1/`、`backend/app/services/audio.py`、`backend/app/workers/analysis.py`、`backend/app/main.py`、`backend/tests/`、`frontend/src/api/practice.ts`、`frontend/src/components/AppShell.vue`、`frontend/src/views/`、`docs/m2-checklist.md`、`docs/m3-checklist.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 35 项、前端 23 项测试与构建通过；WAV 设备下两次真实报告及复练链通过，DeepSeek 1573+658/1565+678 tokens；真实硬件静音正确 unscorable；打断/重连与发布门槛待补 |
 | v2.22 | 2026-12-17 | 测试/安全 | 补齐两用户、RLS、Storage、ticket、上传、埋点与响应头零付费验收矩阵 | `spikes/security_matrix_smoke.py`、`scripts/verify_rls.py`、`backend/app/core/config.py`、`backend/tests/test_*.py`、`docs/security-checklist.md`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 两用户 404/匿名 401；15 表 RLS 拒绝；Storage 边界/过期签名通过；后端 42 项 pytest；生产 localhost CORS 拒绝；零付费调用 |
+| v2.23 | 2026-12-17 | 功能/测试 | 实现实时三次重连、会话取消/中断、strict 无追问与播放回执 | `frontend/src/audio/realtime.ts`、`PcmPlayer.ts`、`frontend/src/views/PracticeView.vue`、`frontend/src/tests/`、`backend/app/api/v1/sessions.py`、`realtime.py`、`uploads.py`、`backend/app/integrations/moss_live.py`、`backend/app/models/practice.py`、`docs/api-contract.md`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 44 项、前端 28 项测试与构建通过；真实取消/权限脚本通过；零付费调用，真实 MOSS 插话/断网重连待授权 |
 

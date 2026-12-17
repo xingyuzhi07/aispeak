@@ -7,8 +7,8 @@ import AvatarScene from '../components/AvatarScene.vue'
 import { usePracticeStore } from '../stores/practice'
 import { useActivityStore } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
-import { createPracticeSession, getPracticeSession, uploadAndSubmit, type PracticeRules, type PracticeSession } from '../api/practice'
-import { openRealtimeSession } from '../audio/realtime'
+import { createPracticeSession, getPracticeSession, uploadAndSubmit, cancelPracticeSession, type PracticeRules, type PracticeSession } from '../api/practice'
+import { openRealtimeSession, RealtimeReconnect } from '../audio/realtime'
 import { startCapture } from '../audio/startCapture'
 import { PcmPlayer } from '../audio/PcmPlayer'
 
@@ -26,10 +26,12 @@ const responseId = ref('')
 const rules = ref<PracticeRules | null>(null)
 const questionMeta = ref<PracticeSession['question'] | null>(null)
 const errorMessage = ref('')
+const sessionTerminal = ref(false)
 const stream = ref<MediaStream | null>(null)
 const recorder = ref<MediaRecorder | null>(null)
 const chunks = ref<Blob[]>([])
 const realtimeSocket = ref<WebSocket | null>(null)
+const realtimeReconnect = ref<RealtimeReconnect | null>(null)
 const realtimeClosed = ref(false)
 const pcmPlayer = ref<PcmPlayer | null>(null)
 const capture = ref<{ stop: () => Promise<void> } | null>(null)
@@ -43,6 +45,7 @@ const progress = computed(() => Math.max(0, Math.min(100, ((totalSeconds.value -
 const ringStyle = computed(() => ({ background: `conic-gradient(var(--lime) ${progress.value * 3.6}deg, rgba(255,255,255,.1) 0deg)` }))
 const promptText = computed(() => rules.value?.items[0]?.prompt_text ?? practice.selectedQuestion.title)
 const sessionMode = computed(() => rules.value?.mode ?? practice.mode)
+const strictMonologue = computed(() => sessionMode.value === 'strict' && ['ielts_part_2', 'listen_and_repeat'].includes(rules.value?.task_type ?? ''))
 const sessionExam = computed(() => questionMeta.value?.exam.toUpperCase() ?? practice.selectedQuestion.exam)
 const sessionTask = computed(() => {
   const names: Record<string, string> = { ielts_part_1: 'Part 1', ielts_part_2: 'Part 2', ielts_part_3: 'Part 3', listen_and_repeat: 'Listen and Repeat', take_an_interview: 'Take an Interview' }
@@ -74,6 +77,7 @@ async function loadSession() {
   stopTimer()
   stage.value = 'preparing'
   errorMessage.value = ''
+  sessionTerminal.value = false
   try {
     const id = String(route.params.sessionId)
     const isExisting = id !== 'new' && /^[0-9a-f-]{36}$/i.test(id)
@@ -85,6 +89,20 @@ async function loadSession() {
     responseId.value = session.responses[0]?.id ?? ''
     rules.value = session.rules_snapshot
     questionMeta.value = session.question
+    const activeStatuses = ['ready', 'preparing', 'recording', 'uploading']
+    if (isExisting && session.mode === 'strict' && activeStatuses.includes(session.status)) {
+      await cancelPracticeSession(session.id, 'refresh')
+      sessionTerminal.value = true
+      stage.value = 'error'
+      errorMessage.value = '严格模式已因页面刷新中断，本次会话不能继续。请返回题库重新开始。'
+      return
+    }
+    if (isExisting && !activeStatuses.includes(session.status)) {
+      sessionTerminal.value = true
+      stage.value = 'error'
+      errorMessage.value = `本次会话已结束（${session.status}），不能继续作答。`
+      return
+    }
     if (!responseId.value) throw new Error('会话没有可作答的 response')
     remaining.value = rules.value?.items[0]?.prep_seconds ?? practice.selectedQuestion.prepSeconds
     startTimer()
@@ -118,48 +136,61 @@ async function beginRecording() {
     errorMessage.value = error instanceof Error ? error.message : '麦克风不可用，请检查权限。'
   }
 }
-async function startRealtime() {
-  if (!auth.isRealSession || !sessionId.value) return
+function startRealtime() {
+  if (!auth.isRealSession || !sessionId.value || realtimeReconnect.value) return
   realtimeError.value = ''
-  try {
-    const socket = await openRealtimeSession(sessionId.value, async (event) => {
-      const data = event.data as Record<string, any>
-      if (event.action === '__binary__') {
-        await pcmPlayer.value?.enqueue(data.bytes as ArrayBuffer)
-        coachState.value = '考官说话中'
-        return
-      }
-      if (event.action === 'session_attached') coachState.value = '正在倾听'
-      if (event.action === 'response.audio.context') pcmPlayer.value?.setContext(data as any)
-      if (event.action === 'response.audio.done') pcmPlayer.value?.markDone(data as any)
-      if (event.action === 'response.audio.stop') {
-        pcmPlayer.value?.stop(data.run_id, data.turn_id)
-        coachState.value = '正在倾听'
-      }
-      if (event.action === 'input.transcript.updated' || event.action === 'input.transcript.done' || event.action === 'input.transcript.revised') {
-        subtitleLines.value = [String(data.text ?? '')]
-      }
-      if (event.action === 'output.transcript.updated' || event.action === 'output.transcript.done') {
-        subtitleLines.value = [...subtitleLines.value, String(data.text ?? '')]
-      }
-      if (event.action === 'session.closed') {
-        coachState.value = '会话已结束'
-        realtimeClosed.value = true
-      }
-      if (event.action === 'error') realtimeError.value = '实时连接异常，已切换录音后上传分析。'
-    })
-    realtimeSocket.value = socket
-    pcmPlayer.value = new PcmPlayer((receipt) => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(receipt))
-    })
-    socket.onerror = () => { realtimeError.value = '实时连接失败，已切换录音后上传分析。' }
-    capture.value = await startCapture(socket)
-  } catch {
-    realtimeError.value = '实时连接失败，已切换录音后上传分析。'
-    await stopRealtime()
+  realtimeClosed.value = false
+  realtimeReconnect.value = new RealtimeReconnect(connectRealtime, (message) => { realtimeError.value = message })
+  void realtimeReconnect.value.start()
+}
+async function connectRealtime() {
+  const socket = await openRealtimeSession(sessionId.value, async (event) => {
+    const data = event.data as Record<string, any>
+    if (strictMonologue.value && (event.action === '__binary__' || event.action.startsWith('output.transcript.') || event.action.startsWith('response.audio.'))) return
+    if (event.action === '__binary__') {
+      await pcmPlayer.value?.enqueue(data.bytes as ArrayBuffer)
+      coachState.value = '考官说话中'
+      return
+    }
+    if (event.action === 'session_attached') coachState.value = '正在倾听'
+    if (event.action === 'response.audio.context') pcmPlayer.value?.setContext(data as any)
+    if (event.action === 'response.audio.done') pcmPlayer.value?.markDone(data as any)
+    if (event.action === 'response.audio.stop' || event.action === 'response.interrupted') {
+      pcmPlayer.value?.stop(data.run_id, data.turn_id)
+      coachState.value = '正在倾听'
+      if (event.action === 'response.interrupted') subtitleLines.value = []
+    }
+    if (event.action === 'input.transcript.updated' || event.action === 'input.transcript.done' || event.action === 'input.transcript.revised') {
+      subtitleLines.value = [String(data.text ?? '')]
+    }
+    if (event.action === 'output.transcript.updated' || event.action === 'output.transcript.done') {
+      subtitleLines.value = [...subtitleLines.value, String(data.text ?? '')]
+    }
+    if (event.action === 'session.closed') {
+      coachState.value = '会话已结束'
+      realtimeClosed.value = true
+      realtimeReconnect.value?.stop()
+    }
+    if (event.action === 'error') realtimeError.value = '实时连接异常，正在尝试重连。'
+  })
+  realtimeSocket.value = socket
+  pcmPlayer.value = new PcmPlayer((receipt) => {
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(receipt))
+  })
+  socket.onerror = () => { realtimeError.value = '实时连接异常，等待重连。' }
+  socket.onclose = () => {
+    if (realtimeSocket.value !== socket) return
+    realtimeSocket.value = null
+    const currentCapture = capture.value
+    capture.value = null
+    if (currentCapture) void currentCapture.stop()
+    realtimeReconnect.value?.handleDisconnect()
   }
+  capture.value = await startCapture(socket)
 }
 async function stopRealtime() {
+  realtimeReconnect.value?.stop()
+  realtimeReconnect.value = null
   if (capture.value) {
     await capture.value.stop()
     capture.value = null
@@ -172,6 +203,7 @@ async function stopRealtime() {
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
     }
+    realtimeSocket.value.onclose = null
     realtimeSocket.value.close()
     realtimeSocket.value = null
   }
@@ -218,6 +250,18 @@ function confirmExit() {
   if (stage.value === 'uploading') return
   showExit.value = true
 }
+async function exitPractice() {
+  showExit.value = false
+  try {
+    if (auth.isRealSession && sessionId.value && !sessionTerminal.value) await cancelPracticeSession(sessionId.value, 'exit')
+    await stopRealtime()
+    stopTracks()
+    await router.push('/questions')
+  } catch (error) {
+    stage.value = 'error'
+    errorMessage.value = error instanceof Error ? error.message : '退出会话失败，请检查网络后重试。'
+  }
+}
 onMounted(loadSession)
 onUnmounted(() => {
   stopTimer()
@@ -262,12 +306,12 @@ onUnmounted(() => {
       </section>
 
       <section v-else-if="stage === 'uploading'" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>作答完成，正在安全提交</h1><p>正在上传真实录音并创建分析任务，请保持当前页面打开。</p><div><Check :size="15" /> 录音已在本机完成 <span>上传中</span></div></section>
-      <section v-else class="upload-stage error-stage" role="alert"><span class="upload-icon"><CircleAlert :size="32" /></span><h1>暂时无法完成真实练习</h1><p>{{ errorMessage }}</p><div><button class="button button--lime" v-if="sessionId" @click="retryFinish">重试上传</button><button class="button button--lime" v-else @click="loadSession">重新创建会话</button><RouterLink class="button button--secondary" to="/report/demo-report">查看本地演示报告</RouterLink></div></section>
+      <section v-else class="upload-stage error-stage" role="alert"><span class="upload-icon"><CircleAlert :size="32" /></span><h1>暂时无法完成真实练习</h1><p>{{ errorMessage }}</p><div><button class="button button--lime" v-if="sessionId && !sessionTerminal" @click="retryFinish">重试上传</button><button class="button button--lime" v-else-if="!sessionTerminal" @click="loadSession">重新创建会话</button><RouterLink v-if="sessionTerminal" class="button button--lime" to="/questions">返回题库</RouterLink><RouterLink class="button button--secondary" to="/report/demo-report">查看本地演示报告</RouterLink></div></section>
     </main>
 
     <footer class="practice-footer"><span><Headphones :size="14" /> 建议佩戴耳机，减少回声</span><span><CircleAlert :size="14" /> {{ activity.isTracking ? '有效练习计时中 · 页面隐藏或失焦会自动暂停' : activity.pageVisible ? '窗口失焦 · 计时已暂停' : '页面隐藏 · 计时已暂停' }}</span></footer>
 
-    <Teleport to="body"><div v-if="showExit" class="exit-backdrop"><section class="exit-dialog" role="dialog" aria-modal="true" aria-labelledby="exit-title"><button class="icon-button exit-dialog__close" aria-label="关闭退出确认" @click="showExit = false"><X :size="18" /></button><span class="exit-dialog__icon"><CircleAlert :size="24" /></span><h2 id="exit-title">确定退出这次练习？</h2><p>{{ sessionMode === 'strict' ? '严格模式下，中途退出不会生成报告，不能接着当前计时继续。' : '中途退出不会上传当前录音或生成报告。' }}</p><div><button class="button button--secondary" @click="showExit = false">继续练习</button><button class="button button--danger-solid" @click="router.push('/questions')">确认退出</button></div></section></div></Teleport>
+    <Teleport to="body"><div v-if="showExit" class="exit-backdrop"><section class="exit-dialog" role="dialog" aria-modal="true" aria-labelledby="exit-title"><button class="icon-button exit-dialog__close" aria-label="关闭退出确认" @click="showExit = false"><X :size="18" /></button><span class="exit-dialog__icon"><CircleAlert :size="24" /></span><h2 id="exit-title">确定退出这次练习？</h2><p>{{ sessionMode === 'strict' ? '严格模式下，中途退出不会生成报告，不能接着当前计时继续。' : '中途退出不会上传当前录音或生成报告。' }}</p><div><button class="button button--secondary" @click="showExit = false">继续练习</button><button class="button button--danger-solid" @click="exitPractice">确认退出</button></div></section></div></Teleport>
   </div>
 </template>
 

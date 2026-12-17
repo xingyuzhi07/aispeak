@@ -56,6 +56,8 @@ export class PcmPlayer {
   stop(runId: string, turnId: string) {
     const key = this.key(runId, turnId)
     const items = this.playing.get(key) ?? []
+    const wasDone = this.done.has(key)
+    if (!items.length && !wasDone) return
     const playedMs = items.reduce((total, item) => total + Math.max(0, Math.min(item.durationMs, (this.context.currentTime - item.startTime) * 1000)), 0)
     items.forEach((item) => { item.cancelled = true; item.source.stop() })
     this.playing.delete(key)

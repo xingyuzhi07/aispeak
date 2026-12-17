@@ -69,6 +69,9 @@ export function createPracticeSession(questionId: string, mode: PracticeMode) {
 export function getPracticeSession(sessionId: string) {
   return api<PracticeSession>(`/sessions/${sessionId}`)
 }
+export function cancelPracticeSession(sessionId: string, reason: 'exit' | 'refresh') {
+  return api<{ id: string; status: 'cancelled' | 'interrupted'; mode: PracticeMode }>(`/sessions/${sessionId}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) })
+}
 export function getReport(reportId: string) {
   return api<PracticeReport>(`/reports/${reportId}`)
 }

@@ -55,22 +55,26 @@ async def browser_to_moss(browser, upstream) -> None:
                 continue
             await upstream.send(json.dumps(event))
 
-async def moss_to_browser(upstream, browser, on_event: Callable[[dict], Awaitable[None]]) -> None:
+async def moss_to_browser(upstream, browser, on_event: Callable[[dict], Awaitable[None]], allow_assistant_output: bool = True) -> None:
     async for message in upstream:
         if isinstance(message, bytes):
-            await browser.send_bytes(message)
+            if allow_assistant_output:
+                await browser.send_bytes(message)
         else:
             event = json.loads(message)
+            action = event.get("action", "")
+            if not allow_assistant_output and (action.startswith("output.transcript.") or action.startswith("response.audio.")):
+                continue
             await on_event(event)
             await browser.send_text(json.dumps(event))
 
-async def relay_realtime(browser, user_id: UUID, provider_session_id: str | None, examiner_prompt: str, on_event) -> None:
+async def relay_realtime(browser, user_id: UUID, provider_session_id: str | None, examiner_prompt: str, on_event, allow_assistant_output: bool = True) -> None:
     upstream, attached_id = await open_moss_session(user_id, provider_session_id, examiner_prompt)
     await on_event({"action": "session_attached", "data": {"session_id": attached_id}})
     await browser.send_json({"action": "session_attached", "data": {"session_id": attached_id}})
     tasks = {
         asyncio.create_task(browser_to_moss(browser, upstream)),
-        asyncio.create_task(moss_to_browser(upstream, browser, on_event)),
+        asyncio.create_task(moss_to_browser(upstream, browser, on_event, allow_assistant_output)),
     }
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

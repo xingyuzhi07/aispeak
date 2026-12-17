@@ -37,6 +37,13 @@ async def insert_permission_report(database_url: str, session_id: str) -> str:
     finally:
         await connection.close()
 
+async def set_session_mode(database_url: str, session_id: str, mode: str) -> None:
+    connection = await asyncpg.connect(database_url)
+    try:
+        await connection.execute("update public.practice_sessions set mode=$2 where id=$1", session_id, mode)
+    finally:
+        await connection.close()
+
 def main() -> None:
     env = read_env()
     admin = create_client(env["SUPABASE_URL"], env["SUPABASE_SECRET_KEY"])
@@ -134,9 +141,29 @@ def main() -> None:
             deleted = httpx.get(signed_url, timeout=20)
             if deleted.status_code < 400:
                 raise RuntimeError("删除对象后签名 URL 仍可访问")
+            cancelled = api.post(f"/sessions/{session_id}/cancel", headers=headers_a, json={"reason": "exit"})
+            cancelled.raise_for_status()
+            if cancelled.json()["status"] != "cancelled":
+                raise RuntimeError("guided 会话未进入 cancelled")
+            repeated_cancel = api.post(f"/sessions/{session_id}/cancel", headers=headers_a, json={"reason": "exit"})
+            if repeated_cancel.status_code != 200 or repeated_cancel.json()["status"] != "cancelled":
+                raise RuntimeError("重复取消不幂等")
+            expect_status(api.post(f"/responses/{response_id}/upload-url", headers=headers_a, json={"mime_type": "audio/wav"}), 409, "取消后 upload-url")
+            strict_created = api.post("/sessions", headers={**headers_a, "Idempotency-Key": str(uuid4())}, json={"question_id": question_id, "mode": "guided"})
+            strict_created.raise_for_status()
+            strict_id = strict_created.json()["id"]
+            asyncio.run(set_session_mode(env["DATABASE_URL"], strict_id, "strict"))
+            interrupted = api.post(f"/sessions/{strict_id}/cancel", headers=headers_a, json={"reason": "refresh"})
+            interrupted.raise_for_status()
+            if interrupted.json()["status"] != "interrupted":
+                raise RuntimeError("strict 刷新未进入 interrupted")
+            strict_detail = api.get(f"/sessions/{strict_id}", headers=headers_a)
+            if strict_detail.json()["status"] != "interrupted":
+                raise RuntimeError("interrupted 未持久化")
         print("两用户 404：session / report / upload-url / realtime-ticket / recording 全部通过；匿名 401 通过")
         print("Storage：路径隔离、伪造 MIME、空文件、25 MiB+1、过期签名与删除失效通过")
         print("Realtime ticket：跨用户 404、并发 429、真实 Redis 单次 GETDEL 与绑定通过")
+        print("会话取消：guided cancelled 幂等、strict refresh interrupted、取消后 upload-url 409 通过")
     finally:
         if paths:
             admin.storage.from_("recordings").remove(sorted(paths))

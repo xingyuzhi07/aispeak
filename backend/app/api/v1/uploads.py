@@ -41,6 +41,8 @@ async def create_upload_grant(response_id: UUID, payload: UploadGrantCreate, cur
         )
         if row is None:
             raise HTTPException(404, "Response not found")
+        if row["session_status"] not in ("ready", "preparing", "recording", "uploading"):
+            raise HTTPException(409, "Session cannot be uploaded in its current state")
         if row["response_status"] not in ("draft", "recording", "uploaded"):
             raise HTTPException(409, "Response cannot be uploaded in its current state")
         path = f"{current_user.id}/{row['session_id']}/{response_id}.{extension}"
@@ -65,13 +67,15 @@ async def submit_response(response_id: UUID, current_user: CurrentUserDep, idemp
     try:
         async with db.transaction():
             row = await db.fetchrow(
-                """select r.id,r.session_id,r.status,s.user_id from public.responses r
+                """select r.id,r.session_id,r.status,s.user_id,s.status as session_status from public.responses r
                    join public.practice_sessions s on s.id=r.session_id
                    where r.id=$1 and s.user_id=$2 for update of r,s""",
                 response_id, current_user.id,
             )
             if row is None:
                 raise HTTPException(404, "Response not found")
+            if row["session_status"] not in ("ready", "preparing", "recording", "uploading", "submitted", "processing"):
+                raise HTTPException(409, "Session cannot be submitted in its current state")
             if row["status"] == "submitted":
                 job_id = await db.fetchval("select id from public.analysis_jobs where session_id=$1 and job_type='analyze_session'", row["session_id"])
                 return JSONResponse(status_code=202, content={"session_id": str(row["session_id"]), "status": "processing", "job_id": str(job_id)})

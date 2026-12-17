@@ -57,6 +57,7 @@ async def security_headers(request: Request, call_next):
 ERROR_CODES = {
     401: "UNAUTHENTICATED",
     403: "FORBIDDEN",
+    400: "RECORDING_INVALID",
     404: "NOT_FOUND",
     409: "SESSION_STATE_CONFLICT",
     429: "RATE_LIMITED",

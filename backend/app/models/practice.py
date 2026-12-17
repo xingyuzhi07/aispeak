@@ -12,3 +12,7 @@ class SessionCreate(BaseModel):
 class UploadGrantCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mime_type: str
+
+class SessionCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Literal["exit", "refresh"]
