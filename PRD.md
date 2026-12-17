@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.24
+**版本**：v2.25
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.25 变更记录（2026-12-17）**：批次 3A 成本、校准、保留期与部署前检：成本脚本按 session 输出真实 usage，未确认单价不计算金额；校准强制两名评分者、200 份门槛判定与空样本拒绝。新录音保留 30 天，增加每日过期清理。新增 Dockerfile/Compose/本地启动一键静态前检，本机无 Docker，未构建镜像。后端 49 项、前端 29 项测试与构建通过，零付费调用。
+>
 > **v2.24 变更记录（2026-12-17）**：批次 2 零付费浏览器与运维预检：新增开发用 Playwright 和 12 项真实 Edge 验收，覆盖 dist 离线深链、无 WebGL、五种宽度、热力图横滚、20 次路由循环、麦克风拒绝和题库故障降级；`AvatarScene.cleanup()` 统一失败/卸载资源释放。新增只读备份/隔离恢复预检和测试。后端 45 项、前端 29 项测试与构建通过；真实移动设备与真实备份恢复仍未执行。
 >
 > **v2.23 变更记录（2026-12-17）**：批次 1B 实时状态机与播放回执：新增 `RealtimeReconnect` 三次重连上限和主动停止抑制；新增 `POST /sessions/{id}/cancel`，strict 刷新为 interrupted、guided 为 cancelled，后续上传/关闭事件不覆盖终态。strict Part 2 与 TOEFL L&R 在后端丢弃 AI 音频/字幕追问，PcmPlayer 支持完成/打断回执和重复 stop 去重。后端 44 项、前端 28 项测试与构建通过，真实取消/权限脚本通过，零付费调用；真实 MOSS 插话/断网重连待授权。
@@ -2170,7 +2172,7 @@ export default defineConfig({
 - REST 限流按 user + IP，WS ticket 一次性，上传路径服务端生成；管理员操作写不可变审计日志。
 - 日志对 Authorization、ticket、signed URL、Storage path 签名参数脱敏；不记录完整录音、访问令牌或模型隐式思维链。
 - 内容导入不抓取任意 URL；如支持 URL ingestion，必须做协议 / 域名白名单和 SSRF 防护。
-- 明确第三方处理者、数据地域、跨境与保留期；录音默认 30 天，用户可选择“仅本次处理”，处理后 24 小时内删除。
+- 明确第三方处理者、数据地域、跨境与保留期；录音默认 30 天，用户可选择“仅本次处理”，处理后 24 小时内删除。签名上传凭证有效期与录音保留期分开配置，上传凭证 1 小时、录音 30 天；worker 每日清理到期对象，存储删除失败保留下次重试，不伪造删除完成。
 - 内容版权：自建、授权或可证明许可；记录来源与 license，不将“网上公开”视作可商用。
 
 ### 14.4 可观测与成本
@@ -2184,6 +2186,8 @@ OpenTelemetry trace 贯穿 `request_id → session_id → job_id → upstream_ca
 - Storage 容量与到期删除失败、每用户 / 每日预算使用率。
 
 缓存只用于静态 rubric、检索结果和预录题目音频；不跨用户缓存个人评分。DeepSeek prompt 将稳定 rubric 放前、动态转写放后，以利缓存，但不得假设一定有缓存命中。每日成本达到阈值时限流或停止非必要免费实时功能，并告警。
+
+成本脚本按 session 输出真实 DeepSeek 输入/输出 token、MOSS 毫秒和其他 usage；只有 provider/event/unit 的单价、币种、来源与确认人均填写时才计算组成成本，未确认时不输出金额或毛利。校准指标只接受两名评分者、人工仲裁与模型估计齐全的样本；每考试至少 200 份且至少两名评分者才可进入 §6.7 判定，空样本和人数不足只能用于调试。`docker_preflight.py` 静态校验 Dockerfile、Compose、`.dockerignore`、变量名与 lockfile，不把静态检查冒充镜像构建。
 
 ### 14.5 环境变量
 
@@ -2374,4 +2378,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.22 | 2026-12-17 | 测试/安全 | 补齐两用户、RLS、Storage、ticket、上传、埋点与响应头零付费验收矩阵 | `spikes/security_matrix_smoke.py`、`scripts/verify_rls.py`、`backend/app/core/config.py`、`backend/tests/test_*.py`、`docs/security-checklist.md`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 两用户 404/匿名 401；15 表 RLS 拒绝；Storage 边界/过期签名通过；后端 42 项 pytest；生产 localhost CORS 拒绝；零付费调用 |
 | v2.23 | 2026-12-17 | 功能/测试 | 实现实时三次重连、会话取消/中断、strict 无追问与播放回执 | `frontend/src/audio/realtime.ts`、`PcmPlayer.ts`、`frontend/src/views/PracticeView.vue`、`frontend/src/tests/`、`backend/app/api/v1/sessions.py`、`realtime.py`、`uploads.py`、`backend/app/integrations/moss_live.py`、`backend/app/models/practice.py`、`docs/api-contract.md`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 44 项、前端 28 项测试与构建通过；真实取消/权限脚本通过；零付费调用，真实 MOSS 插话/断网重连待授权 |
 | v2.24 | 2026-12-17 | 测试/运维 | 完成离线包、响应式、Three.js 生命周期和备份/恢复零付费预检 | `frontend/e2e/`、`frontend/playwright.config.ts`、`frontend/package.json`、`frontend/src/components/AvatarScene.vue`、`frontend/src/tests/activity.test.ts`、`scripts/backup_restore_preflight.py`、`backend/tests/test_backup_preflight.py`、`docs/deploy.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 45 项、前端 29 项与构建通过；Edge 12 项通过并人工抽查截图；备份/恢复预检只读通过，未真实恢复 |
+| v2.25 | 2026-12-17 | 功能/测试 | 完善真实 usage 成本模板、校准门槛、30 天清理与 Docker 前检 | `scripts/cost_report.py`、`calibration_metrics.py`、`docker_preflight.py`、`docs/cost_rates_template.csv`、`docs/calibration_template.csv`、`backend/app/workers/analysis.py`、`backend/app/api/v1/uploads.py`、`backend/tests/`、`docs/m4-checklist.md`、`docs/security-checklist.md`、`docs/deploy.md`、`docs/progress.md`、`PRD.md` | 后端 49 项、前端 29 项与构建通过；空样本拒绝、单价未确认不估算、每日清理假存储和静态 Docker 前检通过；零付费调用 |
 

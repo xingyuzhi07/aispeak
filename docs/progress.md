@@ -228,3 +228,12 @@
 - 新增 `scripts/backup_restore_preflight.py`：backup 使用只读事务，实测 10 题、7 会话、2 报告、8 文档/16 块等计数；pg_dump/pg_restore 当前缺失。restore 使用临时 plain SQL 和 `aispeak_restore_check` 目标，只验证格式与隔离，不创建数据库或恢复数据；临时文件已清理。
 - 验证：后端 45 项 pytest、前端 29 项测试与生产构建、Edge 12 项全部通过，零付费调用。真实移动设备、真实备份恢复和 pg 工具安装仍待后续条件。
 - 下一步：批次 3 成本/校准、过期清理、Docker 前检和 4 套 draft 自建音频发布。
+
+## 批次 3A：成本、校准、保留期与部署前检（2026-12-17）
+
+- `cost_report.py` 按 session 输出真实 usage，DeepSeek 分输入/输出 token、MOSS 分毫秒；新增 `docs/cost_rates_template.csv`，只有单价/币种/来源/确认人齐全才计算组成成本，未确认不输出总成本或毛利。实测 retained usage 输出保持“单价未确认”。
+- `calibration_metrics.py` 要求 rater1/rater2/仲裁/模型分与评分者 ID 齐全；每考试 ≥200 份且 ≥2 名评分者才 eligible，空样本明确拒绝。`docs/calibration_template.csv` 增加评分者、模型/rubric、授权和匿名字段。
+- 新录音 `expires_at=now()+30 days`，与 1 小时 signed upload 凭证分离；worker 每日 03:17 清理到期对象，存储删除失败保留下次重试。仅用假存储验证删除顺序，未清理现有录音。
+- 新增 `docker_preflight.py`：静态 Dockerfile/Compose/.dockerignore、变量名、lockfile 和前端入口通过；本机无 Docker，明确未构建镜像。`docs/deploy.md` 已补命令。
+- 验证：后端 49 项 pytest、前端 29 项测试与生产构建通过，零付费调用。真实单价、200 份校准、实际清理和 Docker 构建不冒充完成。
+- 下一步：批次 3B 仅为现有 4 套 draft 生成 16 个自建 TTS 提示音频并发布到 10 套。

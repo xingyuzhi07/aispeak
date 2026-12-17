@@ -1,0 +1,6 @@
+provider,event_type,unit,unit_price,currency,effective_from,source,confirmed_by,notes
+deepseek,analysis,input_tokens,,,,,,
+deepseek,analysis,output_tokens,,,,,,
+moss,realtime,milliseconds,,,,,,
+embedding,embedding,tokens,,,,,,
+storage,recording,bytes,,,,,,

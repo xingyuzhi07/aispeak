@@ -6,6 +6,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+def calibration_status(rows: list[dict]) -> dict[str, dict]:
+    grouped: dict[str, list[dict]] = {}
+    for row in rows:
+        grouped.setdefault(row["exam"], []).append(row)
+    return {
+        exam: {
+            "samples": len(items),
+            "raters": len({row["rater1_id"] for row in items} | {row["rater2_id"] for row in items}),
+            "eligible": len(items) >= 200 and len({row["rater1_id"] for row in items} | {row["rater2_id"] for row in items}) >= 2,
+        }
+        for exam, items in grouped.items()
+    }
+
 def pearson(xs: list[float], ys: list[float]) -> float:
     if len(xs) < 2 or len(set(xs)) == 1 or len(set(ys)) == 1:
         return 0.0
@@ -25,11 +38,16 @@ def main() -> None:
     rows = []
     with (ROOT / "docs/calibration_template.csv").open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
-            if row["adjudicated"] and row["model_estimate"]:
+            if all(row[field].strip() for field in ("human_rater1", "human_rater2", "adjudicated", "model_estimate", "rater1_id", "rater2_id")):
                 rows.append(row)
     if not rows:
-        print("尚无同时填写人工仲裁分与模型分的样本，不能声称达到评分闸门。")
+        print("尚无同时填写两名评分者、人工仲裁分与模型分的样本，不能声称达到评分闸门。")
         return
+    status = calibration_status(rows)
+    for exam, summary in status.items():
+        print(f"{exam}: 有效样本={summary['samples']}，评分者={summary['raters']}，达到样本/人数门槛={summary['eligible']}")
+    if not any(summary["eligible"] for summary in status.values()):
+        print("每考试至少 200 份有效样本且至少两名评分者；当前只能用于调试，不能宣称上线闸门通过。")
     grouped: dict[str, list[dict]] = {}
     for row in rows:
         grouped.setdefault(row["task_type"], []).append(row)

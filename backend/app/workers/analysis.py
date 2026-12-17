@@ -156,6 +156,23 @@ async def reconcile_queued_jobs(ctx) -> None:
     finally:
         await db.close()
 
+async def cleanup_expired_recordings(ctx) -> None:
+    settings = get_settings()
+    db = await asyncpg.connect(settings.database_url)
+    try:
+        rows = await db.fetch("select id,storage_path from public.recordings where deleted_at is null and expires_at <= now() order by expires_at limit 100")
+        for row in rows:
+            try:
+                await asyncio.to_thread(ctx["storage"].from_("recordings").remove, [row["storage_path"]])
+            except Exception as exc:
+                print(f"Expired recording cleanup deferred: {type(exc).__name__}")
+                continue
+            async with db.transaction():
+                await db.execute("update public.recordings set upload_status='deleted',deleted_at=now() where id=$1 and deleted_at is null", row["id"])
+                await db.execute("update public.practice_sessions set status='cancelled',updated_at=now() where id=(select session_id from public.responses where id=(select response_id from public.recordings where id=$1)) and status in ('processing','submitted','uploading')", row["id"])
+    finally:
+        await db.close()
+
 async def startup(ctx) -> None:
     settings = get_settings()
     ctx["storage"] = get_admin_supabase().storage
@@ -171,7 +188,7 @@ async def shutdown(ctx) -> None:
 
 class WorkerSettings:
     functions = [analyze_session]
-    cron_jobs = [cron(reconcile_queued_jobs, second={0, 30})]
+    cron_jobs = [cron(reconcile_queued_jobs, second={0, 30}), cron(cleanup_expired_recordings, hour=3, minute=17)]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

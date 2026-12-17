@@ -7,9 +7,9 @@
 - [x] `analytics_events` 启用 RLS 并撤销 anon/authenticated 直接权限；只保存白名单属性，不存原始音频、完整转写或邮箱。
 - [x] practice_started/practice_submitted/report_completed/report_viewed/retry_started/recording_deleted/feedback_rated 已接入。
 - [x] 检索金标 10 条：Recall@5=100%（10/10），MRR=0.9500。
-- [x] 成本脚本按 usage_events 汇总；当前测试用户级联删除后无 retained usage，明确不伪造金额或毛利。
-- [x] 校准脚本仅在有人工仲裁分与模型分时计算 MAE、容差一致率、Spearman 和 bias；空样本明确拒绝宣称闸门通过。
-- [x] 后端 31 项测试与前端 23 项测试/构建通过。
+- [x] 成本脚本按 session 汇总真实 usage，区分 DeepSeek 输入/输出 token 与 MOSS 毫秒；`cost_rates_template.csv` 未确认单价时不输出金额或毛利。
+- [x] 校准脚本要求两名评分者、仲裁分与模型分同时存在；空样本拒绝。每考试至少 200 份且至少两名评分者的判定有单元测试，当前无真实校准样本。
+- [x] 后端 49 项测试与前端 29 项测试/构建通过。
 
 ## 质量边界
 

@@ -1,7 +1,7 @@
 import pytest
 from app.api.v1.sessions import build_rules_snapshot
 from app.services.storage import extension_for, normalize_mime
-from app.workers.analysis import reconcile_queued_jobs
+from app.workers.analysis import reconcile_queued_jobs, cleanup_expired_recordings
 
 def test_rules_snapshot_uses_server_item_timings() -> None:
     question = {"exam": "ielts", "task_type": "ielts_part_2", "rubric_version": "ielts_speaking_v1"}
@@ -42,3 +42,53 @@ async def test_reconcile_uses_new_arq_id_for_each_attempt(monkeypatch: pytest.Mo
     monkeypatch.setattr("app.workers.analysis.asyncpg.connect", fake_connect)
     await reconcile_queued_jobs({"arq": arq})
     assert arq.calls == [(('analyze_session', 'session-1'), {'_job_id': 'job-1:attempt:3'})]
+
+@pytest.mark.asyncio
+async def test_expired_recordings_are_deleted_only_after_storage_removal(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Transaction:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeDb:
+        def __init__(self):
+            self.calls = []
+
+        async def fetch(self, _query):
+            return [{"id": "recording-1", "storage_path": "user/session/recording.wav"}]
+
+        def transaction(self):
+            return Transaction()
+
+        async def execute(self, query, *args):
+            self.calls.append((query, args))
+
+        async def close(self):
+            return None
+
+    class Bucket:
+        def __init__(self):
+            self.removed = []
+
+        def remove(self, paths):
+            self.removed.append(paths)
+
+    class Storage:
+        def __init__(self, bucket):
+            self.bucket = bucket
+
+        def from_(self, _name):
+            return self.bucket
+
+    db = FakeDb()
+    bucket = Bucket()
+
+    async def fake_connect(_url):
+        return db
+
+    monkeypatch.setattr("app.workers.analysis.asyncpg.connect", fake_connect)
+    await cleanup_expired_recordings({"storage": Storage(bucket)})
+    assert bucket.removed == [["user/session/recording.wav"]]
+    assert len(db.calls) == 2

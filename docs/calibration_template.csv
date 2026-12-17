@@ -1,1 +1,1 @@
-sample_id,exam,task_type,transcript,human_rater1,human_rater2,adjudicated,model_estimate,notes
+sample_id,exam,task_type,transcript,human_rater1,human_rater2,adjudicated,model_estimate,rater1_id,rater2_id,model_version,rubric_version,consent_source,anonymized,notes

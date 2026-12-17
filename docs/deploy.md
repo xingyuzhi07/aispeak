@@ -16,7 +16,14 @@ curl http://127.0.0.1:8000/api/v1/health/live
 curl http://127.0.0.1:8000/api/v1/health/ready
 ```
 
-迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
+迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`、`0006_question_prompts.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
+
+```bash
+# 零付费 Docker/本地静态前检；不构建镜像、不输出变量值
+python scripts/docker_preflight.py
+```
+
+当前机器未安装 Docker，静态 Dockerfile/Compose/.dockerignore 已通过，但不能宣称镜像构建通过。
 
 ## Docker Compose
 

@@ -51,7 +51,7 @@ async def create_upload_grant(response_id: UUID, payload: UploadGrantCreate, cur
         async with db.transaction():
             await db.execute(
                 """insert into public.recordings (response_id,storage_path,mime_type,expires_at,upload_status)
-                   values ($1,$2,$3,now()+interval '1 hour','pending_upload')
+                   values ($1,$2,$3,now()+interval '30 days','pending_upload')
                    on conflict (response_id) do update set storage_path=excluded.storage_path,mime_type=excluded.mime_type,expires_at=excluded.expires_at,upload_status='pending_upload',deleted_at=null""",
                 response_id, path, normalize_mime(payload.mime_type),
             )
