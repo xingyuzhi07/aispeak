@@ -22,11 +22,13 @@ const remaining = ref(practice.selectedQuestion.prepSeconds || 3)
 const elapsed = ref(0)
 const showExit = ref(false)
 const sessionId = ref('')
-const responseId = ref('')
+const currentItemIndex = ref(0)
+const sessionResponses = ref<PracticeSession['responses']>([])
 const rules = ref<PracticeRules | null>(null)
 const questionMeta = ref<PracticeSession['question'] | null>(null)
 const errorMessage = ref('')
 const sessionTerminal = ref(false)
+const sessionReady = ref(false)
 const stream = ref<MediaStream | null>(null)
 const recorder = ref<MediaRecorder | null>(null)
 const chunks = ref<Blob[]>([])
@@ -39,13 +41,16 @@ const realtimeError = ref('')
 const coachState = ref('正在倾听')
 const subtitleLines = ref<string[]>([])
 let timer: ReturnType<typeof setInterval> | undefined
-const totalSeconds = computed(() => stage.value === 'preparing' ? (rules.value?.items[0]?.prep_seconds ?? practice.selectedQuestion.prepSeconds) : (rules.value?.items[0]?.speak_seconds ?? practice.selectedQuestion.responseSeconds))
+const currentRule = computed(() => rules.value?.items[currentItemIndex.value])
+const responseId = computed(() => sessionResponses.value[currentItemIndex.value]?.id ?? '')
+const itemPosition = computed(() => `${currentItemIndex.value + 1} / ${rules.value?.items.length ?? 1}`)
+const totalSeconds = computed(() => stage.value === 'preparing' ? (currentRule.value?.prep_seconds ?? practice.selectedQuestion.prepSeconds) : (currentRule.value?.speak_seconds ?? practice.selectedQuestion.responseSeconds))
 const timeLabel = computed(() => `${String(Math.floor(remaining.value / 60)).padStart(2, '0')}:${String(remaining.value % 60).padStart(2, '0')}`)
 const progress = computed(() => Math.max(0, Math.min(100, ((totalSeconds.value - remaining.value) / Math.max(1, totalSeconds.value)) * 100)))
 const ringStyle = computed(() => ({ background: `conic-gradient(var(--lime) ${progress.value * 3.6}deg, rgba(255,255,255,.1) 0deg)` }))
-const promptText = computed(() => rules.value?.items[0]?.prompt_text ?? practice.selectedQuestion.title)
+const promptText = computed(() => currentRule.value?.prompt_text ?? practice.selectedQuestion.title)
 const promptAudioUrl = computed(() => {
-  const path = rules.value?.items[0]?.prompt_audio_path
+  const path = currentRule.value?.prompt_audio_path
   if (!path) return ''
   const base = String(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '')
   return `${base}/storage/v1/object/public/${path}`
@@ -111,15 +116,17 @@ async function loadSession() {
   stage.value = 'preparing'
   errorMessage.value = ''
   sessionTerminal.value = false
+  sessionReady.value = false
   try {
     const id = String(route.params.sessionId)
     const isExisting = id !== 'new' && /^[0-9a-f-]{36}$/i.test(id)
     const session = isExisting
       ? await getPracticeSession(id)
       : await createPracticeSession(practice.selectedQuestion.id, practice.mode)
-    if (!isExisting) await router.replace(`/practice/${session.id}`)
+    if (!isExisting) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}#/practice/${session.id}`)
     sessionId.value = session.id
-    responseId.value = session.responses[0]?.id ?? ''
+    sessionResponses.value = session.responses
+    currentItemIndex.value = Math.max(0, session.responses.findIndex((response) => response.status !== 'submitted'))
     rules.value = session.rules_snapshot
     questionMeta.value = session.question
     const activeStatuses = ['ready', 'preparing', 'recording', 'uploading']
@@ -137,7 +144,8 @@ async function loadSession() {
       return
     }
     if (!responseId.value) throw new Error('会话没有可作答的 response')
-    remaining.value = rules.value?.items[0]?.prep_seconds ?? practice.selectedQuestion.prepSeconds
+    remaining.value = currentRule.value?.prep_seconds ?? practice.selectedQuestion.prepSeconds
+    sessionReady.value = true
     startTimer()
     activity.start('practice')
   } catch (error) {
@@ -148,8 +156,12 @@ async function loadSession() {
 async function beginRecording() {
   if (stage.value === 'uploading') return
   stopTimer()
-  stopPromptAudio()
   errorMessage.value = ''
+  if (promptAudioUrl.value && !promptPlayed.value) {
+    playPromptAudio()
+    return
+  }
+  stopPromptAudio()
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器不支持麦克风采集，请使用 Chrome 或 Edge。')
     stream.value = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
@@ -161,7 +173,7 @@ async function beginRecording() {
     recorder.value.start(1000)
     void startRealtime()
     stage.value = 'recording'
-    remaining.value = rules.value?.items[0]?.speak_seconds ?? practice.selectedQuestion.responseSeconds
+    remaining.value = currentRule.value?.speak_seconds ?? practice.selectedQuestion.responseSeconds
     elapsed.value = 0
     startTimer()
   } catch (error) {
@@ -267,6 +279,15 @@ async function finishPractice() {
     stopTracks()
     if (!blob.size) throw new Error('没有检测到有效录音，请重新作答。')
     await uploadAndSubmit(responseId.value, blob)
+    sessionResponses.value[currentItemIndex.value].status = 'submitted'
+    if (currentItemIndex.value + 1 < (rules.value?.items.length ?? 1)) {
+      currentItemIndex.value += 1
+      stage.value = 'preparing'
+      promptPlayed.value = false
+      remaining.value = currentRule.value?.prep_seconds ?? practice.selectedQuestion.prepSeconds
+      startTimer()
+      return
+    }
     activity.completePractice(sessionId.value)
     await router.push(`/analysis/${sessionId.value}`)
   } catch (error) {
@@ -316,7 +337,7 @@ onUnmounted(() => {
     </header>
 
     <main class="practice-main">
-      <div class="practice-context"><span>{{ sessionExam }} · {{ sessionTask }}</span><i /><span>{{ practice.isRetry ? `针对复练 · ${practice.focus}` : sessionTopic }}</span></div>
+      <div class="practice-context"><span>{{ sessionExam }} · {{ sessionTask }}</span><i /><span>{{ practice.isRetry ? `针对复练 · ${practice.focus}` : sessionTopic }}</span><template v-if="(rules?.items.length ?? 1) > 1"><i /><span>第 {{ itemPosition }} 项</span></template></div>
       <div class="practice-coach"><AvatarScene compact :speaking="coachState === '考官说话中'" :status="stage === 'uploading' ? '正在整理作答' : stage === 'preparing' ? '准备题目' : stage === 'error' ? '连接异常' : coachState" /></div>
       <section v-if="stage !== 'uploading' && stage !== 'error'" class="question-stage">
         <p class="question-stage__label">{{ stage === 'preparing' ? 'READ & PREPARE' : 'YOUR RESPONSE' }}</p>
@@ -324,7 +345,7 @@ onUnmounted(() => {
         <div class="cue-list"><span v-for="(cue, index) in sessionCues" :key="cue"><i>{{ index + 1 }}</i>{{ cue }}</span></div>
       </section>
 
-      <section v-if="stage === 'preparing'" class="record-stage">
+      <section v-if="stage === 'preparing' && sessionReady" class="record-stage">
         <div class="prep-note"><Clock3 :size="16" /> 准备时间 · 可以记下关键词，但不要写完整句子</div>
         <div class="timer-ring" :style="ringStyle"><div><strong>{{ timeLabel }}</strong><span>准备剩余</span></div></div>
         <p class="record-stage__hint">准备结束后将自动请求麦克风并开始录音</p>
@@ -341,7 +362,8 @@ onUnmounted(() => {
         <p class="strict-note"><ShieldCheck :size="13" />{{ sessionMode === 'strict' ? '严格模式不可暂停或重录，计时结束会自动提交已录内容' : '引导模式将在作答后提供提示与追问' }}</p>
       </section>
 
-      <section v-else-if="stage === 'uploading'" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>作答完成，正在安全提交</h1><p>正在上传真实录音并创建分析任务，请保持当前页面打开。</p><div><Check :size="15" /> 录音已在本机完成 <span>上传中</span></div></section>
+      <section v-else-if="stage === 'preparing' && !sessionReady" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>正在恢复练习会话</h1><p>正在读取题目规则和每个子题的响应，请稍候。</p></section>
+      <section v-else-if="stage === 'uploading'" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>第 {{ itemPosition }} 项作答完成，正在安全提交</h1><p>正在上传真实录音，全部子题完成后才会创建分析任务，请保持当前页面打开。</p><div><Check :size="15" /> 录音已在本机完成 <span>上传中</span></div></section>
       <section v-else class="upload-stage error-stage" role="alert"><span class="upload-icon"><CircleAlert :size="32" /></span><h1>暂时无法完成真实练习</h1><p>{{ errorMessage }}</p><div><button class="button button--lime" v-if="sessionId && !sessionTerminal" @click="retryFinish">重试上传</button><button class="button button--lime" v-else-if="!sessionTerminal" @click="loadSession">重新创建会话</button><RouterLink v-if="sessionTerminal" class="button button--lime" to="/questions">返回题库</RouterLink><RouterLink class="button button--secondary" to="/report/demo-report">查看本地演示报告</RouterLink></div></section>
     </main>
 

@@ -79,7 +79,7 @@ export async function uploadAndSubmit(responseId: string, recording: Blob) {
   const grant = await api<{ path: string; token: string }>(`/responses/${responseId}/upload-url`, { method: 'POST', body: JSON.stringify({ mime_type: recording.type }) })
   const { error } = await requireSupabase().storage.from('recordings').uploadToSignedUrl(grant.path, grant.token, recording, { contentType: recording.type.split(';')[0], upsert: false })
   if (error) throw error
-  return api<{ session_id: string; status: string; job_id: string }>(`/responses/${responseId}/submit`, { method: 'POST', headers: { 'Idempotency-Key': responseId } })
+  return api<{ session_id: string; status: string; job_id: string | null }>(`/responses/${responseId}/submit`, { method: 'POST', headers: { 'Idempotency-Key': responseId } })
 }
 export function retryAnalysis(sessionId: string) {
   return api<{ session_id: string; status: string; job_id: string }>(`/sessions/${sessionId}/retry-analysis`, { method: 'POST' })

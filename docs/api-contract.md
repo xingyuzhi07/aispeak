@@ -13,7 +13,7 @@
 | POST | `/sessions/{id}/cancel` | `{reason: "exit" \| "refresh"}` | 200；严格模式为 interrupted，其他为 cancelled | 是 | owner；重复取消幂等；终态冲突 409 |
 | POST | `/sessions/{id}/realtime-ticket` | 无 | 201，30 秒单次 ticket | 是 | owner、状态、额度、并发校验 |
 | POST | `/responses/{id}/upload-url` | 白名单 mime_type | 201，path/token/expires_in | 是 | owner；路径由服务端生成 |
-| POST | `/responses/{id}/submit` | 已上传对象；`Idempotency-Key` | 202 processing | 是 | 事务校验对象/状态/归属；唯一 job，不重复扣费 |
+| POST | `/responses/{id}/submit` | 已上传对象；`Idempotency-Key` | 202；非最后子题 recording，最后子题 processing | 是 | 事务校验对象/状态/归属；只有全部 responses submitted 才创建唯一 job，不重复扣费 |
 | POST | `/sessions/{id}/retry-analysis` | 失败会话 | 202 | 是 | owner；重新入队不重复扣费 |
 | POST | `/sessions/{id}/retry` | 可选 focus dimension | 201 | 是 | 新 session 与新幂等键；保留旧报告 |
 | GET | `/reports` | cursor / 筛选 | 200 | 是 | 只列当前用户 |

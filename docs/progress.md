@@ -256,3 +256,13 @@
 - 新增 `docs/handoff.md`：功能基线 HEAD、5 个批次、49/29/12 测试汇总、未验收原因、逐项用户操作与验收方式，以及给下游 Claude Code 的第一句指令。
 - 本轮报告与 handoff 编写未调用 DeepSeek/Embedding/MOSS；付费脚本、50 条 30 分钟、真实硬件/邮件/移动/备份/Docker、校准/成本和公开试点全部保留待授权或待用户操作。
 - 验证：后端 49 项 pytest、前端 29 项测试与生产构建、Edge 12 项通过；报告路径引用检查与 secret scan 通过。下一指令由用户决定，不自动 push 或部署。
+
+## P0-1 多子题逐项状态机（2026-12-17）
+
+- `PracticeView` 新增 `currentItemIndex/currentRule/sessionResponses`，按 seq 对齐服务端 rules 与 responses，逐项 prep/listen/speak/upload；`itemPosition` 显示当前项，全部完成后才进入分析页。
+- `sessionReady` 在 rules/responses 恢复前禁止录音，修复空 response 上传；创建后的 URL 改为 `window.history.replaceState`，避免组件重挂载把新 strict 会话误判为刷新中断。
+- `submit_response` 在事务内统计未提交 responses：非最后子题保持 recording 且 `job_id=null`，最后子题才 processing 并创建唯一 analysis job；重复提交返回当前 session 状态。
+- 新增 `spikes/multi_response_smoke.py`：真实 Interview 4 问前 3 项 recording、最后 processing，短音频最终 unscorable，无 DeepSeek。
+- 新增 `frontend/e2e/multi-item.spec.ts`：真实 Edge + 短音频采集，阻止 realtime ticket 后 L&R 7 句与 Interview 4 问全部逐项上传并进入 unscorable。`global-setup.ts` 生成短测试 WAV，文件仅位于被忽略的 test-results。
+- 调试修正：sessionReady 防止早点击、MediaRecorder 等待数据块、7 次本地 ASR 的最终等待按真实时长调整；两项最终均为 empty_transcript，不触发付费分析。
+- 验证：后端 49 项 pytest、前端 29 项测试与生产构建通过；Edge 多子题 2 项通过，零付费调用。下一项 guided 提交前重录。

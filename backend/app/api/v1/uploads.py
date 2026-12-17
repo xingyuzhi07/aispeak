@@ -78,7 +78,7 @@ async def submit_response(response_id: UUID, current_user: CurrentUserDep, idemp
                 raise HTTPException(409, "Session cannot be submitted in its current state")
             if row["status"] == "submitted":
                 job_id = await db.fetchval("select id from public.analysis_jobs where session_id=$1 and job_type='analyze_session'", row["session_id"])
-                return JSONResponse(status_code=202, content={"session_id": str(row["session_id"]), "status": "processing", "job_id": str(job_id)})
+                return JSONResponse(status_code=202, content={"session_id": str(row["session_id"]), "status": row["session_status"], "job_id": str(job_id) if job_id else None})
             if row["status"] not in ("recording", "uploaded"):
                 raise HTTPException(409, "Response must be uploaded before submit")
             recording = await db.fetchrow("select * from public.recordings where response_id=$1", response_id)
@@ -93,20 +93,25 @@ async def submit_response(response_id: UUID, current_user: CurrentUserDep, idemp
                 len(content), digest, recording["id"],
             )
             await db.execute("update public.responses set status='submitted',submitted_at=now() where id=$1", response_id)
-            await db.execute("update public.practice_sessions set status='processing',updated_at=now() where id=$1", row["session_id"])
-            job = await db.fetchrow(
-                """insert into public.analysis_jobs (session_id,job_type) values ($1,'analyze_session')
-                   on conflict (session_id,job_type) do update set status='queued',run_after=now(),locked_at=null,last_error_code=null,updated_at=now()
-                   returning id,attempt_count""",
-                row["session_id"],
-            )
-        settings = get_settings()
-        redis = ArqRedis.from_url(settings.redis_url)
-        try:
-            await redis.enqueue_job("analyze_session", str(row["session_id"]), _job_id=f"{job['id']}:attempt:{job['attempt_count'] + 1}")
-        finally:
-            await redis.close()
+            remaining = await db.fetchval("select count(*) from public.responses where session_id=$1 and status <> 'submitted'", row["session_id"])
+            session_status = "processing" if remaining == 0 else "recording"
+            await db.execute("update public.practice_sessions set status=$2,updated_at=now() where id=$1", row["session_id"], session_status)
+            job = None
+            if remaining == 0:
+                job = await db.fetchrow(
+                    """insert into public.analysis_jobs (session_id,job_type) values ($1,'analyze_session')
+                       on conflict (session_id,job_type) do update set status='queued',run_after=now(),locked_at=null,last_error_code=null,updated_at=now()
+                       returning id,attempt_count""",
+                    row["session_id"],
+                )
+        if job is not None:
+            settings = get_settings()
+            redis = ArqRedis.from_url(settings.redis_url)
+            try:
+                await redis.enqueue_job("analyze_session", str(row["session_id"]), _job_id=f"{job['id']}:attempt:{job['attempt_count'] + 1}")
+            finally:
+                await redis.close()
         await record_event(db, user_id=current_user.id, event_name="practice_submitted", anonymous_user_key=anonymous_key(current_user.id), properties={})
-        return JSONResponse(status_code=202, content={"session_id": str(row["session_id"]), "status": "processing", "job_id": str(job["id"])})
+        return JSONResponse(status_code=202, content={"session_id": str(row["session_id"]), "status": session_status, "job_id": str(job["id"]) if job else None})
     finally:
         await db.close()

@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.27
+**版本**：v2.28
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.28 变更记录（2026-12-17）**：P0 多子题状态机落地：`PracticeView` 按 seq 对齐 rules/responses，逐项 prep/listen/speak/upload，新增 sessionReady 防止空 response 提交，非最后子题保持 recording，最后子题才 processing/入队。修复创建后 URL 更新导致 strict 误刷新中断。真实 API 4 问及 Edge L&R 7 句/Interview 4 问均完成并进入 unscorable，未调用 DeepSeek/MOSS。后端 49 项、前端 29 项测试与构建通过。
+>
 > **v2.27 变更记录（2026-12-17）**：完成全项目交付文档：`docs/full-project-report.md` 按 0–12 节记录真实实现、需求矩阵、前后端、15 表/2 桶/Redis、变量名、部署、测试、风险与下游待办；`docs/handoff.md` 汇总批次、HEAD、待用户操作和下游首指令。后端 49 项、前端 29 项、Edge 12 项测试与构建通过。真实付费、硬件、人工校准、公开部署继续列为待办，不改变 P0 范围。
 >
 > **v2.26 变更记录（2026-12-17）**：批次 3B 现有 draft 内容补齐：仅为 2 套 IELTS Part 2 与 2 套 TOEFL L&R 生成 16 个 Windows 本地 TTS 提示音频，记录生成方式、来源与 AI 辅助审题，发布到 10 套，真实 `/questions` 已验证。新增 `question-prompts` 公共内容桶、前端题目音频播放和 L&R 每会话一次限制；题库导入改为保留历史响应引用的 upsert。剩余 40 套未生成，仅提供 24–32 小时估算。后端 49 项、前端 29 项测试与构建通过，零付费调用。
@@ -304,6 +306,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | UP-1 | 服务端签发一次性上传凭证 | 路径由服务端生成，不能上传到他用户目录 |
 | UP-2 | 并行保存可回放录音 | 实时 PCM 不被误当 WebM；归档格式由 MediaRecorder 实际 MIME 决定 |
 | UP-3 | 提交幂等 | 同 Idempotency-Key 重试返回同一会话 / 任务，不重复扣费 |
+| EX-7 | 多子题按 seq 逐项 prep/listen/speak/upload | L&R 7 句、Interview 4 问不得跳项；只有全部 responses submitted 才创建分析 job；sessionReady 前禁止录音 |
 
 ### 4.4 报告、历史与复练（P0）
 
@@ -2387,4 +2390,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.25 | 2026-12-17 | 功能/测试 | 完善真实 usage 成本模板、校准门槛、30 天清理与 Docker 前检 | `scripts/cost_report.py`、`calibration_metrics.py`、`docker_preflight.py`、`docs/cost_rates_template.csv`、`docs/calibration_template.csv`、`backend/app/workers/analysis.py`、`backend/app/api/v1/uploads.py`、`backend/tests/`、`docs/m4-checklist.md`、`docs/security-checklist.md`、`docs/deploy.md`、`docs/progress.md`、`PRD.md` | 后端 49 项、前端 29 项与构建通过；空样本拒绝、单价未确认不估算、每日清理假存储和静态 Docker 前检通过；零付费调用 |
 | v2.26 | 2026-12-17 | 内容/功能 | 为现有 4 套 draft 生成 16 个自建 TTS 音频并发布到 10 套，补音频播放与历史安全 upsert | `data/questions_seed.json`、`data/questions_seed.schema.json`、`scripts/generate_prompt_audio.py`、`validate_questions.py`、`import_questions.py`、`supabase/migrations/0006_question_prompts.sql`、`frontend/src/views/PracticeView.vue`、`spikes/auth_me_smoke.py`、`docs/content-expansion-estimate.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 本地 TTS 16 文件与两个公开音频 200；真实 `/questions` 10 套；后端 49 项、前端 29 项与构建通过；剩余 40 套仅估算，零付费调用 |
 | v2.27 | 2026-12-17 | 文档/交付 | 完成全项目真实实施报告与一页 handoff | `docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | 0–12 节结构与路径校验；后端 49 项、前端 29 项、Edge 12 项与构建通过；secret scan 通过；无付费/硬件/部署事项冒充完成 |
+| v2.28 | 2026-12-17 | 功能/测试 | 实现多子题逐项状态机与最后子题入队，修复 sessionReady 和 strict 创建重挂载 | `frontend/src/views/PracticeView.vue`、`frontend/src/api/practice.ts`、`backend/app/api/v1/uploads.py`、`spikes/multi_response_smoke.py`、`frontend/e2e/multi-item.spec.ts`、`frontend/e2e/global-setup.ts`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | API 4 问前 3 项 recording/最后 processing；Edge L&R 7/Interview 4 全部 unscorable；后端 49 项、前端 29 项与构建通过；零付费调用 |
 
