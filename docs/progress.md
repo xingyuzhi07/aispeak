@@ -313,3 +313,10 @@
 - 新增 `spikes/account_delete_smoke.py`：一次性账号实测 202/audit_id、旧 token 401、admin_id=NULL、审计 deleted、录音签名失效。未触碰真实账号或现有录音，零付费调用。
 - 调试修正：UUID 显式转字符串、JSONB 解析、httpx DELETE 使用 request、避免把 Supabase 短期 token 行为误当账号未删除。
 - 验证：后端 51 项 pytest、前端 30 项测试与生产构建通过。下一项专用过期录音集成测试。
+
+## P0-9 专用过期录音集成清理（2026-12-17）
+
+- `cleanup_expired_recordings` 增加可选 `only_recording_id`，用于限定集成测试范围，日常 cron 不传时仍按原到期队列处理。
+- 新增 `spikes/expired_recording_cleanup_smoke.py`：一次性账号创建专用对象并设为 2020 年过期，仅该 recording ID 执行清理；Storage 对象删除、DB upload_status=deleted/deleted_at、签名 URL 失效均通过。
+- 未对现有录音执行清理，未调用任何付费模型；脚本导入路径修正后真实集成通过。
+- 验证：后端 51 项 pytest、前端 30 项测试与生产构建通过。第 10 项剩余 40 套内容继续只保留估算，不生成。

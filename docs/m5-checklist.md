@@ -15,7 +15,7 @@
 - [x] `backup_restore_preflight.py` 只读 backup 与隔离 restore 预检通过；未导出、创建数据库或恢复数据，不冒充真实备份恢复演练。
 - [x] `docker_preflight.py` 静态 Dockerfile/Compose/.dockerignore 与本地变量名/lockfile 检查通过；本机无 Docker，未构建镜像。
 - [x] 现有 4 套 draft 已由本地 Windows TTS 生成 16 个提示音频并发布，真实 `/questions` 返回 10 套；生成方式/来源/AI 辅助审题已记录，未生成剩余 40 套。
-- [x] 新录音保留期为 30 天，每日过期清理任务与假存储测试通过；未对现有录音执行清理。
+- [x] 新录音保留期为 30 天，每日过期清理任务与假存储测试通过；专用过期对象集成清理通过，未对现有录音执行清理。
 
 ## 待实际执行/发布门槛
 

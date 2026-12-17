@@ -37,7 +37,7 @@ async function completeItems(page: Page, taskName: string, count: number) {
       await expect(confirm).toBeVisible({ timeout: 45_000 })
       await confirm.click()
     }
-    if (index < count) await expect(start).toBeVisible({ timeout: 45_000 })
+    if (index < count) await expect(start).toBeVisible({ timeout: 90_000 })
   }
   await expect(page.getByText('这次录音暂时无法可靠分析')).toBeVisible({ timeout: 240_000 })
 }

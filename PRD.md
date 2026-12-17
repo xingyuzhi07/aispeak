@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.35
+**版本**：v2.36
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.36 变更记录（2026-12-17）**：过期录音集成清理验证：`cleanup_expired_recordings` 支持 only_recording_id 范围限定，真实专用过期对象完成 Storage 删除、DB deleted 和签名失效，不扫描或删除现有录音。后端 51 项、前端 30 项测试与构建通过，零付费调用。
+>
 > **v2.35 变更记录（2026-12-17）**：一次性账号删除审计流程落地：`DELETE /me` 要求 DELETE_MY_ACCOUNT，先写审计并清理录音，再删除 Auth 用户；0007 使审计 admin_id 可空且 ON DELETE SET NULL。鉴权增加已删除审计检查，旧 token 返回 401。一次性实测 202/audit_id、审计 deleted、录音签名失效，未触碰真实数据。后端 51 项、前端 30 项测试与构建通过，零付费调用。
 >
 > **v2.34 变更记录（2026-12-17）**：题库 next_cursor 分页去重落地：新增 `fetchAllQuestions` 逐页读取和 Map 去重，QuestionsView 使用完整唯一集合。真实 API limit=2 五页返回 10 个唯一 ID，前端 Vitest 覆盖游标与重复 ID。后端 50 项、前端 31 项测试与构建通过，零付费调用。
@@ -2195,7 +2197,7 @@ export default defineConfig({
 - REST 限流按 user + IP，WS ticket 一次性，上传路径服务端生成；管理员操作写不可变审计日志。
 - 日志对 Authorization、ticket、signed URL、Storage path 签名参数脱敏；不记录完整录音、访问令牌或模型隐式思维链。
 - 内容导入不抓取任意 URL；如支持 URL ingestion，必须做协议 / 域名白名单和 SSRF 防护。
-- 明确第三方处理者、数据地域、跨境与保留期；录音默认 30 天，用户可选择“仅本次处理”，处理后 24 小时内删除。签名上传凭证有效期与录音保留期分开配置，上传凭证 1 小时、录音 30 天；worker 每日清理到期对象，存储删除失败保留下次重试，不伪造删除完成。
+- 明确第三方处理者、数据地域、跨境与保留期；录音默认 30 天，用户可选择“仅本次处理”，处理后 24 小时内删除。签名上传凭证有效期与录音保留期分开配置，上传凭证 1 小时、录音 30 天；worker 每日清理到期对象，存储删除失败保留下次重试，不伪造删除完成。集成验收必须使用 only_recording_id 限定的专用过期对象，禁止对现有录音直接跑清理。
 - 内容版权：自建、授权或可证明许可；记录来源与 license，不将“网上公开”视作可商用。
 
 ### 14.4 可观测与成本
@@ -2412,4 +2414,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.33 | 2026-12-17 | 修复/测试 | 统一 RequestValidationError 的 422 problem+json 合同 | `backend/app/main.py`、`backend/tests/test_security_headers.py`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | `VALIDATION_ERROR`、request_id、retryable=false、不泄漏输入；后端 50 项、前端 30 项与构建通过；零付费调用 |
 | v2.34 | 2026-12-17 | 功能/测试 | 实现题库 next_cursor 逐页读取和 ID 去重 | `frontend/src/api/questions.ts`、`frontend/src/views/QuestionsView.vue`、`frontend/src/tests/questions.test.ts`、`spikes/auth_me_smoke.py`、`docs/progress.md`、`PRD.md` | 真实 limit=2 五页 10 个唯一 ID；前端游标/重复 ID Vitest；后端 50 项、前端 31 项与构建通过；零付费调用 |
 | v2.35 | 2026-12-17 | 功能/安全 | 实现一次性账号删除审计、录音清理与旧 token 拒绝 | `backend/app/api/v1/me.py`、`backend/app/core/security.py`、`backend/tests/test_security.py`、`supabase/migrations/0007_account_deletion_audit.sql`、`spikes/account_delete_smoke.py`、`docs/api-contract.md`、`docs/security-checklist.md`、`docs/deploy.md`、`docs/progress.md`、`PRD.md` | 一次性 202/audit_id、token 401、admin_id=NULL、签名失效；后端 51 项、前端 30 项与构建通过；零付费调用 |
+| v2.36 | 2026-12-17 | 测试/隐私 | 使用专用过期对象验证录音清理，支持 only_recording_id 范围限定 | `backend/app/workers/analysis.py`、`backend/tests/test_practice.py`、`spikes/expired_recording_cleanup_smoke.py`、`docs/progress.md`、`PRD.md` | 专用对象 Storage 删除、DB deleted、签名失效；后端 51 项、前端 30 项与构建通过；不清理现有录音、零付费调用 |
 

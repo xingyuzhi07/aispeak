@@ -56,7 +56,7 @@ async def test_expired_recordings_are_deleted_only_after_storage_removal(monkeyp
         def __init__(self):
             self.calls = []
 
-        async def fetch(self, _query):
+        async def fetch(self, _query, *_args):
             return [{"id": "recording-1", "storage_path": "user/session/recording.wav"}]
 
         def transaction(self):

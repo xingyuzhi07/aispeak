@@ -156,11 +156,11 @@ async def reconcile_queued_jobs(ctx) -> None:
     finally:
         await db.close()
 
-async def cleanup_expired_recordings(ctx) -> None:
+async def cleanup_expired_recordings(ctx, only_recording_id: str | None = None) -> None:
     settings = get_settings()
     db = await asyncpg.connect(settings.database_url)
     try:
-        rows = await db.fetch("select id,storage_path from public.recordings where deleted_at is null and expires_at <= now() order by expires_at limit 100")
+        rows = await db.fetch("select id,storage_path from public.recordings where deleted_at is null and expires_at <= now() and ($1::uuid is null or id=$1) order by expires_at limit 100", only_recording_id)
         for row in rows:
             try:
                 await asyncio.to_thread(ctx["storage"].from_("recordings").remove, [row["storage_path"]])
