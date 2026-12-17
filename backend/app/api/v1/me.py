@@ -1,10 +1,13 @@
 from datetime import date
 from typing import Literal
+import asyncio
+import json
 import asyncpg
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import get_settings
 from app.core.security import CurrentUserDep
+from app.core.supabase import get_admin_supabase
 from app.services.quotas import ANALYSIS_FREE_PER_MONTH, REALTIME_FREE_MS_PER_MONTH
 
 router = APIRouter(prefix="/me", tags=["profile"])
@@ -16,6 +19,10 @@ class ProfilePatch(BaseModel):
     target_band: float | None = Field(default=None, ge=0, le=9)
     exam_date: date | None = None
     feedback_language: str | None = Field(default=None, max_length=20)
+
+class AccountDeleteConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmation: Literal["DELETE_MY_ACCOUNT"]
 
 async def connection() -> asyncpg.Connection:
     return await asyncpg.connect(get_settings().database_url)
@@ -76,5 +83,27 @@ async def update_profile(payload: ProfilePatch, current_user: CurrentUserDep) ->
             )
             return dict(row)
         return await read_profile(current_user)
+    finally:
+        await db.close()
+
+@router.delete("", response_model=None, status_code=202)
+async def delete_account(_payload: AccountDeleteConfirm, current_user: CurrentUserDep) -> dict:
+    db = await connection()
+    try:
+        paths = [row["storage_path"] for row in await db.fetch("select r.storage_path from public.recordings r join public.responses p on p.id=r.response_id join public.practice_sessions s on s.id=p.session_id where s.user_id=$1", current_user.id)]
+        audit_id = await db.fetchval(
+            "insert into public.admin_audit_logs (admin_id,action,target_type,target_id,detail) values ($1,'account_deletion_requested','user',$2,$3::jsonb) returning id",
+            current_user.id, str(current_user.id), json.dumps({"status": "requested"}),
+        )
+        try:
+            if paths:
+                await asyncio.to_thread(get_admin_supabase().storage.from_("recordings").remove, paths)
+            await asyncio.to_thread(get_admin_supabase().auth.admin.delete_user, str(current_user.id))
+        except Exception as exc:
+            print(f"Account deletion failed: {type(exc).__name__}")
+            await db.execute("update public.admin_audit_logs set detail=jsonb_set(detail,'{status}','\"failed\"'::jsonb) where id=$1", audit_id)
+            raise HTTPException(503, "Account deletion failed") from exc
+        await db.execute("update public.admin_audit_logs set detail=jsonb_set(detail,'{status}','\"deleted\"'::jsonb) where id=$1", audit_id)
+        return {"status": "deleted", "audit_id": audit_id}
     finally:
         await db.close()

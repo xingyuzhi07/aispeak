@@ -19,7 +19,7 @@
 | GET | `/reports` | cursor / 筛选 | 200；包含 mode 与 retry_of_session_id | 是 | 只列当前用户 |
 | GET | `/reports/{id}` | 路径 ID | 200 | 是 | owner；证据与引用白名单 |
 | DELETE | `/recordings/{id}` | 路径 ID | 204 | 是 | owner；对象与签名 URL 失效 |
-| DELETE | `/me` | 删除确认 | 202 | 是 | 可审计删除流程，不立即伪装完成 |
+| DELETE | `/me` | `{confirmation: "DELETE_MY_ACCOUNT"}` | 202 deleted + audit_id | 是 | 先审计并清理本人录音，再删除 Auth 用户；审计 admin_id 置空保留 |
 
 固定错误 code：`UNAUTHENTICATED`、`FORBIDDEN`、`RECORDING_INVALID`、`NOT_FOUND`、`SESSION_STATE_CONFLICT`、`UNSCORABLE`、`RATE_LIMITED`、`UPSTREAM_UNAVAILABLE`、`ANALYSIS_FAILED`、`VALIDATION_ERROR`。
 

@@ -304,3 +304,12 @@
 - `fetchQuestions` 支持 cursor 参数；新增 `fetchAllQuestions` 逐页读取并以 Map 按题目 ID 去重，QuestionsView 只在全部页面成功后使用 server 数据，任一页失败明确回退本地演示。
 - `questions.test.ts` 覆盖三页游标和跨页重复 ID；`auth_me_smoke.py` 增加真实 limit=2 五页读取，得到 10 个唯一 ID 且无 reference_answer。
 - 验证：后端 50 项 pytest、前端 31 项测试与生产构建、真实分页 smoke 通过，零付费调用。下一项一次性账号删除审计流程。
+
+## P0-8 一次性账号删除审计流程（2026-12-17）
+
+- 新增 `DELETE /me` 与 `AccountDeleteConfirm`，必须提交 `DELETE_MY_ACCOUNT`；先写 `account_deletion_requested` 审计，清理本人录音，再删除 Auth 用户并更新 detail=deleted，失败返回 503 且审计 failed。
+- 新增 `0007_account_deletion_audit.sql` 并执行：admin_id 可空、ON DELETE SET NULL，保留删除后审计。`docs/api-contract.md`、`deploy.md`、security 清单已同步。
+- `get_current_user` 每次 JWT 验证后检查删除审计，已删除用户即使持未过期 access token 也返回 401；新增 deleted-account 单测。
+- 新增 `spikes/account_delete_smoke.py`：一次性账号实测 202/audit_id、旧 token 401、admin_id=NULL、审计 deleted、录音签名失效。未触碰真实账号或现有录音，零付费调用。
+- 调试修正：UUID 显式转字符串、JSONB 解析、httpx DELETE 使用 request、避免把 Supabase 短期 token 行为误当账号未删除。
+- 验证：后端 51 项 pytest、前端 30 项测试与生产构建通过。下一项专用过期录音集成测试。
