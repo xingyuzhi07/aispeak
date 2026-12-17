@@ -2,8 +2,8 @@
 
 ## 0. 元信息
 
-- 报告日期：2026-12-17。
-- 当前分支/HEAD：`main` @ `1542c89`（`feat: 为现有严格题目补自建提示音频`）。后续文档提交只新增本报告与 handoff，不改变功能基线。
+- 报告日期：2026-12-18。
+- 当前分支/HEAD：`main` @ `b4b906e`（`test: 使用专用过期对象验证录音清理`）。后续文档提交只更新报告与 handoff，不改变功能基线。
 - 环境：Windows x64；Node.js v26.15.0；uv 0.12.5；Python 3.11.16；FFmpeg 9.0.2；本机 Edge；Redis 7.0.15 便携版；Supabase 云端项目。Docker、pg_dump、pg_restore 当前不可用。
 - 保密边界：本报告只记录变量名、路径、符号与脱敏实测结果，不含变量值、Authorization、ticket、signed URL、完整音频、完整转写或隐式思维链。
 - 本轮新增实现均保持零 DeepSeek / Embedding / MOSS 调用；历史真实模型结果与本轮离线/真实 Supabase 验收分开描述。
@@ -12,15 +12,18 @@
 
 | 命令 | 结果 |
 |---|---|
-| `cd backend && uv run pytest` | **49 passed** |
-| `cd frontend && npm run test` | **29 passed** |
+| `cd backend && uv run pytest` | **51 passed** |
+| `cd frontend && npm run test` | **31 passed** |
 | `cd frontend && npm run build` | 通过；单文件 `dist/index.html` 约 1.19 MB |
-| `cd frontend && npm run test:e2e:local` | **12 passed**；真实本机 Edge |
+| `cd frontend && npm run test:e2e:local` | **17 passed**；真实本机 Edge |
 | `python scripts/check_env.py` | 前后端约定变量均“已设置”；未输出值 |
 | `python scripts/security_scan.py` | 未发现常见密钥、数据库密码或私钥形状 |
 | `python scripts/verify_rls.py` | 15 张 RLS 表在 anon/authenticated 下直读/写入均拒绝；public SECURITY DEFINER=0 |
 | `python spikes/security_matrix_smoke.py` | 两用户 404/匿名 401、Storage、ticket、guided cancelled、strict interrupted 全通过；一次性对象和账号清理 |
-| `python spikes/auth_me_smoke.py` | 真实登录、资料读写及 `/questions` 返回 10 套通过 |
+| `python spikes/auth_me_smoke.py` | 真实登录、资料读写及 `/questions` 返回 10 套通过；limit=2 五页去重 |
+| `python spikes/multi_response_smoke.py` | Interview 4 问前 3 项 recording、最后 processing，最终 unscorable，无 DeepSeek |
+| `python spikes/account_delete_smoke.py` | 一次性账号 202/audit_id、token 401、admin_id=NULL、签名失效 |
+| `python spikes/expired_recording_cleanup_smoke.py` | 仅指定过期 recording ID，Storage 删除、DB deleted、签名失效 |
 | `python scripts/backup_restore_preflight.py backup` | 只读通过；pg 工具缺失，未导出 |
 | `python scripts/backup_restore_preflight.py restore --dump <临时SQL> --target aispeak_restore_check` | 格式/隔离检查通过；未创建数据库、未恢复 |
 | `python scripts/docker_preflight.py` | 静态检查通过；本机无 Docker，未构建 |
@@ -35,7 +38,7 @@
 1. **离线演示**：`frontend/dist/index.html` 可直接用 Edge 打开，支持 hash 深链、本地登录演示、题库、示例报告、个人中心、收藏和静态考官回退。
 2. **本机真实服务**：配置 `backend/.env`、`frontend/.env` 后，可运行 FastAPI、arq、Redis 和 Vite，使用真实 Supabase Auth、题库、上传、异步分析和报告。
 3. **已有真实闭环证据**：历史上传→FasterWhisper→RAG→DeepSeek→报告→复练已成功；可见 Edge + WAV 采集设备完成两次真实报告，报告各有 1 个亮点、3 个改进、6 条合法引用。
-4. **本批新增可验证能力**：两用户/RLS/Storage 安全矩阵、三次重连、取消/中断、strict 输出抑制、播放回执、离线浏览器验收、成本/校准模板、30 天清理、Docker/备份预检，以及 4 套现有 draft 的 16 个自建 TTS 音频发布。
+4. **本批新增可验证能力**：两用户/RLS/Storage 安全矩阵、三次重连、取消/中断、strict 输出抑制、播放回执、离线浏览器验收、成本/校准模板、30 天清理、Docker/备份预检、4 套现有 draft 的 16 个自建 TTS 音频，以及多子题逐项状态机、guided 回放重录、重连播放器释放、首次设备守卫、真实 History、422 合同、题库分页、账号删除审计和专用过期对象清理。
 
 ### 会降级或存在明确限制
 
@@ -43,7 +46,7 @@
 - 普通 Edge 真实麦克风两次历史录音均为 -91 dB，系统判为 unscorable；新设备检测会阻止静音输入进入正式练习。
 - 没有声学评估依据时，发音显示“未评估”，不从文本推断发音分；没有完整四维时不输出 IELTS 总分，section band 始终为空。
 - 服务未连接时只显示明确标注的本地演示；离线文件不表示 Supabase、FastAPI、MOSS 或 DeepSeek 已连接。
-- `PracticeView` 当前仍主要围绕首个 question item/response 组织练习，多子题 L&R 与 Interview 的完整逐项作答尚未形成端到端闭环，不能仅凭发布音频宣称这些任务族已完全可考。
+- `PracticeView` 已按 seq 完成多子题 prep/listen/speak/upload；本轮 L&R 7 句与 Interview 4 问均以短音频进入 unscorable，避免付费分析，但不等于真实 DeepSeek 多子题报告已验收。
 
 ### 尚未完成或不能宣称通过
 
@@ -51,7 +54,7 @@
 - 真实硬件麦克风、真实移动设备、真实邮件确认、真实备份恢复、真实 Docker 构建未通过。
 - 五个任务族目前各 2 套，共 10 套，不是最终 50 套；剩余 40 套只有估算，未生成。
 - 每考试 200 份样本、两名评分者、真实单价/预算/联系人未提供；没有评分上线或商业成本结论。
-- 账号删除可审计 API 尚未实现；`docs/api-contract.md` 中既有 `DELETE /me` 是待实现契约，不得当成现成功能。
+- 剩余 40 套题库未生成，仍需用户确认范围、审题人和 license；不自动批量扩写。
 - 未公开部署、未邀请 20–50 人试点、未执行 `git push`。
 
 ## 2. 需求与发布门槛矩阵
@@ -80,8 +83,8 @@
 | strict 无 AI 追问 | `api/v1/realtime.py::{is_strict_monologue,examiner_prompt}`；`integrations/moss_live.py::moss_to_browser` | 通过（合约层） | 后端丢弃 strict AI 音频/字幕测试通过；预录音频另有 L&R 一次限制 |
 | 额度与限流 | `services/quotas.py`；`core/rate_limit.py`；`api/v1/me.py::read_quota` | 通过 | 每月 3 分析、2×5 分钟实时、60 秒 user 限流；侧栏真实 1/3 |
 | 埋点 | `services/analytics.py::{anonymous_key,record_event}`；`0005_analytics.sql` | 通过 | 白名单、嵌套/敏感字段拒绝测试；RLS 直读拒绝 |
-| 录音删除与过期 | `api/v1/reports.py::delete_recording`；`workers/analysis.py::cleanup_expired_recordings` | 部分 | 提前删除/签名失效通过；新上传 30 天、每日清理仅假存储测试，未对现有录音执行 |
-| 账号删除 | 仅有 `docs/api-contract.md` 契约和隐私草案 | **未完成** | 没有对应 FastAPI 路由或可审计执行证据 |
+| 录音删除与过期 | `api/v1/reports.py::delete_recording`；`workers/analysis.py::cleanup_expired_recordings` | 通过（专用对象范围） | 提前删除/签名失效通过；新上传 30 天、每日清理有单测；only_recording_id 专用对象集成清理通过，未对现有录音执行 |
+| 账号删除 | `api/v1/me.py::delete_account`；`core/security.py::get_current_user`；`0007_account_deletion_audit.sql` | 通过（一次性账号） | 202/audit_id、token 401、admin_id=NULL、审计 deleted、签名失效；未触碰真实数据 |
 | 收藏/头像/热力图/活动 | `frontend/src/stores/{favorites,auth,activity}.ts`；`components/PracticeHeatmap.vue` | 通过（本地演示边界） | 29 项 Vitest、375/390 横滚、20 次路由循环、迁移边界测试 |
 | 离线单文件 | `frontend/vite.config.ts::viteSingleFile`；hash router | 通过 | Playwright file:// 深链、示例报告、profile、无 WebGL 通过 |
 
@@ -90,10 +93,10 @@
 | 门槛 | 状态 | 当前证据与缺口 |
 |---|---|---|
 | IELTS 与 TOEFL 各 10 套、版权审核 | 部分 | 当前 IELTS 6 套、TOEFL 4 套，合计 10 套；五族各 2 套。最终应为五族各 10 套；审核人仍需确认 |
-| 两条主链路及失败路径真实浏览器 | 部分 | guided WAV 上传闭环和多项失败路径通过；strict 多子题、TOEFL 实时、真实硬件未齐 |
+| 两条主链路及失败路径真实浏览器 | 部分 | guided WAV 上传闭环、L&R 7/Interview 4 逐项 unscorable 与多项失败路径通过；真实 DeepSeek 多子题报告和真实硬件未齐 |
 | MOSS 打断、回执、重连和 usage 对账 | 部分 | usage 已入库，回执/重连为离线测试；真实插话和断网未执行 |
 | 报告证据、合法引用、无单题 section band、无文本音素分 | 通过 | `validate_candidate`、真实报告与“发音未评估”证据一致 |
-| 异步幂等、跨用户、删除/过期与日志脱敏 | 部分 | 幂等/跨用户/删除/脱敏通过；实际过期任务未对现有数据运行 |
+| 异步幂等、跨用户、删除/过期与日志脱敏 | 通过（专用范围） | 幂等/跨用户/删除/脱敏通过；only_recording_id 专用过期对象 Storage/DB 集成清理通过 |
 | 50 并发性能或明确降低容量 | 部分 | 50 并发健康检查 2645 次成功、P95=0.625s；50 条实时 30 分钟未执行，试点容量尚不能定 |
 | §6.7 评分校准 | 未完成 | 只有模板、空样本拒绝和人数/样本数测试，无人工校准集 |
 | 真实成本、免费预算与告警 | 未完成 | 真实 usage 已汇总，单价/预算/告警/联系人未配置 |
@@ -110,14 +113,14 @@
 |---|---|---|
 | 公开官网 | `LandingView.vue` 九段暖色内容、登录态导航、公开示例报告；桌面/移动与 reduced-motion 验收通过 | 未提供额外视觉稿；无 JS 全站复核仍需补 |
 | 登录注册 | `LoginView.vue` + `stores/auth.ts` 支持 Supabase 登录/注册、自动续期和本地演示 | 真实邮件确认未验收；无角色路由 |
-| 题库 | `QuestionsView.vue` + `api/questions.ts` 支持筛选、搜索、收藏、模式选择和 10 套真实题目 | `next_cursor` 未消费；目标 50 套未完成 |
-| 设备检测 | `DeviceCheckView.vue::runChecks` 检查安全上下文、真实输入峰值、语音合成、在线状态、MediaRecorder，支持 5 秒试录回放 | 网络检查不等于后端 ready；语音合成接口不等于实际可听音量；`deviceReady` 未被路由强制检查 |
-| 上传分析练习 | `PracticeView.vue` + `api/practice.ts` 创建/恢复会话、规则计时、MediaRecorder、signed upload、submit | 主要使用首个 item/response；多子题顺序与 guided 重录未完成 |
-| 实时练习 | `RealtimeReconnect`、`startCapture`、`PcmPlayer`、MOSS 服务端代理 | 真实插话/断网未验收；重连时旧 PcmPlayer 可能未先关闭，需修复 |
+| 题库 | `QuestionsView.vue` + `api/questions.ts` 支持筛选、搜索、收藏、模式选择和 10 套真实题目 | `next_cursor` 已逐页消费并去重；目标 50 套未完成 |
+| 设备检测 | `DeviceCheckView.vue::runChecks` 检查安全上下文、真实输入峰值、语音合成、在线状态、MediaRecorder，支持 5 秒试录回放 | 网络检查不等于后端 ready；语音合成接口不等于实际可听音量；首次 `/practice/new` 已有 deviceReady 守卫 |
+| 上传分析练习 | `PracticeView.vue` + `api/practice.ts` 创建/恢复会话、规则计时、逐项 MediaRecorder、signed upload、submit | L&R 7/Interview 4 逐项 unscorable 已验收；真实 DeepSeek 多子题报告未执行 |
+| 实时练习 | `RealtimeReconnect`、`startCapture`、`replacePcmPlayer`、MOSS 服务端代理 | 真实插话/断网未验收；旧 PcmPlayer 替换前已统一 close |
 | 分析页 | `AnalysisView.vue` 2–10 秒退避，只显示真实 processing/completed/failed/unscorable | 只提供粗粒度状态，不是逐步真实进度 |
 | 报告 | `ReportView.vue` 显示指标、维度、证据、引用、转写、复练、收藏、评分和免责声明 | 真实报告加载失败会明确回退演示，需注意标识；没有声学发音分 |
-| 复练 | `retry_session` 创建新会话，保留旧报告和 retry_of/焦点 | 多子题复练同样受首 item 限制 |
-| 历史 | `HistoryView.vue` 当前主要是固定演示历史与对比 | 没有真实 history API wrapper，不能作为云端历史证据 |
+| 复练 | `retry_session` 创建新会话，保留旧报告和 retry_of/焦点 | 多子题复练使用相同逐项状态机，真实多子题评分未执行 |
+| 历史 | `HistoryView.vue` 接入真实 `GET /reports`，真实指标与本地演示分区 | 演示 compare 不用于真实账号；加载失败不替换演示数据 |
 | 收藏 | `stores/favorites.ts` 本地去重持久化，支持 question/report/expression | 不云端同步，也不按用户分区 |
 | 热力图与活动 | `stores/activity.ts` 仅计聚焦可见的设备/练习/报告活动；迁移、跨日、提交 ID 去重 | 演示历史与真实当天并存；sub-minute 余量仅内存，刷新舍去 |
 | 个人中心 | `ProfileView.vue` 提供头像、活动、收藏、设置、导出/删除入口和反馈 | 设置部分只存组件状态；导出示例文本、录音/账号删除具演示性质，不能当真实删除 |
@@ -131,7 +134,7 @@
 - `router/index.ts` 使用 `createWebHashHistory`：`/`、`/login` 为 bare；`/practice/:sessionId`、`/analysis/:sessionId` 为 focused；其余学习页使用 AppShell。
 - `beforeEach` 等待 `auth.initialize()`，保护页未登录时保存完整 redirect；登录用户再访问 `/login` 时跳回目标。`redirectTarget` 只接受 `/` 开头字符串。
 - `App.vue` 根据 `meta.bare/meta.focused` 选择布局，并等待 `route.matched` 再渲染，避免初始空壳。
-- 当前没有角色守卫，也没有强制 `practice.deviceReady` 的导航守卫；直接输入 practice URL 可绕过设备完成状态，应列为 P0 修复。
+- `/practice/new` 已完成 `practice.deviceReady` 守卫，未完成设备检测会重定向 `/device-check`；已有 UUID 保留恢复与 strict interrupted 语义。
 
 ### Pinia 与本地持久化
 
@@ -154,7 +157,7 @@ Supabase 另用 `persistSession:true` 管理真实会话；收藏、反馈、活
 ### API 封装与真实/演示切换
 
 - `api/client.ts::api<T>` 每次读取 Supabase session，添加 Bearer，统一 `/api/v1`、204 和 problem 错误。
-- `api/questions.ts::fetchQuestions` 映射后端题目；`next_cursor` 类型存在但未使用。
+- `api/questions.ts::fetchAllQuestions` 逐页消费 `next_cursor` 并按 ID 去重，全部成功后才使用 server 题库。
 - `api/practice.ts` 覆盖 quota、会话创建/读取/取消、上传、报告、重试、删除和反馈；`deleteRecording` 当前没有前端调用者。
 - `isRealSession` 要求 Supabase configured + connected + user，控制真实额度、realtime 和状态文案。
 - `QuestionsView` 请求失败才使用明确标注的 mock 题库；`/report/demo-report` 始终为演示，真实报告失败也回退演示。
@@ -165,7 +168,7 @@ Supabase 另用 `persistSession:true` 管理真实会话；收藏、反馈、活
 - `startCapture.ts` 采集单声道处理音频，AudioWorklet 重采样为 16kHz、20ms/640-byte PCM，socket OPEN 才发送；cleanup 停止轨道/节点/AudioContext。
 - `PcmPlayer` 以 48kHz PCM16→Float32 排队播放，发送 chunk/final completed 和幂等 stopped 回执。
 - `RealtimeReconnect` 默认 500/1000/1500ms 三次退避，成功后重置连续失败次数；耗尽继续 MediaRecorder。
-- 重连创建新 `PcmPlayer` 前未统一关闭旧实例，存在 AudioContext 资源风险，后续应先 close 再替换并补测试。
+- `replacePcmPlayer` 在每次重连替换前 await close 旧实例，连续替换不会累积 AudioContext。
 - `AvatarScene` 使用程序化 Three.js 人物与电脑，不下载模型；动画只表示语义状态，不是音频振幅或真实传输证明。
 - `AvatarScene.cleanup()` 幂等释放 RAF、observer、监听器、geometry/material/renderer；WebGL 失败显示静态考官。
 
@@ -204,7 +207,9 @@ Supabase 另用 `persistSession:true` 管理真实会话；收藏、反馈、活
 | DELETE `/recordings/{id}` | `reports.py::delete_recording` | owner 404；Storage 删除后标 deleted，文本报告保留 |
 | POST `/reports/{id}/feedback` | `reports.py::submit_feedback` | owner；rating 1–5、comment ≤2000；埋点不发送评论 |
 
-通用错误映射位于 `app/main.py::ERROR_CODES`：400 `RECORDING_INVALID`、401 `UNAUTHENTICATED`、403 `FORBIDDEN`、404 `NOT_FOUND`、409 `SESSION_STATE_CONFLICT`、429 `RATE_LIMITED`、503 `UPSTREAM_UNAVAILABLE`。FastAPI 请求模型 422 目前仍是框架默认结构，若要完全统一 problem+json，需后续补 `RequestValidationError` handler。
+通用错误映射位于 `app/main.py::ERROR_CODES`：400 `RECORDING_INVALID`、401 `UNAUTHENTICATED`、403 `FORBIDDEN`、404 `NOT_FOUND`、409 `SESSION_STATE_CONFLICT`、429 `RATE_LIMITED`、503 `UPSTREAM_UNAVAILABLE`。`RequestValidationError` 另由 `validation_problem` 统一返回 422 `VALIDATION_ERROR`、request_id 和 retryable=false，不回显原始输入。
+
+账号删除由 `api/v1/me.py::delete_account` 实现：要求 `DELETE_MY_ACCOUNT`，先写审计并清理本人录音，再删除 Auth 用户；`0007_account_deletion_audit.sql` 使 admin_id 可空且 ON DELETE SET NULL。`core/security.py::get_current_user` 每次 JWT 验证后检查删除审计，旧 token 返回 401。
 
 ### arq worker 与状态一致性
 
@@ -243,6 +248,7 @@ Supabase 另用 `persistSession:true` 管理真实会话；收藏、反馈、活
 4. `0004_recording_upload_state.sql`：upload_status，提交前 byte_size/duration/sha256 可空及约束。
 5. `0005_analytics.sql`：匿名事件与 RLS/revokes。
 6. `0006_question_prompts.sql`：公开自建题目音频桶。
+7. `0007_account_deletion_audit.sql`：账号删除审计 admin_id 可空且 ON DELETE SET NULL，删除用户后仍保留审计。
 
 必须按数字顺序执行。不要在未备份的生产库直接重放：早期 migration 包含建表/函数/策略替换；0004 放松部分元数据非空约束，不能简单降级；0006 是公开内容桶，改成私有可能破坏前端音频 URL。`import_questions.py` 已改为 `question_id+seq` upsert，只清理无历史响应引用的子题，避免 FK 破坏。
 
@@ -379,6 +385,12 @@ MSYS2_ARG_CONV_EXCL='*' wsl -e bash -lc 'LD_LIBRARY_PATH=/mnt/c/Users/45441/Desk
 - `scripts/verify_rls.py`：15 张 RLS 表 anon/authenticated 全部拒绝，SECURITY DEFINER=0。
 - `spikes/auth_me_smoke.py`：真实创建/登录一次性账号、资料读写、10 套题库、自动清理。
 - `frontend/e2e/batch2.spec.ts`：12 项本机 Edge，含真实 file://、无 WebGL、五宽度、热力图、20 次路由、权限和故障降级。
+- `frontend/e2e/multi-item.spec.ts`：L&R 7 句与 Interview 4 问逐项上传并进入 unscorable，realtime ticket 被阻止，未调用 DeepSeek/MOSS。
+- `frontend/e2e/guided-rerecord.spec.ts`：两次录制仅一次 submit、同一 session、下一项正常。
+- `frontend/e2e/device-guard.spec.ts`：首次 `/practice/new` 重定向设备页，已有 UUID 不被误拦截。
+- `frontend/e2e/history.spec.ts`：真实 2 条报告与演示历史分区。
+- `spikes/account_delete_smoke.py`：一次性账号删除审计与旧 token 失效通过。
+- `spikes/expired_recording_cleanup_smoke.py`：only_recording_id 专用过期对象 Storage/DB/签名清理通过。
 - 历史 M0–M2 真实证据：DeepSeek JSON、MOSS 双工、Supabase signed upload、BGE 1024 维、FasterWhisper、RAG/DeepSeek 报告与复练。
 - 历史负载证据：`scripts/load_health.py` 50 并发 10 秒共 2645 次成功，P95=0.625s；不等于 50 条实时 30 分钟。
 
@@ -387,31 +399,24 @@ MSYS2_ARG_CONV_EXCL='*' wsl -e bash -lc 'LD_LIBRARY_PATH=/mnt/c/Users/45441/Desk
 - 真实 MOSS 插话、自然断网重连和 30 分钟容量/内存/句柄/队列趋势。
 - 普通 Edge 真实麦克风、Android/iOS、真实邮件、弱网和真实备份恢复。
 - 两名评分者与 200 份/考试校准、真实账单/预算和公开试点。
-- 多子题完整 L&R/Interview 流程、账号删除 API、生产环境 CORS/HTTPS 实际部署。
+- 真实多子题 DeepSeek 报告、生产环境 CORS/HTTPS 实际部署。
 
 ## 10. 差距与风险
+
+本轮代码/测试项已完成：多子题、guided 重录、重连播放器释放、设备守卫、真实 History、422、分页、账号删除审计和专用过期清理。剩余事项如下，均不靠伪造验收关闭。
 
 | 缺口 | 影响 | 阻塞类型 | 建议最小下一步 |
 |---|---|---|---|
 | 普通 Edge 麦克风 -91 dB | 真实用户无法获得有效分析 | 硬件/系统输入 | 不改系统配置，先枚举 Edge 输入设备并做 5 秒真实试录；用户确认可听回放 |
 | 真实 MOSS 插话/断网未测 | 不能宣称自然对话与恢复通过 | 付费授权/真实链路 | 先授权 1 个最小实时会话，再测插话；随后 1 个断网会话，记录实际 usage |
 | 50 条实时 30 分钟未跑 | 容量、内存、句柄和排队未知 | 付费授权/时间 | 先免费预检 2 条 1 分钟，再获授权跑正式脚本；必要时降低试点容量 |
-| 多子题只使用首个 item/response | L&R 与 Interview 无法完整完成 | 代码 | 在 `PracticeView` 增加 item 状态机、逐项上传和汇总分析 |
-| guided 提交前重录未实现 | 与模式说明不一致 | 代码 | 明确重录/替换上传的状态和 idempotency，再补 UI |
-| 重连旧 PcmPlayer 未先关闭 | 多次断网可能累积 AudioContext | 代码/资源 | 替换前 close 旧 player，补多次重连资源测试 |
-| deviceReady 未被路由强制 | 用户可绕过设备检测 | 代码 | 在 router/practice load 增加设备完成校验，同时允许恢复合法会话 |
-| HistoryView 主要为演示数据 | 历史/趋势不是云端事实 | 代码/数据边界 | 接入 `GET /reports`，保留明确 demo 标识，禁止演示趋势冒充实绩 |
-| 本地练习无执行分支 | 离线文案可能让人误解可完整练习 | 产品文案/代码 | 将离线按钮明确限制为浏览和示例，或另提 PRD 决策，不悄悄补本地评分 |
-| 账号删除只有契约 | 隐私权利流程未闭环 | 代码/合规 | 只针对一次性账号实现 202 可审计流程，真实账号不测试 |
-| 过期清理未对现有数据运行 | 生产清理证据不足 | 授权/数据安全 | 先用专用过期测试对象验证，再灰度启用；禁止直接清库 |
+| 真实多子题 DeepSeek 报告未执行 | 当前只验证逐项上传和 unscorable，未验证多段评分合并 | 付费授权 | 授权 1 次 RAG Embedding + 1 次 DeepSeek 分析及必要时 1 次修复，核对多段 evidence |
 | 50 套题库只有 10 套 | 内容覆盖不足 | 内容/审题 | 按 `content-expansion-estimate.md` 确认 40 套、审题人和 license 后分批生成 |
 | 校准样本与人工基线缺失 | 不能宣称评分上线或官方估分 | 人工/授权样本 | 每考试 200 份、两名评分者，先测人工间一致性再算模型指标 |
 | 单价/预算/告警/联系人缺失 | 成本不可控，不能商业试点 | 用户账单/运营 | 用户确认真实费率与免费预算，填 cost_rates、硬停止和联系人后演练 |
 | 真实移动、弱网、邮件未测 | 移动端和注册交付未验收 | 硬件/邮箱/控制台 | 实机跑主链路，模拟弱网，使用用户邮箱完成确认 |
 | 真实备份恢复未做 | 数据灾难恢复未知 | 工具/授权 | 安装 pg 工具，加密备份，在隔离 `aispeak_restore_*` 数据库演练 |
 | Docker 未构建 | 部署配置只有静态证据 | 环境 | 用户提供 Docker 后运行 config/build/ready/worker 检查 |
-| 422 未统一 problem+json | 错误契约不完全一致 | 代码 | 增加 `RequestValidationError` handler 和契约测试 |
-| 题库 cursor 未消费 | 内容增加后无法翻页 | 代码 | 前端 cursor 状态与加载更多/无限滚动测试 |
 | 公开部署与试点未授权 | 只能本机/离线使用 | 用户明确授权 | 先完成上述发布门槛，再单独确认域名、部署和 20–50 人试点 |
 
 ## 11. 下游优化待办（供 Claude Code / Kimi K3 Pro）
@@ -420,21 +425,15 @@ MSYS2_ARG_CONV_EXCL='*' wsl -e bash -lc 'LD_LIBRARY_PATH=/mnt/c/Users/45441/Desk
 
 | 类型 | 目标与位置 | 修改建议 | 验收与风险 |
 |---|---|---|---|
-| 修 bug | `PracticeView.vue::{loadSession,beginRecording,finishPractice}` 多子题 | 引入当前 item index、prep/listen/speak/upload 状态，逐项创建 response 结果；worker 汇总已有 responses | L&R 7 句、Interview 4 问完整上传；严格不能跳项；勿改变暖色视觉 |
-| 修 bug | `PracticeView.vue::connectRealtime` 播放器替换 | 新建 player 前先 await close 旧实例，确保旧 socket/capture 不交叉 | 连续 3 次重连后 AudioContext/监听器不累积；真实断网仍需授权 |
-| 修 bug | `router/index.ts`、`stores/practice.ts::deviceReady` | 强制首次练习完成设备检查，恢复合法会话例外；不要将 deviceReady 当后端权限 | 直接 URL 绕过被拦截；刷新 strict 仍进入 interrupted |
-| 补测试 | `HistoryView.vue` + `api/practice.ts` | 用真实 `GET /reports` 替换固定历史；演示与真实分区展示 | 两账号只见本人报告；不生成趋势结论于样本不足时 |
-| 修 bug | `PracticeView.vue` guided 重录 | 明确录制新 attempt 与替换上传的状态/idempotency，不重复分析或扣额度 | 同 response 重录只产生有效最终录音，旧 attempt 不触发 worker |
-| 补测试 | `app/main.py` + `tests/test_security_headers.py` | 增加 RequestValidationError problem handler | 422 与文档 code/type/request_id 一致，不泄漏输入 |
-| 补测试 | `api/questions.ts`、`QuestionsView.vue` | 实现 next_cursor 分页与重复 ID 去重 | 50 套内容时逐页加载、筛选/收藏不丢 |
-| 加功能（P0 合规） | `api/v1/me.py`、migration、一次性测试脚本 | 实现账号删除申请/审计状态，不立即伪装物理删除 | 仅一次性账号验证 202/权限/状态；真实数据不触碰 |
-| 补测试 | `workers/analysis.py::cleanup_expired_recordings` | 用专用过期对象做真实 Storage/DB 集成，再加失败重试 | 只删测试对象；报告文本可留；不得对现有录音直接运行 |
 | 补测试 | 真实 MOSS 插话脚本 | 1 个 `moss-live-1.1` 最小会话，发送 stop 并核对 stopped/played_audio_ms/usage | 调用约 1 次、音频约 35 秒；费用未知，必须用户先确认 |
 | 补测试 | 真实 MOSS 断网脚本 | 同 provider session 断开后最多 3 次新 ticket 重连，最后降级上传 | 约 1 个实时会话及最多 3 次重连；费用未知，先确认 |
 | 补测试 | `scripts/` 50 条实时负载 | 记录 30 分钟错误率、P95、RSS/句柄、Redis queue、DB 连接和背压 | 50×30 分钟上游时长，费用未知；先免费 2 条 1 分钟预检，再单独授权 |
+| 补测试 | 多子题真实评分 | 授权 1 次 RAG Embedding + 1 次 DeepSeek 分析及必要时 1 次修复 | 核对多段 evidence、引用白名单和汇总 usage；不得用 unscorable 替代评分验收 |
 | 补测试 | 真实硬件/移动/邮件 | 保留现有 Playwright，增加人工实机清单和邮件脚本 | 可听回放、实机报告、邮箱确认链接成功；不得自动操作系统权限 |
 | 内容 | 五族各新增 8 套 | 按 `content-expansion-estimate.md` 分批原创、TTS、审题、导入 | 40 套/112 单元、24–32 小时；用户确认后执行，默认零现金 API 成本 |
 | 补测试 | 校准与成本 | 用授权匿名样本和真实费率运行现有两个脚本 | 每考试 200 份、两名评分者；单价/预算/联系人确认后验证硬停止 |
+| 补测试 | 备份、恢复与 Docker | 安装 pg 工具和 Docker，在隔离数据库与容器中验证 | 表计数/RLS 一致、ready 200、worker 消费测试任务；不覆盖原库 |
+
 
 ### P1：P0 稳定后再做（不表示批准新范围）
 
@@ -477,7 +476,7 @@ project-AISpeak/
 │   │   ├── rubrics/         # 自评分规则快照
 │   │   ├── services/        # audio/transcription/rag/scoring/quota/analytics
 │   │   └── workers/analysis.py
-│   └── tests/               # 17 个测试文件，49 项测试
+│   └── tests/               # 17 个测试文件，51 项测试
 ├── frontend/
 │   ├── e2e/batch2.spec.ts
 │   ├── playwright.config.ts
@@ -490,12 +489,12 @@ project-AISpeak/
 ├── knowledge/               # 8 篇授权文档、16 个检索块来源
 ├── scripts/                 # 迁移/题库/知识/安全/成本/部署脚本
 ├── spikes/                  # M0 与真实联调 smoke
-└── supabase/migrations/     # 0001–0006
+└── supabase/migrations/     # 0001–0007
 ```
 
 ### API 与表速查
 
-- REST/WS 完整方法、鉴权、幂等和错误边界见 §5。当前没有 `DELETE /me` 实现，只有待实现契约。
+- REST/WS 完整方法、鉴权、幂等和错误边界见 §5。`DELETE /me` 已实现一次性账号删除审计；生产使用仍需按正式流程验收。
 - 表共 15 张：`profiles`、`questions`、`question_items`、`practice_sessions`、`responses`、`recordings`、`turns`、`reports`、`analysis_jobs`、`usage_events`、`admin_audit_logs`、`knowledge_documents`、`knowledge_chunks`、`report_feedback`、`analytics_events`。
 - Storage：`recordings` 私有用户录音；`question-prompts` 公开自建题目音频。
 
@@ -507,7 +506,10 @@ project-AISpeak/
 | `python scripts/security_scan.py` | 扫描常见秘密形状，不输出匹配内容 |
 | `python scripts/verify_rls.py` | RLS 直读/写入、SECURITY DEFINER、私有桶验证 |
 | `python spikes/security_matrix_smoke.py` | 两用户/Storage/ticket/取消矩阵；一次性夹具，零付费 |
-| `python spikes/auth_me_smoke.py` | 真实登录、资料、10 套题库；一次性账号，零付费 |
+| `python spikes/auth_me_smoke.py` | 真实登录、资料、10 套题库与五页分页；一次性账号，零付费 |
+| `python spikes/multi_response_smoke.py` | Interview 4 问逐项提交与最后入队；短音频 unscorable，零付费 |
+| `python spikes/account_delete_smoke.py` | 一次性账号删除审计、旧 token 和录音失效；不碰真实数据 |
+| `python spikes/expired_recording_cleanup_smoke.py` | only_recording_id 专用过期对象 Storage/DB 集成清理，不碰现有录音 |
 | `python scripts/apply_migration.py <path>` | 事务执行指定 migration；生产先备份 |
 | `python scripts/validate_questions.py` | 校验题目结构、strict 音频和 provenance |
 | `python scripts/import_questions.py` | 事务 upsert 题库并保留历史引用 |

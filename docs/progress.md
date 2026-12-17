@@ -320,3 +320,10 @@
 - 新增 `spikes/expired_recording_cleanup_smoke.py`：一次性账号创建专用对象并设为 2020 年过期，仅该 recording ID 执行清理；Storage 对象删除、DB upload_status=deleted/deleted_at、签名 URL 失效均通过。
 - 未对现有录音执行清理，未调用任何付费模型；脚本导入路径修正后真实集成通过。
 - 验证：后端 51 项 pytest、前端 30 项测试与生产构建通过。第 10 项剩余 40 套内容继续只保留估算，不生成。
+
+## P0-10 最终文档同步与 40 套授权边界（2026-12-18）
+
+- 本轮 9 个代码/测试任务均独立提交：c59516c、138da5b、0696a49、6b9e334、2a1d8de、fee74a1、360b3a8、64e69cb、b4b906e。
+- 第 10 项没有生成剩余 40 套，继续沿用 `docs/content-expansion-estimate.md` 的 24–32 小时估算，等待用户确认范围、审题人和 license。
+- `docs/full-project-report.md` 与 `docs/handoff.md` 更新当前 HEAD、51 项后端/31 项前端/17 项 Edge 证据、P0 完成表和剩余硬件/付费/人工/授权事项。
+- 验证：后端 51 项 pytest、前端 31 项测试与生产构建、Edge 17 项通过；报告路径和 secret scan 通过，未 push、未公开部署。
