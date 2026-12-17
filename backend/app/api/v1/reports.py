@@ -41,13 +41,13 @@ async def list_reports(current_user: CurrentUserDep, cursor: UUID | None = None,
     db = await connection()
     try:
         rows = await db.fetch(
-            f"""select r.*,q.exam,q.task_type,q.title from public.reports r
+            f"""select r.*,q.exam,q.task_type,q.title,s.mode,s.retry_of_session_id from public.reports r
                 join public.practice_sessions s on s.id=r.session_id
                 join public.questions q on q.id=s.question_id
                 where s.user_id=$1 {cursor_sql} order by r.id limit ${len(values)}""",
             *values,
         )
-        return {"reports": [{**report_payload(dict(row)), "exam": row["exam"], "task_type": row["task_type"], "title": row["title"]} for row in rows], "next_cursor": str(rows[-1]["id"]) if len(rows) == limit else None}
+        return {"reports": [{**report_payload(dict(row)), "exam": row["exam"], "task_type": row["task_type"], "title": row["title"], "mode": row["mode"], "retry_of_session_id": str(row["retry_of_session_id"]) if row["retry_of_session_id"] else None} for row in rows], "next_cursor": str(rows[-1]["id"]) if len(rows) == limit else None}
     finally:
         await db.close()
 

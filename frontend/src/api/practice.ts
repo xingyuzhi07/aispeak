@@ -59,6 +59,12 @@ export type PracticeQuota = {
   realtime_remaining_ms: number
 }
 
+export type PracticeReportListItem = PracticeReport & { mode: PracticeMode; retry_of_session_id: string | null }
+
+export function fetchReports() {
+  return api<{ reports: PracticeReportListItem[]; next_cursor: string | null }>('/reports')
+}
+
 export function getPracticeQuota() {
   return api<PracticeQuota>('/me/quota')
 }

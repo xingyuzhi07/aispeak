@@ -285,3 +285,10 @@
 - `router.beforeEach` 新增 `/practice/new` 检查，未完成设备检测时重定向 `/device-check`；已有 session UUID 不受此限制，恢复、复练和 strict 中断逻辑保持。
 - 新增 `device-guard.spec.ts`：新练习被导向设备页，已有 UUID 不再重定向并进入实际会话恢复错误处理，证明不是简单拦截所有 practice URL。
 - 验证：后端 49 项 pytest、前端 30 项测试与生产构建、device guard Edge 1 项通过，零付费调用。下一项真实 History API。
+
+## P0-5 HistoryView 真实报告与演示分区（2026-12-17）
+
+- `GET /reports` 增加 mode/retry_of_session_id；`fetchReports` 映射真实标题、时长、WPM、焦点维度、raw_score（无则未评分）、复练来源和当月开口时长，不使用固定演示统计。
+- `HistoryView` 真实账号显示“真实记录 · Supabase”，不显示演示复练对比；本地演示保留固定示例并标“演示记录 · 本地数据”。真实加载失败显示错误，不偷换演示历史。
+- 新增 `history.spec.ts`：真实账号 2 条 Hometown 报告、无固定 Part 2 演示标题、无演示 compare；清空认证并刷新后，演示历史仍可读且标识明确。
+- 验证：后端 49 项 pytest、前端 30 项测试与生产构建、history Edge 1 项通过，零付费调用。下一项 422 problem+json。

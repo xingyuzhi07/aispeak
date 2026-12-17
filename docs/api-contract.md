@@ -16,7 +16,7 @@
 | POST | `/responses/{id}/submit` | 已上传对象；`Idempotency-Key` | 202；非最后子题 recording，最后子题 processing | 是 | 事务校验对象/状态/归属；只有全部 responses submitted 才创建唯一 job，不重复扣费 |
 | POST | `/sessions/{id}/retry-analysis` | 失败会话 | 202 | 是 | owner；重新入队不重复扣费 |
 | POST | `/sessions/{id}/retry` | 可选 focus dimension | 201 | 是 | 新 session 与新幂等键；保留旧报告 |
-| GET | `/reports` | cursor / 筛选 | 200 | 是 | 只列当前用户 |
+| GET | `/reports` | cursor / 筛选 | 200；包含 mode 与 retry_of_session_id | 是 | 只列当前用户 |
 | GET | `/reports/{id}` | 路径 ID | 200 | 是 | owner；证据与引用白名单 |
 | DELETE | `/recordings/{id}` | 路径 ID | 204 | 是 | owner；对象与签名 URL 失效 |
 | DELETE | `/me` | 删除确认 | 202 | 是 | 可审计删除流程，不立即伪装完成 |
