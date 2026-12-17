@@ -8,7 +8,7 @@ import { usePracticeStore } from '../stores/practice'
 import { useActivityStore } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
 import { createPracticeSession, getPracticeSession, uploadAndSubmit, cancelPracticeSession, type PracticeRules, type PracticeSession } from '../api/practice'
-import { openRealtimeSession, RealtimeReconnect } from '../audio/realtime'
+import { openRealtimeSession, RealtimeReconnect, replacePcmPlayer } from '../audio/realtime'
 import { startCapture } from '../audio/startCapture'
 import { PcmPlayer } from '../audio/PcmPlayer'
 
@@ -230,9 +230,9 @@ async function connectRealtime() {
     if (event.action === 'error') realtimeError.value = '实时连接异常，正在尝试重连。'
   })
   realtimeSocket.value = socket
-  pcmPlayer.value = new PcmPlayer((receipt) => {
+  pcmPlayer.value = await replacePcmPlayer(pcmPlayer.value, () => new PcmPlayer((receipt) => {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(receipt))
-  })
+  }))
   socket.onerror = () => { realtimeError.value = '实时连接异常，等待重连。' }
   socket.onclose = () => {
     if (realtimeSocket.value !== socket) return

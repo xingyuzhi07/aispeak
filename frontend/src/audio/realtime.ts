@@ -16,6 +16,11 @@ export async function openRealtimeSession(sessionId: string, onEvent: (event: { 
   }
   return socket
 }
+export async function replacePcmPlayer<T extends { close: () => Promise<void> }>(current: T | null, create: () => T): Promise<T> {
+  if (current) await current.close()
+  return create()
+}
+
 export class RealtimeReconnect {
   private attempts = 0
   private stopped = false

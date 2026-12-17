@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RealtimeReconnect } from '../audio/realtime'
+import { RealtimeReconnect, replacePcmPlayer } from '../audio/realtime'
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -39,5 +39,16 @@ describe('RealtimeReconnect', () => {
     reconnect.stop()
     await flush()
     expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes every previous PcmPlayer before replacement', async () => {
+    const closed: string[] = []
+    const makePlayer = (id: string) => ({ id, close: vi.fn(async () => { closed.push(id) }) }) as any
+    const first = makePlayer('first')
+    const second = makePlayer('second')
+    const third = makePlayer('third')
+    expect(await replacePcmPlayer(first, () => second)).toBe(second)
+    expect(await replacePcmPlayer(second, () => third)).toBe(third)
+    expect(closed).toEqual(['first', 'second'])
   })
 })

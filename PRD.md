@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.29
+**版本**：v2.30
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.30 变更记录（2026-12-17）**：重连播放器资源修复：新增结构化泛型 `replacePcmPlayer`，`connectRealtime` 每次替换前 await close 旧实例，避免多次重连累积 AudioContext。新增连续替换 Vitest，后端 49 项、前端 30 项测试与构建通过，零付费调用。
+>
 > **v2.29 变更记录（2026-12-17）**：guided 提交前重录落地：录音停止后进入真实回放 review，记录本地 attempt，重录不上传、不创建分析 job；确认后沿用同一 responseId 幂等提交，多子题上传后进入下一项。Edge 验证两次录制仅一次 submit、session URL 不变、上传失败可复用录音重试。后端 49 项、前端 29 项测试与构建通过，零付费调用。
 >
 > **v2.28 变更记录（2026-12-17）**：P0 多子题状态机落地：`PracticeView` 按 seq 对齐 rules/responses，逐项 prep/listen/speak/upload，新增 sessionReady 防止空 response 提交，非最后子题保持 recording，最后子题才 processing/入队。修复创建后 URL 更新导致 strict 误刷新中断。真实 API 4 问及 Edge L&R 7 句/Interview 4 问均完成并进入 unscorable，未调用 DeepSeek/MOSS。后端 49 项、前端 29 项测试与构建通过。
@@ -2394,4 +2396,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.27 | 2026-12-17 | 文档/交付 | 完成全项目真实实施报告与一页 handoff | `docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | 0–12 节结构与路径校验；后端 49 项、前端 29 项、Edge 12 项与构建通过；secret scan 通过；无付费/硬件/部署事项冒充完成 |
 | v2.28 | 2026-12-17 | 功能/测试 | 实现多子题逐项状态机与最后子题入队，修复 sessionReady 和 strict 创建重挂载 | `frontend/src/views/PracticeView.vue`、`frontend/src/api/practice.ts`、`backend/app/api/v1/uploads.py`、`spikes/multi_response_smoke.py`、`frontend/e2e/multi-item.spec.ts`、`frontend/e2e/global-setup.ts`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | API 4 问前 3 项 recording/最后 processing；Edge L&R 7/Interview 4 全部 unscorable；后端 49 项、前端 29 项与构建通过；零付费调用 |
 | v2.29 | 2026-12-17 | 功能/测试 | 增加 guided 提交前回放与本地 attempt 重录，保持 response 幂等 | `frontend/src/views/PracticeView.vue`、`frontend/e2e/guided-rerecord.spec.ts`、`docs/progress.md`、`PRD.md` | Edge 两次录制仅一次 submit、同一 session URL、下一项正常；后端 49 项、前端 29 项与构建通过；零付费调用 |
+| v2.30 | 2026-12-17 | 修复/测试 | 重连替换 PcmPlayer 前先关闭旧实例，避免 AudioContext 累积 | `frontend/src/audio/realtime.ts`、`frontend/src/views/PracticeView.vue`、`frontend/src/tests/realtime.test.ts`、`docs/progress.md`、`PRD.md` | 连续替换关闭顺序 Vitest 通过；后端 49 项、前端 30 项与构建通过；零付费调用 |
 

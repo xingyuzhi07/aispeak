@@ -273,3 +273,9 @@
 - 重录只清理本地 Blob/URL 并递增 attempt，不调用 upload/submit；最终仍使用同一 responseId 和原幂等键，下一项时释放 URL 并重置 attempt。上传失败可复用原录音重试，不重复进入 review。
 - 新增 `guided-rerecord.spec.ts`：真实 Edge 两次录制，第一次 submit=0，第二次确认后 submit=1，session URL 不变并进入 Interview 下一项；realtime ticket 被阻止，第一子题不创建分析 job，零付费调用。
 - 验证：后端 49 项 pytest、前端 29 项测试与生产构建、guided Edge 1 项通过。下一项重连播放器资源释放。
+
+## P0-3 重连 PcmPlayer 资源释放（2026-12-17）
+
+- 新增 `replacePcmPlayer` 结构化泛型，只要求 `close()`；`connectRealtime` 每次创建新播放器前 await close 旧实例，避免多次重连遗留 AudioContext。
+- Vitest 连续替换 first→second→third，确认关闭顺序为 first、second；构建通过，未改变重连业务策略或暖色视觉。
+- 验证：后端 49 项 pytest、前端 30 项测试与生产构建通过，零付费调用。下一项 deviceReady 路由守卫。
