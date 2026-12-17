@@ -41,7 +41,18 @@ function mapQuestion(item: RemoteQuestion): Question {
   }
 }
 
-export async function fetchQuestions(): Promise<Question[]> {
-  const response = await api<QuestionResponse>('/questions')
-  return response.questions.map(mapQuestion)
+export async function fetchQuestions(cursor?: string): Promise<QuestionResponse> {
+  const suffix = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
+  return api<QuestionResponse>(`/questions${suffix}`)
+}
+
+export async function fetchAllQuestions(): Promise<Question[]> {
+  const unique = new Map<string, Question>()
+  let cursor: string | undefined
+  do {
+    const page = await fetchQuestions(cursor)
+    page.questions.map(mapQuestion).forEach((question) => unique.set(question.id, question))
+    cursor = page.next_cursor ?? undefined
+  } while (cursor)
+  return [...unique.values()]
 }

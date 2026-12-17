@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, BookOpen, Check, ChevronDown, Clock3, Search, ShieldCheck, SlidersHorizontal, Sparkles, Star, X } from '@lucide/vue'
 import QuestionCard from '../components/QuestionCard.vue'
 import { questions as mockQuestions } from '../data/mock'
-import { fetchQuestions } from '../api/questions'
+import { fetchAllQuestions } from '../api/questions'
 import { usePracticeStore } from '../stores/practice'
 import { useFavoritesStore } from '../stores/favorites'
 import { useAuthStore } from '../stores/auth'
@@ -46,7 +46,7 @@ const filtered = computed(() => questions.value.filter((item) => {
 async function loadQuestions() {
   loading.value = true
   try {
-    questions.value = await fetchQuestions()
+    questions.value = await fetchAllQuestions()
     source.value = 'server'
     loadError.value = ''
   } catch {

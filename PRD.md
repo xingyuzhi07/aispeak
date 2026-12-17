@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.33
+**版本**：v2.34
 **日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.34 变更记录（2026-12-17）**：题库 next_cursor 分页去重落地：新增 `fetchAllQuestions` 逐页读取和 Map 去重，QuestionsView 使用完整唯一集合。真实 API limit=2 五页返回 10 个唯一 ID，前端 Vitest 覆盖游标与重复 ID。后端 50 项、前端 31 项测试与构建通过，零付费调用。
+>
 > **v2.33 变更记录（2026-12-17）**：统一 422 problem+json：新增 `RequestValidationError` handler 和 `VALIDATION_ERROR`，返回 status/code/request_id/retryable=false，不回显原始输入。新增认证场景契约测试，后端 50 项、前端 30 项测试与构建通过，零付费调用。
 >
 > **v2.32 变更记录（2026-12-17）**：HistoryView 接入真实 `GET /reports`：新增 mode/retry_of_session_id 返回，真实标题/指标/当月时长/复练次数与本地演示分区；真实账号不显示演示对比，读取失败不偷换演示数据。Edge 验证真实 2 条报告与演示历史分离。后端 49 项、前端 30 项测试与构建通过，零付费调用。
@@ -295,7 +297,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 
 | ID | 需求 | 验收 |
 |---|---|---|
-| Q-1 | 按 exam / task / topic / difficulty 筛选 | 只返回 published + current 内容 |
+| Q-1 | 按 exam / task / topic / difficulty 筛选 | 只返回 published + current 内容；前端逐页消费 next_cursor 并按题目 ID 去重，任一页失败明确回退演示 |
 | Q-2 | 题目包含有序子题、预录音频、计时、评分要点、版权字段 | TOEFL 场景数量正确；缺失预录音频不能上架 strict |
 | Q-3 | 参考范文默认在提交后显示 | 未作答 API 不泄漏 reference_answer |
 | Q-4 | 导入 JSON / Excel 先校验再事务发布 | 一行错误可定位；失败不发布半套题 |
@@ -2406,4 +2408,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.31 | 2026-12-17 | 功能/测试 | 新增首次练习 deviceReady 路由守卫，保留已有会话恢复 | `frontend/src/router/index.ts`、`frontend/e2e/device-guard.spec.ts`、`docs/progress.md`、`PRD.md` | `/practice/new` 重定向设备页，已有 UUID 不误拦截；后端 49 项、前端 30 项与构建通过；零付费调用 |
 | v2.32 | 2026-12-17 | 功能/测试 | HistoryView 接入真实 GET /reports 并与本地演示分区 | `backend/app/api/v1/reports.py`、`frontend/src/api/practice.ts`、`frontend/src/views/HistoryView.vue`、`frontend/e2e/history.spec.ts`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | 真实 2 条报告/演示分离；后端 49 项、前端 30 项与构建通过；零付费调用 |
 | v2.33 | 2026-12-17 | 修复/测试 | 统一 RequestValidationError 的 422 problem+json 合同 | `backend/app/main.py`、`backend/tests/test_security_headers.py`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | `VALIDATION_ERROR`、request_id、retryable=false、不泄漏输入；后端 50 项、前端 30 项与构建通过；零付费调用 |
+| v2.34 | 2026-12-17 | 功能/测试 | 实现题库 next_cursor 逐页读取和 ID 去重 | `frontend/src/api/questions.ts`、`frontend/src/views/QuestionsView.vue`、`frontend/src/tests/questions.test.ts`、`spikes/auth_me_smoke.py`、`docs/progress.md`、`PRD.md` | 真实 limit=2 五页 10 个唯一 ID；前端游标/重复 ID Vitest；后端 50 项、前端 31 项与构建通过；零付费调用 |
 

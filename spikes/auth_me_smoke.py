@@ -48,6 +48,23 @@ def main() -> None:
             if any(not question["items"] for question in payload):
                 raise RuntimeError("题库子题缺失")
             print("GET /questions: 已设置（10 套 published，子题完整，范文未返回）")
+            paginated_ids = set()
+            cursor = None
+            while True:
+                query = "limit=2" + (f"&cursor={cursor}" if cursor else "")
+                page = api.get(f"/questions?{query}", headers=headers)
+                page.raise_for_status()
+                payload = page.json()
+                for question in payload["questions"]:
+                    if question["id"] in paginated_ids:
+                        raise RuntimeError("分页出现重复题目 ID")
+                    paginated_ids.add(question["id"])
+                cursor = payload["next_cursor"]
+                if not cursor:
+                    break
+            if len(paginated_ids) != 10:
+                raise RuntimeError("分页去重后题目数量不是 10")
+            print("GET /questions?limit=2: 已设置（5 页游标读取，10 个唯一 ID）")
     finally:
         if user_id:
             admin.auth.admin.delete_user(user_id)

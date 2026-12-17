@@ -298,3 +298,9 @@
 - `app/main.py` 新增 `RequestValidationError` handler，统一 422 `application/problem+json`：`VALIDATION_ERROR`、status、request_id、retryable=false，detail 不含原始输入。
 - `docs/api-contract.md` 增加该错误码与脱敏规则；认证场景测试使用依赖覆盖，验证 bad-uuid 不出现在响应体。
 - 验证：后端 50 项 pytest、前端 30 项测试与生产构建通过，零付费调用。下一项题库 next_cursor 分页去重。
+
+## P0-7 题库 next_cursor 分页去重（2026-12-17）
+
+- `fetchQuestions` 支持 cursor 参数；新增 `fetchAllQuestions` 逐页读取并以 Map 按题目 ID 去重，QuestionsView 只在全部页面成功后使用 server 数据，任一页失败明确回退本地演示。
+- `questions.test.ts` 覆盖三页游标和跨页重复 ID；`auth_me_smoke.py` 增加真实 limit=2 五页读取，得到 10 个唯一 ID 且无 reference_answer。
+- 验证：后端 50 项 pytest、前端 31 项测试与生产构建、真实分页 smoke 通过，零付费调用。下一项一次性账号删除审计流程。
