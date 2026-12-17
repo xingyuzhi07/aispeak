@@ -292,3 +292,9 @@
 - `HistoryView` 真实账号显示“真实记录 · Supabase”，不显示演示复练对比；本地演示保留固定示例并标“演示记录 · 本地数据”。真实加载失败显示错误，不偷换演示历史。
 - 新增 `history.spec.ts`：真实账号 2 条 Hometown 报告、无固定 Part 2 演示标题、无演示 compare；清空认证并刷新后，演示历史仍可读且标识明确。
 - 验证：后端 49 项 pytest、前端 30 项测试与生产构建、history Edge 1 项通过，零付费调用。下一项 422 problem+json。
+
+## P0-6 422 problem+json 合同（2026-12-17）
+
+- `app/main.py` 新增 `RequestValidationError` handler，统一 422 `application/problem+json`：`VALIDATION_ERROR`、status、request_id、retryable=false，detail 不含原始输入。
+- `docs/api-contract.md` 增加该错误码与脱敏规则；认证场景测试使用依赖覆盖，验证 bad-uuid 不出现在响应体。
+- 验证：后端 50 项 pytest、前端 30 项测试与生产构建通过，零付费调用。下一项题库 next_cursor 分页去重。

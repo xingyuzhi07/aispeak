@@ -1,8 +1,10 @@
 from fastapi.testclient import TestClient
+from uuid import uuid4
 import logging
 import pytest
 from app.main import app, SensitiveLogFilter, settings
 from app.core.config import Settings
+from app.core.security import CurrentUser, get_current_user
 
 client = TestClient(app)
 
@@ -44,3 +46,19 @@ def test_production_settings_reject_local_cors() -> None:
         Settings(**values)
     settings_value = Settings(**values, cors_origins=["https://app.example.com"])
     assert settings_value.cors_origins == ["https://app.example.com"]
+
+def test_validation_errors_use_problem_json_without_leaking_input() -> None:
+    user = CurrentUser(id=uuid4(), access_token="test")
+    app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        response = client.post("/api/v1/sessions", headers={"Idempotency-Key": "valid-key-123"}, json={"question_id": "bad-uuid", "mode": "invalid"})
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/problem+json"
+    payload = response.json()
+    assert payload["code"] == "VALIDATION_ERROR"
+    assert payload["status"] == 422
+    assert payload["request_id"].startswith("req_")
+    assert payload["retryable"] is False
+    assert "bad-uuid" not in response.text

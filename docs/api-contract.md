@@ -21,7 +21,9 @@
 | DELETE | `/recordings/{id}` | 路径 ID | 204 | 是 | owner；对象与签名 URL 失效 |
 | DELETE | `/me` | 删除确认 | 202 | 是 | 可审计删除流程，不立即伪装完成 |
 
-固定错误 code：`UNAUTHENTICATED`、`FORBIDDEN`、`RECORDING_INVALID`、`NOT_FOUND`、`SESSION_STATE_CONFLICT`、`UNSCORABLE`、`RATE_LIMITED`、`UPSTREAM_UNAVAILABLE`、`ANALYSIS_FAILED`。
+固定错误 code：`UNAUTHENTICATED`、`FORBIDDEN`、`RECORDING_INVALID`、`NOT_FOUND`、`SESSION_STATE_CONFLICT`、`UNSCORABLE`、`RATE_LIMITED`、`UPSTREAM_UNAVAILABLE`、`ANALYSIS_FAILED`、`VALIDATION_ERROR`。
+
+请求参数或 body 校验失败统一返回 422 `application/problem+json`，`code=VALIDATION_ERROR`、`retryable=false`，不回显原始输入、Authorization 或敏感字段。
 
 ## 会话取消与中断
 

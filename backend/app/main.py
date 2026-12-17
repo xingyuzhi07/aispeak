@@ -2,6 +2,7 @@ import logging
 import re
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.api.v1 import health, me, questions, sessions, uploads, reports, realtime
@@ -78,5 +79,21 @@ async def http_problem(request: Request, exc: HTTPException) -> JSONResponse:
             "detail": str(exc.detail),
             "request_id": request.headers.get("x-request-id", f"req_{uuid4().hex[:16]}"),
             "retryable": exc.status_code >= 500 or exc.status_code == 429,
+        },
+    )
+
+@app.exception_handler(RequestValidationError)
+async def validation_problem(request: Request, _exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        media_type="application/problem+json",
+        content={
+            "type": "https://api.aispeak.example/problems/validation-error",
+            "title": "Request validation failed",
+            "status": 422,
+            "code": "VALIDATION_ERROR",
+            "detail": "Request parameters or body failed validation",
+            "request_id": request.headers.get("x-request-id", f"req_{uuid4().hex[:16]}"),
+            "retryable": False,
         },
     )
