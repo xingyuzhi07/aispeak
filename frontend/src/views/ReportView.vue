@@ -109,7 +109,8 @@ async function retry() {
   }
   try {
     const result = await retryPractice(report.value.session_id)
-    practice.startRetry(result.retry_focus_dimension || items.value[0]?.dimension || '流利度与连贯性')
+    practice.focus = result.retry_focus_dimension || items.value[0]?.dimension || '流利度与连贯性'
+    practice.isRetry = true
     practice.deviceReady = true
     await router.push(`/practice/${result.id}`)
   } catch (error) {

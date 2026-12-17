@@ -10,6 +10,7 @@
 - [x] 关闭前队列排空且 `task_done` 正确，实际 usage_events 有记录。
 - [x] 前端 PCM worklet、48k 播放器、播放回执、stop 清队列、字幕和最多 5 秒关闭等待。
 - [x] 实时失败时继续 MediaRecorder 上传并明确降级提示，不伪造实时字幕或考官说话状态。
+- [x] Uvicorn access/error 日志对 ticket、token、access_token 查询参数脱敏，新增回归测试。
 - [x] 后端 25 项测试与真实 MOSS 联调通过，前端 23 项测试与构建通过。
 
 ## 实测证据
@@ -18,9 +19,11 @@
 - `audio_duration_ms=20203`、`video_duration_ms=0`、`web_search_count=0`。
 - `turns=4`、`usage_events=1`，provider_session_id 已保存。
 - 测试用户及关联数据已清理。
+- 2026-12-17 可见 Edge WAV 采集设备完成实时开始/停止并生成报告，`audio_duration_ms=33617`、provider=`moss` 的 usage 已保存；此次不作为真实硬件或插话验收。
 
 ## 待补验收
 
-- [ ] 可见浏览器中实际点击开始/插话/停止，验证打断和播放回执；后台 Browser 点击未触发，不宣称该人工验收通过。
+- [x] 可见浏览器中实际开始和停止 realtime，确认关闭后进入上传分析。
+- [ ] 可见浏览器中实际插话，验证打断和播放回执；本轮未模拟或宣称通过。
 - [ ] 两用户交叉申请 realtime ticket 和会话资源（当前单用户并发、归属查询与 API 404 已覆盖）。
 - [ ] 断网重连最多 3 次及 strict interrupted 行为。

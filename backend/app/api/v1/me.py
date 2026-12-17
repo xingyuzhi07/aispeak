@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import get_settings
 from app.core.security import CurrentUserDep
+from app.services.quotas import ANALYSIS_FREE_PER_MONTH, REALTIME_FREE_MS_PER_MONTH
 
 router = APIRouter(prefix="/me", tags=["profile"])
 
@@ -32,6 +33,31 @@ async def read_profile(current_user: CurrentUserDep) -> dict:
             current_user.id,
         )
         return dict(row)
+    finally:
+        await db.close()
+
+@router.get("/quota", response_model=None)
+async def read_quota(current_user: CurrentUserDep) -> dict:
+    db = await connection()
+    try:
+        row = await db.fetchrow(
+            """select
+                 count(distinct session_id) filter (where provider='deepseek' and event_type='analysis') as analysis_used,
+                 coalesce(sum(quantity) filter (where provider='moss' and event_type='realtime'), 0) as realtime_used_ms
+               from public.usage_events
+               where user_id=$1 and created_at >= date_trunc('month', now())""",
+            current_user.id,
+        )
+        analysis_used = int(row["analysis_used"])
+        realtime_used_ms = int(row["realtime_used_ms"])
+        return {
+            "analysis_used": analysis_used,
+            "analysis_limit": ANALYSIS_FREE_PER_MONTH,
+            "analysis_remaining": max(0, ANALYSIS_FREE_PER_MONTH - analysis_used),
+            "realtime_used_ms": realtime_used_ms,
+            "realtime_limit_ms": REALTIME_FREE_MS_PER_MONTH,
+            "realtime_remaining_ms": max(0, REALTIME_FREE_MS_PER_MONTH - realtime_used_ms),
+        }
     finally:
         await db.close()
 

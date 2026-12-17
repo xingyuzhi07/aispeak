@@ -80,18 +80,18 @@ async def retry_analysis(session_id: UUID, current_user: CurrentUserDep) -> dict
             raise HTTPException(404, "Session not found")
         if row["status"] != "failed":
             raise HTTPException(409, "Only failed analysis can be retried")
-        job_id = await db.fetchval(
-            """update public.analysis_jobs set status='queued',run_after=now(),locked_at=null,updated_at=now()
-               where session_id=$1 and job_type='analyze_session' returning id""",
+        job = await db.fetchrow(
+            """update public.analysis_jobs set status='queued',run_after=now(),locked_at=null,last_error_code=null,updated_at=now()
+               where session_id=$1 and job_type='analyze_session' returning id,attempt_count""",
             session_id,
         )
         await db.execute("update public.practice_sessions set status='processing',failure_code=null,updated_at=now() where id=$1", session_id)
         redis = ArqRedis.from_url(get_settings().redis_url)
         try:
-            await redis.enqueue_job("analyze_session", str(session_id), _job_id=str(job_id))
+            await redis.enqueue_job("analyze_session", str(session_id), _job_id=f"{job['id']}:attempt:{job['attempt_count'] + 1}")
         finally:
             await redis.close()
-        return {"session_id": str(session_id), "status": "processing", "job_id": str(job_id)}
+        return {"session_id": str(session_id), "status": "processing", "job_id": str(job["id"])}
     finally:
         await db.close()
 

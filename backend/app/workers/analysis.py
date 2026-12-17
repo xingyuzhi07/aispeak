@@ -15,7 +15,7 @@ from app.services.transcription import FasterWhisperAsrAdapter
 from app.services.analytics import anonymous_key, record_event
 
 async def mark_job_succeeded(db, job_id) -> None:
-    await db.execute("update public.analysis_jobs set status='succeeded',locked_at=null,updated_at=now() where id=$1", job_id)
+    await db.execute("update public.analysis_jobs set status='succeeded',locked_at=null,last_error_code=null,updated_at=now() where id=$1", job_id)
 
 async def load_bundle(db, session_id: str):
     session = await db.fetchrow("select * from public.practice_sessions where id=$1", session_id)
@@ -150,9 +150,9 @@ async def reconcile_queued_jobs(ctx) -> None:
     settings = get_settings()
     db = await asyncpg.connect(settings.database_url)
     try:
-        rows = await db.fetch("select id,session_id from public.analysis_jobs where status='queued' and run_after <= now()")
+        rows = await db.fetch("select id,session_id,attempt_count from public.analysis_jobs where status='queued' and run_after <= now()")
         for row in rows:
-            await ctx["arq"].enqueue_job("analyze_session", str(row["session_id"]), _job_id=str(row["id"]))
+            await ctx["arq"].enqueue_job("analyze_session", str(row["session_id"]), _job_id=f"{row['id']}:attempt:{row['attempt_count'] + 1}")
     finally:
         await db.close()
 

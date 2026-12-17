@@ -40,9 +40,11 @@ async def session_payload(db: asyncpg.Connection, session_id: UUID, user_id: UUI
             "recording_status": recording["upload_status"] if recording else None,
         })
     report = await db.fetchrow("select id,schema_version,scope,raw_score_estimate,section_band_estimate,confidence,created_at from public.reports where session_id=$1", session_id)
+    question = await db.fetchrow("select exam,task_type,title,topic,scoring_points from public.questions where id=$1", row["question_id"])
     return {
         "id": str(row["id"]), "question_id": str(row["question_id"]), "retry_of_session_id": str(row["retry_of_session_id"]) if row["retry_of_session_id"] else None,
         "mode": row["mode"], "status": row["status"], "rules_snapshot": parse_json(row["rules_snapshot"]),
+        "question": {"exam": question["exam"], "task_type": question["task_type"], "title": question["title"], "topic": question["topic"], "scoring_points": parse_json(question["scoring_points"])},
         "failure_code": row["failure_code"], "created_at": row["created_at"].isoformat(), "completed_at": row["completed_at"].isoformat() if row["completed_at"] else None,
         "responses": response_items,
         "report": dict(report) if report else None,

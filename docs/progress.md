@@ -183,3 +183,18 @@
 - 新增 deploy/privacy/security/pilot/e2e/m5 清单，明确真实浏览器点击、200 份校准、真实成本、30 分钟负载和公开试点仍需完成或另行授权。
 - 验证：后端 32 项 pytest、前端 23 项测试与构建通过；M0→M4 的真实链路、报告、复练、检索和额度均有证据。当前还不能宣称 P0 发布门槛全部通过。
 - 下一步：可见浏览器端到端点击、实时打断/重连、完整 30 分钟负载、校准/成本与公开试点授权。
+
+## 可见 Edge 闭环验收与稳定性修复（2026-12-17）
+
+- 真实登录与题库：可见 Edge 使用一次性测试账号登录，成功读取 6 套 published/current 题目，服务降级提示消失。
+- 浏览器主链路：在独立 Edge 测试配置中使用 Chromium `--use-file-for-fake-audio-capture` 指向自建 `input_16k.wav`，完成实际音量检测→35 秒 MediaRecorder WebM→signed upload→arq→FasterWhisper/RAG/DeepSeek→报告→复练报告。该方式验证浏览器与真实后端，不冒充真实硬件。
+- 报告证据：原会话 `ad778b6a-f8e6-43b3-ac49-8aaca7495abb` 与复练 `f0cedd07-c03d-41a5-8e86-e3bdf86fe44e` 均 completed/guided，复练 `retry_of_session_id` 指向原会话；两份报告各 1 个亮点、3 个改进、6 条引用，发音均保持未评估。DeepSeek 实际 usage 分别为 1573 输入+658 输出、1565 输入+678 tokens；MOSS realtime 记录 33617ms。
+- 修复创建会话：新增 `/practice/new`，创建后替换真实 session URL，解决真实题目 UUID 被当成 session UUID 导致的 404；真实/演示上传文案按会话类型区分。
+- 修复 WebM 质检：流式 WebM 没有 `format.duration` 时，使用实际 ffmpeg 解码时间戳；不再抛 `KeyError`。新增无元数据时长回归测试。
+- 修复重试队列：arq 执行 ID 改为数据库 job ID + 尝试序号，同一尝试幂等，新尝试不被旧 `arq:result` 去重；此前卡住的重试由 cron 自动恢复并完成。
+- 修复复练显示：会话 API 增加题目显示元数据，复练页考试/题型/模式/提示使用服务端数据，不再默认显示演示 Part 2 strict；真实复练已核对恢复 Part 1 guided 和两条提示。
+- 修复真实音量与额度：设备页使用 AudioContext + AnalyserNode 采样，不再显示固定音量数组；侧栏接入 `GET /me/quota`，两次 DeepSeek 后显示真实剩余 1/3，真实账号不再显示演示通知。
+- 修复日志安全：Uvicorn access/error 日志对 ticket/token/access_token 查询参数脱敏，新增测试；已出现的测试 ticket 为单次已消费值，未写入仓库或文档。
+- 真实硬件结果：普通 Edge 两次 35 秒 WebM 均成功上传，但实测 -91 dB，按 unscorable 处理；系统语音/ffplay 外放不能证明麦克风可用。新增实际音量检测后，静音设备会阻止正式练习，仍需真实硬件复测。
+- 验证：后端 35 项 pytest、前端 23 项测试与生产构建通过。可见 realtime 开始/停止和 usage 持久化通过；插话/播放回执与断网重连仍未验收。
+- 下一步：真实硬件麦克风、实时插话/重连、50 条实时 30 分钟、移动/弱网/备份演练、200 份校准与真实成本预算；公开部署和试点仍需单独明确授权。

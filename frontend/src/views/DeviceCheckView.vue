@@ -29,7 +29,7 @@ const audioUrl = ref('')
 const audioElement = ref<HTMLAudioElement | null>(null)
 let recordInterval: ReturnType<typeof setInterval> | undefined
 const allPassed = computed(() => checks.value.every((item) => item.status === 'passed'))
-const volumeBars = Array.from({ length: 30 }, (_, index) => 7 + ((index * 13) % 22))
+const volumeBars = ref<number[]>(Array.from({ length: 30 }, () => 1))
 
 function stopTestStream() {
   testStream.value?.getTracks().forEach((track) => track.stop())
@@ -46,15 +46,40 @@ async function runChecks() {
   browser.description = browser.status === 'passed' ? '安全上下文与媒体采集均可用' : '请使用 localhost 或 HTTPS，并启用浏览器媒体权限'
   const microphone = checks.value[1]
   microphone.status = 'checking'
+  let stream: MediaStream | null = null
+  let context: AudioContext | null = null
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     const live = stream.getAudioTracks().some((track) => track.readyState === 'live')
-    stream.getTracks().forEach((track) => track.stop())
-    microphone.status = live ? 'passed' : 'failed'
-    microphone.description = live ? '麦克风已授权，输入设备可用' : '未检测到可用的音频输入'
+    let peak = 0
+    if (live) {
+      context = new AudioContext()
+      const source = context.createMediaStreamSource(stream)
+      const analyser = context.createAnalyser()
+      analyser.fftSize = 512
+      source.connect(analyser)
+      const samples = new Uint8Array(analyser.fftSize)
+      const started = performance.now()
+      volumeBars.value = Array.from({ length: 30 }, () => 1)
+      while (performance.now() - started < 1000) {
+        analyser.getByteTimeDomainData(samples)
+        let framePeak = 0
+        for (const sample of samples) framePeak = Math.max(framePeak, Math.abs(sample - 128) / 128)
+        peak = Math.max(peak, framePeak)
+        volumeBars.value = [...volumeBars.value.slice(1), Math.max(1, Math.round(framePeak * 40))]
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      }
+      source.disconnect()
+      await context.close()
+    }
+    microphone.status = live && peak >= 0.01 ? 'passed' : 'failed'
+    microphone.description = !live ? '未检测到可用的音频输入' : peak >= 0.01 ? '麦克风已授权，检测到真实输入音量' : '麦克风未授权、已静音或没有有效输入音量'
   } catch {
     microphone.status = 'failed'
     microphone.description = '麦克风未授权或不可用，请按下方方法修复'
+  } finally {
+    stream?.getTracks().forEach((track) => track.stop())
+    if (context && context.state !== 'closed') await context.close().catch(() => undefined)
   }
   const speaker = checks.value[2]
   speaker.status = 'checking'
@@ -120,7 +145,7 @@ function playSpeaker() {
 }
 function startPractice() {
   practice.deviceReady = true
-  router.push(`/practice/${practice.selectedQuestion.id}`)
+  router.push('/practice/new')
 }
 onUnmounted(() => {
   activity.stop('device')
@@ -150,8 +175,8 @@ onUnmounted(() => {
         <button class="button button--secondary button--wide" :disabled="running" @click="runChecks"><RotateCcw v-if="allPassed" :size="16" /><Radio v-else :size="16" />{{ running ? '正在检测…' : allPassed ? '重新检测' : '开始检测' }}</button>
 
         <div class="volume-test" :class="{ 'is-live': allPassed || recordState === 'recording' }">
-          <div class="volume-test__heading"><span><Mic2 :size="15" /> 输入音量</span><small>{{ allPassed ? '音量适中' : '等待检测' }}</small></div>
-          <div class="volume-bars" aria-hidden="true"><i v-for="(height, index) in volumeBars" :key="index" :style="{ '--bar-height': `${height}px`, '--bar-delay': `${index * -0.07}s` }" /></div>
+          <div class="volume-test__heading"><span><Mic2 :size="15" /> 输入音量</span><small>{{ allPassed ? '已检测到输入' : checks[1].status === 'failed' ? '未检测到有效音量' : '等待检测' }}</small></div>
+          <div class="volume-bars" aria-hidden="true"><i v-for="(height, index) in volumeBars" :key="index" :style="{ '--bar-height': `${height}px` }" /></div>
           <div class="volume-scale"><span>过低</span><span>理想范围</span><span>过高</span></div>
         </div>
 
@@ -219,7 +244,7 @@ onUnmounted(() => {
 .volume-test__heading small { color: var(--muted); font-size: 9px; }
 .volume-bars { height: 37px; display: flex; align-items: center; gap: 3px; margin-top: 12px; }
 .volume-bars i { height: 4px; flex: 1; border-radius: 2px; background: #cdd6d0; transition: height .2s; }
-.volume-test.is-live .volume-bars i { height: var(--bar-height); max-height: 30px; background: #6a9d82; animation: volume 1s ease-in-out var(--bar-delay) infinite alternate; }
+.volume-test.is-live .volume-bars i { height: var(--bar-height); max-height: 30px; background: #6a9d82; }
 .volume-scale { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 8px; }
 .test-recording { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 20px; }
 .test-recording strong { font-size: 11px; }
@@ -253,10 +278,9 @@ onUnmounted(() => {
 .device-footer p { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
 .device-footer p svg { color: var(--success); }
 .spin { animation: spin 1s linear infinite; }
-@keyframes volume { to { transform: scaleY(.45); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (max-width: 800px) { .device-layout { grid-template-columns: 1fr; } .device-aside { display: grid; grid-template-columns: 1fr 1fr; } .help-toggle, .help-content { grid-column: 1 / -1; } }
 @media (max-width: 560px) { .device-heading h1 { font-size: 28px; } .flow-steps b { width: 18px; } .device-panel { padding: 20px 16px; } .check-row { grid-template-columns: auto 1fr; } .check-row__status { grid-column: 2; } .test-recording { align-items: flex-start; flex-direction: column; } .test-recording__action { width: 100%; } .speaker-test span { display: none; } .device-aside { grid-template-columns: 1fr; } .device-footer { align-items: stretch; flex-direction: column; } .device-footer .button { width: 100%; } }
-@media (prefers-reduced-motion: reduce) { .spin, .record-countdown i, .volume-test.is-live .volume-bars i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spin, .record-countdown i { animation: none; } }
 </style>

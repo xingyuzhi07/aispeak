@@ -17,6 +17,7 @@ export type PracticeSession = {
   mode: PracticeMode
   status: 'ready' | 'preparing' | 'recording' | 'uploading' | 'submitted' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unscorable'
   rules_snapshot: PracticeRules
+  question: { exam: 'ielts' | 'toefl'; task_type: string; title: string; topic: string; scoring_points: string[] }
   failure_code: string | null
   responses: { id: string; seq: number; status: string; transcript: string | null; recording_id: string | null; recording_status: string | null }[]
   report: { id: string } | null
@@ -47,6 +48,19 @@ export type PracticeReport = {
   created_at: string
   transcript: string | null
   disclaimer: string
+}
+
+export type PracticeQuota = {
+  analysis_used: number
+  analysis_limit: number
+  analysis_remaining: number
+  realtime_used_ms: number
+  realtime_limit_ms: number
+  realtime_remaining_ms: number
+}
+
+export function getPracticeQuota() {
+  return api<PracticeQuota>('/me/quota')
 }
 
 export function createPracticeSession(questionId: string, mode: PracticeMode) {

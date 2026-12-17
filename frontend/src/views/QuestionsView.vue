@@ -7,12 +7,14 @@ import { questions as mockQuestions } from '../data/mock'
 import { fetchQuestions } from '../api/questions'
 import { usePracticeStore } from '../stores/practice'
 import { useFavoritesStore } from '../stores/favorites'
+import { useAuthStore } from '../stores/auth'
 import type { PracticeMode, Question } from '../types'
 
 const route = useRoute()
 const router = useRouter()
 const practice = usePracticeStore()
 const favorites = useFavoritesStore()
+const auth = useAuthStore()
 const onlyFavorites = ref(false)
 const exam = ref<'全部' | 'IELTS' | 'TOEFL'>(route.query.exam === 'IELTS' || route.query.exam === 'TOEFL' ? route.query.exam : '全部')
 const task = ref('全部题型')
@@ -138,7 +140,7 @@ function resetFilters() {
           <fieldset class="mode-options"><legend>选择练习模式</legend><label v-for="mode in selected.modes" :key="mode" :class="{ 'is-selected': selectedMode === mode }"><input v-model="selectedMode" type="radio" name="practice-mode" :value="mode" /><span class="mode-radio"><i /></span><span><strong>{{ modeNames[mode] }}</strong><small>{{ modeDescriptions[mode] }}</small></span><Sparkles v-if="mode === 'guided'" :size="17" /></label></fieldset>
           <button class="button button--secondary button--wide dialog-favorite" :aria-pressed="favorites.isFavorite('question', selected.id)" :aria-label="favorites.isFavorite('question', selected.id) ? `取消收藏题目：${selected.title}` : `收藏题目：${selected.title}`" @click="toggleSelectedFavorite"><Star :size="16" :fill="favorites.isFavorite('question', selected.id) ? 'currentColor' : 'none'" />{{ favorites.isFavorite('question', selected.id) ? '已收藏题目，点击取消' : '收藏题目' }}</button>
           <button class="button button--primary button--wide" @click="start">检查设备并开始 <ArrowRight :size="17" /></button>
-          <p class="question-dialog__privacy">正式开始前会检测麦克风与网络，本演示不会上传录音。</p>
+          <p class="question-dialog__privacy">{{ auth.isRealSession ? '正式开始前会检测麦克风与网络；真实练习会创建私有录音并上传分析。' : '正式开始前会检测麦克风与网络，本演示不会上传录音。' }}</p>
         </section>
       </div>
     </Teleport>

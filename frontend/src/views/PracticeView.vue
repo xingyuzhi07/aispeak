@@ -7,7 +7,7 @@ import AvatarScene from '../components/AvatarScene.vue'
 import { usePracticeStore } from '../stores/practice'
 import { useActivityStore } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
-import { createPracticeSession, getPracticeSession, uploadAndSubmit, type PracticeRules } from '../api/practice'
+import { createPracticeSession, getPracticeSession, uploadAndSubmit, type PracticeRules, type PracticeSession } from '../api/practice'
 import { openRealtimeSession } from '../audio/realtime'
 import { startCapture } from '../audio/startCapture'
 import { PcmPlayer } from '../audio/PcmPlayer'
@@ -24,6 +24,7 @@ const showExit = ref(false)
 const sessionId = ref('')
 const responseId = ref('')
 const rules = ref<PracticeRules | null>(null)
+const questionMeta = ref<PracticeSession['question'] | null>(null)
 const errorMessage = ref('')
 const stream = ref<MediaStream | null>(null)
 const recorder = ref<MediaRecorder | null>(null)
@@ -41,6 +42,14 @@ const timeLabel = computed(() => `${String(Math.floor(remaining.value / 60)).pad
 const progress = computed(() => Math.max(0, Math.min(100, ((totalSeconds.value - remaining.value) / Math.max(1, totalSeconds.value)) * 100)))
 const ringStyle = computed(() => ({ background: `conic-gradient(var(--lime) ${progress.value * 3.6}deg, rgba(255,255,255,.1) 0deg)` }))
 const promptText = computed(() => rules.value?.items[0]?.prompt_text ?? practice.selectedQuestion.title)
+const sessionMode = computed(() => rules.value?.mode ?? practice.mode)
+const sessionExam = computed(() => questionMeta.value?.exam.toUpperCase() ?? practice.selectedQuestion.exam)
+const sessionTask = computed(() => {
+  const names: Record<string, string> = { ielts_part_1: 'Part 1', ielts_part_2: 'Part 2', ielts_part_3: 'Part 3', listen_and_repeat: 'Listen and Repeat', take_an_interview: 'Take an Interview' }
+  return questionMeta.value ? names[questionMeta.value.task_type] ?? questionMeta.value.task_type : practice.selectedQuestion.task
+})
+const sessionTopic = computed(() => questionMeta.value?.topic ?? practice.selectedQuestion.titleZh)
+const sessionCues = computed(() => questionMeta.value?.scoring_points ?? practice.selectedQuestion.cue)
 
 function stopTimer() {
   if (timer) clearInterval(timer)
@@ -67,13 +76,15 @@ async function loadSession() {
   errorMessage.value = ''
   try {
     const id = String(route.params.sessionId)
-    const isExisting = /^[0-9a-f-]{36}$/i.test(id)
+    const isExisting = id !== 'new' && /^[0-9a-f-]{36}$/i.test(id)
     const session = isExisting
       ? await getPracticeSession(id)
       : await createPracticeSession(practice.selectedQuestion.id, practice.mode)
+    if (!isExisting) await router.replace(`/practice/${session.id}`)
     sessionId.value = session.id
     responseId.value = session.responses[0]?.id ?? ''
     rules.value = session.rules_snapshot
+    questionMeta.value = session.question
     if (!responseId.value) throw new Error('会话没有可作答的 response')
     remaining.value = rules.value?.items[0]?.prep_seconds ?? practice.selectedQuestion.prepSeconds
     startTimer()
@@ -221,17 +232,17 @@ onUnmounted(() => {
   <div class="practice-page">
     <header class="practice-header">
       <BrandLogo inverse />
-      <div class="practice-header__status"><span><Wifi :size="14" /> {{ auth.isRealSession ? 'Supabase 已连接' : '本地演示' }}</span><i /><span>{{ practice.mode === 'strict' ? '严格模式' : '引导模式' }}</span><span class="demo-label">{{ auth.isRealSession ? '真实服务' : '界面演示' }}</span></div>
+      <div class="practice-header__status"><span><Wifi :size="14" /> {{ auth.isRealSession ? 'Supabase 已连接' : '本地演示' }}</span><i /><span>{{ sessionMode === 'strict' ? '严格模式' : '引导模式' }}</span><span class="demo-label">{{ auth.isRealSession ? '真实服务' : '界面演示' }}</span></div>
       <button class="exit-button" aria-label="退出练习" @click="confirmExit"><X :size="18" /><span>退出练习</span></button>
     </header>
 
     <main class="practice-main">
-      <div class="practice-context"><span>{{ practice.selectedQuestion.exam }} · {{ practice.selectedQuestion.task }}</span><i /><span>{{ practice.isRetry ? `针对复练 · ${practice.focus}` : practice.selectedQuestion.topic }}</span></div>
+      <div class="practice-context"><span>{{ sessionExam }} · {{ sessionTask }}</span><i /><span>{{ practice.isRetry ? `针对复练 · ${practice.focus}` : sessionTopic }}</span></div>
       <div class="practice-coach"><AvatarScene compact :speaking="coachState === '考官说话中'" :status="stage === 'uploading' ? '正在整理作答' : stage === 'preparing' ? '准备题目' : stage === 'error' ? '连接异常' : coachState" /></div>
       <section v-if="stage !== 'uploading' && stage !== 'error'" class="question-stage">
         <p class="question-stage__label">{{ stage === 'preparing' ? 'READ & PREPARE' : 'YOUR RESPONSE' }}</p>
-        <h1>{{ promptText }}</h1><p class="question-stage__zh">{{ practice.selectedQuestion.titleZh }}</p>
-        <div class="cue-list"><span v-for="(cue, index) in practice.selectedQuestion.cue" :key="cue"><i>{{ index + 1 }}</i>{{ cue }}</span></div>
+        <h1>{{ promptText }}</h1><p class="question-stage__zh">{{ sessionTopic }}</p>
+        <div class="cue-list"><span v-for="(cue, index) in sessionCues" :key="cue"><i>{{ index + 1 }}</i>{{ cue }}</span></div>
       </section>
 
       <section v-if="stage === 'preparing'" class="record-stage">
@@ -247,7 +258,7 @@ onUnmounted(() => {
         <div class="timer-ring timer-ring--recording" :style="ringStyle"><div><strong>{{ timeLabel }}</strong><span>作答剩余</span></div></div>
         <div class="live-transcript" aria-live="polite"><div><span class="transcript-dot" /> {{ realtimeSocket ? '实时字幕' : '真实录音' }} <small>{{ realtimeSocket ? '来自 MOSS 实际事件' : '本地 ASR 将在上传后转写' }}</small></div><p v-if="!subtitleLines.length">正在聆听，开口后字幕会显示在这里…</p><p v-for="line in subtitleLines" :key="line">{{ line }}</p><p v-if="realtimeError" class="realtime-note" role="status">{{ realtimeError }}</p></div>
         <button class="finish-button" @click="finishPractice"><Square :size="16" fill="currentColor" /> 结束作答并提交</button>
-        <p class="strict-note"><ShieldCheck :size="13" />{{ practice.mode === 'strict' ? '严格模式不可暂停或重录，计时结束会自动提交已录内容' : '引导模式将在作答后提供提示与追问' }}</p>
+        <p class="strict-note"><ShieldCheck :size="13" />{{ sessionMode === 'strict' ? '严格模式不可暂停或重录，计时结束会自动提交已录内容' : '引导模式将在作答后提供提示与追问' }}</p>
       </section>
 
       <section v-else-if="stage === 'uploading'" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>作答完成，正在安全提交</h1><p>正在上传真实录音并创建分析任务，请保持当前页面打开。</p><div><Check :size="15" /> 录音已在本机完成 <span>上传中</span></div></section>
@@ -256,7 +267,7 @@ onUnmounted(() => {
 
     <footer class="practice-footer"><span><Headphones :size="14" /> 建议佩戴耳机，减少回声</span><span><CircleAlert :size="14" /> {{ activity.isTracking ? '有效练习计时中 · 页面隐藏或失焦会自动暂停' : activity.pageVisible ? '窗口失焦 · 计时已暂停' : '页面隐藏 · 计时已暂停' }}</span></footer>
 
-    <Teleport to="body"><div v-if="showExit" class="exit-backdrop"><section class="exit-dialog" role="dialog" aria-modal="true" aria-labelledby="exit-title"><button class="icon-button exit-dialog__close" aria-label="关闭退出确认" @click="showExit = false"><X :size="18" /></button><span class="exit-dialog__icon"><CircleAlert :size="24" /></span><h2 id="exit-title">确定退出这次练习？</h2><p>严格模式下，中途退出会将本次会话标记为 interrupted，不能接着当前计时继续。</p><div><button class="button button--secondary" @click="showExit = false">继续练习</button><button class="button button--danger-solid" @click="router.push('/questions')">确认退出</button></div></section></div></Teleport>
+    <Teleport to="body"><div v-if="showExit" class="exit-backdrop"><section class="exit-dialog" role="dialog" aria-modal="true" aria-labelledby="exit-title"><button class="icon-button exit-dialog__close" aria-label="关闭退出确认" @click="showExit = false"><X :size="18" /></button><span class="exit-dialog__icon"><CircleAlert :size="24" /></span><h2 id="exit-title">确定退出这次练习？</h2><p>{{ sessionMode === 'strict' ? '严格模式下，中途退出不会生成报告，不能接着当前计时继续。' : '中途退出不会上传当前录音或生成报告。' }}</p><div><button class="button button--secondary" @click="showExit = false">继续练习</button><button class="button button--danger-solid" @click="router.push('/questions')">确认退出</button></div></section></div></Teleport>
   </div>
 </template>
 

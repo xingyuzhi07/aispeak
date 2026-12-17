@@ -90,19 +90,19 @@ async def submit_response(response_id: UUID, current_user: CurrentUserDep, idemp
             )
             await db.execute("update public.responses set status='submitted',submitted_at=now() where id=$1", response_id)
             await db.execute("update public.practice_sessions set status='processing',updated_at=now() where id=$1", row["session_id"])
-            job_id = await db.fetchval(
+            job = await db.fetchrow(
                 """insert into public.analysis_jobs (session_id,job_type) values ($1,'analyze_session')
-                   on conflict (session_id,job_type) do update set status='queued',run_after=now(),locked_at=null,updated_at=now()
-                   returning id""",
+                   on conflict (session_id,job_type) do update set status='queued',run_after=now(),locked_at=null,last_error_code=null,updated_at=now()
+                   returning id,attempt_count""",
                 row["session_id"],
             )
         settings = get_settings()
         redis = ArqRedis.from_url(settings.redis_url)
         try:
-            await redis.enqueue_job("analyze_session", str(row["session_id"]), _job_id=str(job_id))
+            await redis.enqueue_job("analyze_session", str(row["session_id"]), _job_id=f"{job['id']}:attempt:{job['attempt_count'] + 1}")
         finally:
             await redis.close()
         await record_event(db, user_id=current_user.id, event_name="practice_submitted", anonymous_user_key=anonymous_key(current_user.id), properties={})
-        return JSONResponse(status_code=202, content={"session_id": str(row["session_id"]), "status": "processing", "job_id": str(job_id)})
+        return JSONResponse(status_code=202, content={"session_id": str(row["session_id"]), "status": "processing", "job_id": str(job["id"])})
     finally:
         await db.close()

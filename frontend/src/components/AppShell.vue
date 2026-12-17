@@ -5,6 +5,7 @@ import { Bell, BookOpen, ChevronDown, Headphones, History, ImagePlus, LogOut, Se
 import BrandLogo from './BrandLogo.vue'
 import UserAvatar from './UserAvatar.vue'
 import { useAuthStore } from '../stores/auth'
+import { getPracticeQuota, type PracticeQuota } from '../api/practice'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,6 +14,8 @@ const showNotifications = ref(false)
 const showUserMenu = ref(false)
 const userMenuWrap = ref<HTMLElement | null>(null)
 const userMenuButton = ref<HTMLButtonElement | null>(null)
+const quota = ref<PracticeQuota | null>(null)
+const quotaFailed = ref(false)
 const pageTitle = computed(() => String(route.meta.title ?? ''))
 const navItems = [
   { to: '/questions?exam=IELTS', label: 'IELTS', exam: 'IELTS', icon: BookOpen },
@@ -46,13 +49,29 @@ function onDocumentKeydown(event: KeyboardEvent) {
   showUserMenu.value = false
   userMenuButton.value?.focus()
 }
+async function loadQuota() {
+  quotaFailed.value = false
+  if (!auth.isRealSession) {
+    quota.value = null
+    return
+  }
+  try {
+    quota.value = await getPracticeQuota()
+  } catch {
+    quota.value = null
+    quotaFailed.value = true
+  }
+}
+watch(() => auth.isRealSession, () => { void loadQuota() })
 watch(() => route.fullPath, () => {
   showNotifications.value = false
   showUserMenu.value = false
+  void loadQuota()
 })
 onMounted(() => {
   document.addEventListener('pointerdown', onDocumentPointerdown)
   document.addEventListener('keydown', onDocumentKeydown)
+  void loadQuota()
 })
 onUnmounted(() => {
   document.removeEventListener('pointerdown', onDocumentPointerdown)
@@ -78,9 +97,9 @@ onUnmounted(() => {
       </nav>
       <div class="sidebar__bottom">
         <div class="quota-mini">
-          <div class="quota-mini__top"><span><Sparkles :size="15" /> 本月演示额度</span><strong>2 / 3</strong></div>
-          <div class="quota-mini__track"><i /></div>
-          <p>还可完成 2 次完整分析</p>
+          <div class="quota-mini__top"><span><Sparkles :size="15" /> {{ auth.isRealSession ? '本月真实额度' : '本月演示额度' }}</span><strong>{{ auth.isRealSession ? (quota ? `${quota.analysis_remaining} / ${quota.analysis_limit}` : '—') : '2 / 3' }}</strong></div>
+          <div class="quota-mini__track"><i :style="{ width: auth.isRealSession && quota ? `${Math.min(100, quota.analysis_used / quota.analysis_limit * 100)}%` : '67%' }" /></div>
+          <p>{{ auth.isRealSession ? (quotaFailed ? '额度读取失败，以后端校验为准' : quota ? `还可完成 ${quota.analysis_remaining} 次完整分析` : '正在读取真实额度') : '还可完成 2 次完整分析' }}</p>
         </div>
         <RouterLink v-if="auth.isLoggedIn" to="/profile" class="profile-link">
           <UserAvatar :size="40" />
@@ -100,7 +119,7 @@ onUnmounted(() => {
         <div><p class="topbar__crumb">AISpeak爱说 / 学习空间</p><strong>{{ pageTitle }}</strong></div>
         <div class="topbar__actions">
           <span class="demo-badge"><i /> {{ auth.isRealSession ? 'Supabase 已连接' : '本地演示' }}</span>
-          <div class="notification-wrap">
+          <div v-if="!auth.isRealSession" class="notification-wrap">
             <button class="icon-button" aria-label="查看通知" :aria-expanded="showNotifications" @click="toggleNotifications"><Bell :size="19" /></button>
             <div v-if="showNotifications" class="notification-popover">
               <button class="icon-button notification-popover__close" aria-label="关闭通知" @click="showNotifications = false"><X :size="16" /></button>

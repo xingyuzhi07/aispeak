@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.20  
-**日期**：2026-12-16  
+**版本**：v2.21
+**日期**：2026-12-17
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.21 变更记录（2026-12-17）**：可见 Edge 真实闭环验收与稳定性修复：使用独立 Chromium WAV 采集设备完成登录→真实题库→实际音量检测→WebM 上传→ASR/RAG/DeepSeek→两次复练报告；修复题目/会话 UUID 路由冲突、WebM 无元数据时长、arq 旧结果阻止重试、复练元数据、固定演示额度及 ticket 日志泄露。后端 35 项、前端 23 项测试与构建通过。真实硬件麦克风实测静音且被正确判为不可评分；实时插话/重连、30 分钟负载、校准/成本和公开试点仍未完成。
+>
 > **v2.20 变更记录（2026-12-16）**：M5 部署与安全硬化：新增 Docker/Compose、部署/隐私/安全/试点文档、安全响应头、秘密扫描与 50 并发健康检查。后端 32 项测试、前端 23 项测试与构建通过；2645 次请求全部成功、P95=0.625s。完整 30 分钟实时负载、可见浏览器点击、真实校准/成本和公开试点仍未完成，不宣称全部 P0 发布门槛通过。
 >
 > **v2.19 变更记录（2026-12-16）**：M4 质量与成本硬化：每月 3 次分析/2 次实时额度、user 限流、匿名事件、检索金标和成本/校准脚本。Recall@5=100%、MRR=0.95，后端 31 项测试与前端 23 项测试/构建通过。无 retained usage 时不估算金额，校准样本不足时不宣称 §6.7 评分闸门通过。
@@ -271,6 +273,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | Q-4 | 导入 JSON / Excel 先校验再事务发布 | 一行错误可定位；失败不发布半套题 |
 | DEV-1 | 检测 HTTPS、浏览器、麦克风、扬声器、网络与音频格式 | 用户能看到每项结果和修复动作 |
 | DEV-2 | 试听与 5 秒试录回放 | 无声音 / 音量过低明确提示，不进入正式计时 |
+| DEV-3 | 输入音量必须来自 AudioContext + AnalyserNode 的实际采样 | 不得用固定数组或动画冒充音量；未检测到有效峰值时禁用正式练习 |
 
 ### 4.3 作答、实时与上传（P0）
 
@@ -1070,6 +1073,7 @@ create policy recordings_select_own_folder on storage.objects
 |---|---|---|---|
 | GET | `/health/live` `/health/ready` | 存活 / 依赖就绪 | 200 |
 | GET / PATCH | `/me` | 用户资料与目标 | 200 |
+| GET | `/me/quota` | 当月真实分析/实时额度、已用量与剩余量，来自 `usage_events` | 200 |
 | GET | `/questions` | 筛选与游标分页 | 200 |
 | GET | `/questions/{id}` | 题目详情；按提交状态脱敏范文 | 200 |
 | POST | `/sessions` | 创建练习；`Idempotency-Key` 必填 | 201 / 200 |
@@ -1814,6 +1818,10 @@ export async function uploadAndSubmit(responseId: string, recording: Blob) {
 
 `MediaRecorder` 必须保留浏览器实际产生的 MIME，例如 `audio/webm;codecs=opus`；后端可将 codecs 参数规范化到白名单主类型，但不能只改扩展名伪装转码。
 
+浏览器流式 WebM 可能缺少 `ffprobe format.duration`。质检必须先实际解码，并在元数据缺失时用最终解码时间戳计算时长；无法解码或无法确定时长时进入 unscorable，不得抛出未处理 `KeyError`。arq 重试使用 `{database_job_id}:attempt:{attempt_count + 1}` 作为执行 ID，同一尝试重复投递保持幂等，新尝试不被旧 `arq:result` 吞掉。
+
+新练习入口统一为 `/practice/new`，创建成功后再替换为服务端 session URL；题目 UUID 不得被误认为已存在会话 UUID。会话响应携带题目显示元数据，复练页的考试、题型、模式和提示以服务端会话为准，不使用本地演示题库默认值。
+
 ### 13.3 AudioWorklet：重采样并输出 20 ms PCM
 
 ```js
@@ -2286,7 +2294,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.20，2026-12-16）**：M5 部署与安全硬化已完成。新增 backend Dockerfile、Compose、部署/隐私/安全/试点文档、nosniff/DENY/CSP/HSTS 和秘密扫描；后端 32 项测试与前端 23 项测试/构建通过。50 并发短时健康检查共 2645 次请求全部成功、P95=0.625s，扫描未发现常见密钥形状。完整 30 分钟实时负载、真实浏览器点击、200 份校准、真实成本与公开试点仍待完成，不能宣称 P0 发布门槛全部通过。
+**当前实施状态（v2.21，2026-12-17）**：M5 部署、安全硬化和可见 Edge 主链路验收已完成到当前边界。独立 Chromium WAV 采集设备下，真实登录、6 套题库、实际音量检测、35 秒 WebM 上传、异步分析和两次复练报告均通过；报告各含 1 个亮点、3 个改进、6 条合法引用，复练链 `retry_of_session_id` 正确且旧报告保留。两次 DeepSeek 实际用量分别为 1573+658、1565+678 tokens，真实额度侧栏显示剩余 1/3。后端 35 项、前端 23 项测试与构建通过，ticket/access token 查询参数在访问日志中脱敏。普通 Edge 的真实硬件录音为 -91 dB 数字静音，系统按 unscorable 处理且新增实际音量检测阻止继续，不宣称真实硬件通过。实时插话/重连、50 条实时 30 分钟、200 份校准、真实成本/预算和公开试点仍待完成，不能宣称 P0 发布门槛全部通过。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2351,4 +2359,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.18 | 2026-12-16 | 功能 | 完成 M3 单次 ticket、MOSS 实时双工、字幕与 usage 持久化及前端 PCM 播放 | `backend/app/core/realtime_tickets.py`、`backend/app/integrations/moss_live.py`、`backend/app/api/v1/realtime.py`、`frontend/src/audio/`、`frontend/public/audio/`、`frontend/src/views/PracticeView.vue`、`spikes/realtime_smoke.py`、`docs/m3-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 25 项 pytest；真实 MOSS 15 个转写事件、turns=4、usage_events=1；前端 23 项测试与构建通过；打断/重连人工验收待补 |
 | v2.19 | 2026-12-16 | 功能 | 加入额度限流、匿名埋点、检索金标与成本校准工具 | `supabase/migrations/0005_analytics.sql`、`backend/app/core/rate_limit.py`、`backend/app/services/quotas.py`、`analytics.py`、`scripts/eval_retrieval.py`、`cost_report.py`、`calibration_metrics.py`、`data/retrieval_gold.json`、`docs/m4-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 31 项 pytest；Recall@5=100%、MRR=0.95；前端 23 项测试与构建通过；无 retained usage 不估金额，校准不足不宣称闸门通过 |
 | v2.20 | 2026-12-16 | 功能 | 完成部署安全硬化与 50 并发健康检查，补齐安全响应头与试点文档 | `backend/Dockerfile`、`backend/.dockerignore`、`docker-compose.yml`、`backend/app/main.py`、`backend/tests/test_security_headers.py`、`scripts/load_health.py`、`security_scan.py`、`docs/`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 32 项 pytest；前端 23 项测试与构建通过；50 并发 2645 次请求全成功、P95=0.625s；secret scan 通过；完整实时负载与公开试点未执行 |
+| v2.21 | 2026-12-17 | 修复/验收 | 完成可见 Edge 真实闭环，修复会话路由、WebM 时长、arq 重试、复练元数据、真实音量/额度及日志脱敏 | `backend/app/api/v1/`、`backend/app/services/audio.py`、`backend/app/workers/analysis.py`、`backend/app/main.py`、`backend/tests/`、`frontend/src/api/practice.ts`、`frontend/src/components/AppShell.vue`、`frontend/src/views/`、`docs/m2-checklist.md`、`docs/m3-checklist.md`、`docs/m5-checklist.md`、`docs/progress.md`、`PRD.md` | 后端 35 项、前端 23 项测试与构建通过；WAV 设备下两次真实报告及复练链通过，DeepSeek 1573+658/1565+678 tokens；真实硬件静音正确 unscorable；打断/重连与发布门槛待补 |
 
