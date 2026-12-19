@@ -451,7 +451,8 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 ### 5.6 通用交互与安全验收
 
 - 状态优先级高于动画；断线时禁止继续显示“正在正常评分”。
-- 全站除 `PracticeView` 深色练习页外，统一采用清新、浅色、暖色视觉；浅绿主按钮必须使用**深墨绿文字**，禁止白字浅底，保证对比度和可读性。
+- 全站除 `PracticeView` 深色练习页外，统一采用清新、浅色、暖色视觉；颜色、圆角、阴影、间距与字号集中定义在 `frontend/src/style.css` 设计令牌，禁止继续散落新的硬编码色值；浅绿主按钮必须使用**深墨绿文字**，禁止白字浅底，保证对比度和可读性。
+- 弹窗统一使用可访问对话框（`role="dialog"`、`aria-modal`、焦点陷阱、Esc 关闭、关闭后焦点返回与滚动锁定）；空态、加载、错误、离线与降级提示统一使用共享状态组件或 `.notice` 样式，失败不得显示为成功。
 - 登录页沿用浅色暖色与 §5.2 固定双行 slogan，表单在桌面和移动端适度放大、字段与主操作清晰聚焦；路由进入 / 离开可使用轻量透明度过渡，reduced-motion 下直接呈现，且不改变 §5.4 的 3D 条款。
 - 所有音频按钮有文字标签与键盘操作；字幕不是颜色唯一提示，计时告警兼顾 reduced-motion。
 - 报告默认收起次级细节，首屏只突出 1 个亮点、最多 3 个改进点和“开始针对复练”。
@@ -2420,4 +2421,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.37 | 2026-12-18 | 文档/交付 | 同步 10 个零付费任务最终证据、HEAD 和剩余授权项，未生成 40 套 | `docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | 后端 51 项、前端 31 项、Edge 17 项与构建通过；40 套仍待用户确认，硬件/付费/人工/部署不冒充完成 |
 | v2.38 | 2026-12-19 | 清理 | 清理未引用的 Vite 脚手架组件与示例资源，`.gitignore` 忽略旧依赖目录与音频临时文件，前端 README 指向根 README | `.gitignore`、`frontend/README.md`、删除 `frontend/src/components/HelloWorld.vue`、`frontend/src/assets/*`、`frontend/public/icons.svg` | 全局引用检索确认无残留；前端 31 项 Vitest 与构建通过；未触碰 `node_modules_old/` |
 | v2.39 | 2026-12-19 | 功能/隐私 | 收藏、反馈、活动与头像本地数据按规范化邮箱隔离；旧版全局收藏/反馈/活动 v2 与 v1 平滑迁移到首个登录邮箱；未登录不展示不写入，退出隐藏、同邮箱重登恢复 | `frontend/src/lib/localActor.ts`、`frontend/src/stores/{favorites,feedback,activity,auth}.ts`、`frontend/src/tests/{localStores,activity,avatar}.test.ts`、`frontend/src/components/{FavoriteCollection,PracticeHeatmap}.vue`、`frontend/src/views/ProfileView.vue`、`PRD.md`、`docs/progress.md` | Vitest 38 项通过（新增跨邮箱隔离与旧键迁移用例）；`npm run build` 通过；PRD §5.5/§5.7/§5.8 已同步邮箱隔离与迁移规则 |
+| v2.40 | 2026-12-19 | 样式/组件 | 收敛 `style.css` 设计令牌（表面、文字、品牌、语义状态、边框、阴影、圆角、间距、字号、动效、层级、热力图色阶），统一按钮/图标按钮/提示样式与 44px 触摸目标；新增可访问 `BaseModal`（焦点陷阱/Esc/焦点返回/滚动锁定）与 `StateNotice` 状态提示组件 | `frontend/src/style.css`、`frontend/src/components/BaseModal.vue`、`frontend/src/components/StateNotice.vue`、`PRD.md`、`docs/progress.md` | Vitest 38 项与 `npm run build` 通过；保留既有暖色视觉与全部现有类名 |
 
