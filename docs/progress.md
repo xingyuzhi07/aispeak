@@ -429,3 +429,10 @@
 - 修复 `session.closed` 状态回退：数据库只允许 `ready/preparing/recording` 回到 `ready`，不会覆盖 `submitted/processing/completed/failed/unscorable/cancelled/interrupted`。
 - 新增 `test_retry_analysis_requeues_transcribed_responses_and_extends_attempt_budget` 与 `test_session_closed_records_usage_without_regressing_submitted_status`。
 - 验证：后端 `uv run pytest` **53 passed**。本地 uvicorn/arq 需重启加载新代码后再做真实 MOSS/分析验收。下一步：重启服务、执行真实 UI 验收（受控付费额度内），然后 README/截图/发布说明。
+
+## 最终版收口 14：实时事件持久化与播放完成兜底（2026-12-19）
+
+- 真实 MOSS 会话（第 2 次 27,548 ms、第 3 次约 35 s）浏览器收到 `session.closed` usage，但数据库 `usage_events` 无对应行；根因是每个事件新建数据库连接、中间态 `*.transcript.updated` / 瞬态音频事件挤满队列，5 秒 `drain` 超时后后台任务被取消，`session.closed` 未入库。同步观察到第 3 次真实会话 21 次 `playback.chunk.completed` 但 `playback.completed` 为 0，疑似上游 done 的 `turn_id` 与音频 context 键不一致。
+- 后端 `RealtimeEventStore`：跳过中间态转写更新与瞬态事件，仅持久化 `session_attached` / `*.done` / `*.revised` / `session.closed`；整个会话复用一个数据库连接，异常时关闭重建，`finally` 释放；`drain()` 超时 5s→10s。新增 `test_event_store_skips_intermediate_events_and_reuses_connection` 并断言 store 连接已关闭。
+- 前端 `PcmPlayer.markDone`：done 键不在当前播放/已完成队列且仍有活动队列时，将全部活动键加入 `done` 统一收尾（不重复 `playback.completed`）；新增错位 turn 键用例。
+- 验证：后端 `uv run pytest -q` **54 passed**；前端 `npm run test` **74 passed**；`npm run build` 通过（单文件 1,290.53 kB / gzip 352.49 kB）。MOSS 真实会话额度 3/3 已用完，修复后的真实重连/usage 复核未再执行，留待后续额度。

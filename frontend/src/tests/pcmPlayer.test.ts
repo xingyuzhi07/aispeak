@@ -71,4 +71,17 @@ describe('PcmPlayer', () => {
     expect(stopped.played_audio_ms).toBe(15)
     expect(receipts.some((event) => event.action === 'playback.completed')).toBe(false)
   })
+
+  it('completes active queued chunks when audio.done uses a different turn key', async () => {
+    const receipts: any[] = []
+    const player = new PcmPlayer((event) => receipts.push(event))
+    const ref = { run_id: 'run', turn_id: 'turn-a', chunk_id: 'chunk' }
+    const context = (player as any).context as FakeAudioContext
+    player.setContext(ref)
+    await player.enqueue(new ArrayBuffer(960))
+    player.markDone({ run_id: 'run', turn_id: 'turn-b' })
+    context.sources[0].onended()
+    expect(receipts.map((event) => event.action)).toEqual(['playback.chunk.completed', 'playback.completed'])
+    expect(receipts[1]).toMatchObject({ action: 'playback.completed', run_id: 'run', turn_id: 'turn-a' })
+  })
 })

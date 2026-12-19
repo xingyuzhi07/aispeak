@@ -104,6 +104,7 @@ async def test_session_closed_records_usage_without_regressing_submitted_status(
     finally:
         store.task.cancel()
         await asyncio.gather(store.task, return_exceptions=True)
+        await store.close()
     assert len(executed) == 2
     usage_sql, usage_args = executed[0]
     assert "insert into public.usage_events" in usage_sql
@@ -113,3 +114,37 @@ async def test_session_closed_records_usage_without_regressing_submitted_status(
     status_sql, _ = executed[1]
     assert "status in ('ready','preparing','recording')" in status_sql
     assert "submitted" not in status_sql and "processing" not in status_sql
+
+@pytest.mark.asyncio
+async def test_event_store_skips_intermediate_events_and_reuses_connection(monkeypatch) -> None:
+    connections = 0
+    executed = []
+
+    class TrackingDB:
+        async def execute(self, sql, *args):
+            executed.append(sql)
+
+        async def close(self):
+            return None
+
+    async def fake_connection():
+        nonlocal connections
+        connections += 1
+        return TrackingDB()
+
+    monkeypatch.setattr(realtime_module, "connection", fake_connection)
+    store = RealtimeEventStore(uuid4(), uuid4())
+    try:
+        await store.persist({"action": "input.transcript.updated", "data": {"text": "partial", "turn": 1}})
+        await store.persist({"action": "response.audio.context", "data": {"run_id": "r", "turn_id": "t", "chunk_id": "c"}})
+        await store.persist({"action": "input.transcript.done", "data": {"text": "final", "turn": 1, "turn_id": "t1"}})
+        await store.persist({"action": "session.closed", "data": {"usage": {"audio_duration_ms": 500}}})
+    finally:
+        store.task.cancel()
+        await asyncio.gather(store.task, return_exceptions=True)
+        await store.close()
+    assert connections == 1
+    assert len(executed) == 3
+    assert "insert into public.turns" in executed[0]
+    assert "insert into public.usage_events" in executed[1]
+    assert "update public.practice_sessions" in executed[2]

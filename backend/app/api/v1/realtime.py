@@ -33,19 +33,36 @@ class RealtimeEventStore:
         self.session_id = session_id
         self.user_id = user_id
         self.queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=256)
+        self.db = None
         self.task = asyncio.create_task(self.flush())
 
     async def enqueue(self, event: dict) -> None:
         await self.queue.put(event)
 
+    async def _db(self):
+        if self.db is None:
+            self.db = await connection()
+        return self.db
+
+    async def close(self) -> None:
+        if self.db is not None:
+            try:
+                await self.db.close()
+            finally:
+                self.db = None
+
     async def persist(self, event: dict) -> None:
         action = event.get("action")
         data = event.get("data", {})
-        db = await connection()
+        # Intermediate transcript updates are overwritten by the following done/revised event.
+        # Skipping them keeps the event queue small so session.closed usage is never dropped.
+        if action in {"input.transcript.updated", "output.transcript.updated", "response.audio.context", "response.audio.started", "response.audio.done", "response.created", "response.ended", "input.speech.started", "input.speech.stopped", "input.completed"}:
+            return
+        db = await self._db()
         try:
             if action == "session_attached":
                 await db.execute("update public.practice_sessions set provider_session_id=$1,updated_at=now() where id=$2 and user_id=$3", data.get("session_id"), self.session_id, self.user_id)
-            elif action in {"input.transcript.updated", "input.transcript.done", "output.transcript.updated", "output.transcript.done", "input.transcript.revised", "output.transcript.revised"}:
+            elif action in {"input.transcript.done", "output.transcript.done", "input.transcript.revised", "output.transcript.revised"}:
                 role = "user" if action.startswith("input") else "assistant"
                 seq = int(data.get("turn", data.get("seq", 0)) or 0)
                 revision = int(data.get("revision", 0) or 0)
@@ -63,8 +80,9 @@ class RealtimeEventStore:
                     self.user_id, self.session_id, usage.get("audio_duration_ms", 0), json.dumps(usage),
                 )
                 await db.execute("update public.practice_sessions set status='ready',updated_at=now() where id=$1 and user_id=$2 and status in ('ready','preparing','recording')", self.session_id, self.user_id)
-        finally:
-            await db.close()
+        except Exception:
+            await self.close()
+            raise
 
     async def flush(self) -> None:
         while True:
@@ -77,7 +95,7 @@ class RealtimeEventStore:
                 self.queue.task_done()
 
     async def drain(self) -> None:
-        await asyncio.wait_for(self.queue.join(), timeout=5)
+        await asyncio.wait_for(self.queue.join(), timeout=10)
 
 @router.post("/sessions/{session_id}/realtime-ticket", response_model=None, status_code=201)
 async def create_realtime_ticket(session_id: UUID, current_user: CurrentUserDep) -> dict:
@@ -138,6 +156,7 @@ async def realtime(websocket: WebSocket, session_id: UUID, ticket: str):
             pass
         store.task.cancel()
         await asyncio.gather(store.task, return_exceptions=True)
+        await store.close()
         await release_active(redis, user_id)
         if websocket.client_state.name != "DISCONNECTED":
             await websocket.close()

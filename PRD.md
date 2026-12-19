@@ -1476,13 +1476,13 @@ async def realtime(websocket: WebSocket, session_id: UUID, ticket: str):
 `on_event` 负责：
 
 - `session_attached`：保存 provider_session_id；
-- `input.transcript.updated/done/revised`：更新 / 确认 / 修订用户 Turn；
-- `output.transcript.*`：保存助手文本；
+- `input.transcript.done/revised`、`output.transcript.done/revised`：保存 / 修订用户与助手 Turn；中间态 `*.transcript.updated` 不入库（会被随后的 done/revised 覆盖），避免高频事件挤占持久化队列；
+- `response.audio.started/context/done`、`response.created/ended`、`input.speech.started/stopped`、`input.completed` 为瞬态事件，不写库；
 - `response.audio.stop/interrupted`：只记录事件，真正清播放队列在浏览器执行；
 - `session.closed`：保存 usage 并结束用量核算；
 - 任何事件均不写 API Key、完整音频或长期 JWT 到日志。
 
-FastAPI 端点在 `accept()` 前消费 ticket，之后调用 `relay_realtime`；关闭时发送 `session.close` 并最多等待 5 秒 `session.closed`，最后释放连接。生产实现应限制每用户 1 条实时连接、每次练习 20 分钟，并在断线时按 MOSS 规则恢复 provider_session_id。
+持久化队列由单个后台任务消费，复用一个会话级数据库连接（出错即关闭并在下次重建，结束时释放），避免逐事件新建连接导致 `session.closed` 晚到被丢弃。FastAPI 端点在 `accept()` 前消费 ticket，之后调用 `relay_realtime`；关闭时发送 `session.close` 并最多等待 10 秒 `session.closed`，最后释放连接。生产实现应限制每用户 1 条实时连接、每次练习 20 分钟，并在断线时按 MOSS 规则恢复 provider_session_id。
 
 ### 11.5 DeepSeek JSON 分析与校验
 
@@ -2064,7 +2064,7 @@ ws.onmessage = (event) => {
 }
 ```
 
-生产端还需把每个 turn 的 `done` 与 `revised` 同步到本地状态，收到 `response.interrupted` 清理进行中的 UI，收到 `session.closed` 才进入最终收尾。AI 音频下行速率与数据库写入解耦：持久化事件放有界队列，不能让一次慢 SQL 卡住播放。
+生产端还需把每个 turn 的 `done` 与 `revised` 同步到本地状态，收到 `response.interrupted` 清理进行中的 UI，收到 `session.closed` 才进入最终收尾。AI 音频下行速率与数据库写入解耦：持久化事件放有界队列，不能让一次慢 SQL 卡住播放。`PcmPlayer.markDone` 收到的 `run_id/turn_id` 若不在当前播放/已完成队列中而仍有活动队列（上游 done 与 audio context 的 turn 键不一致），则把全部活动队列各收尾一次并发出对应 `playback.completed`，不重复触发完成回执。
 
 ### 13.5 官网、路由与滚动增强实施骨架
 
@@ -2193,6 +2193,7 @@ export default defineConfig({
 - 多实例 API 可扩容，但同一会话重连不依赖进程内存；worker 使用条件更新和唯一 job ID 防重复。
 - 每日清理过期音频、每小时对账卡住任务；Supabase PITR / 备份策略按实际套餐确认并做恢复演练。
 - 分析失败重新入队时，在事务内将 `transcribed` 响应恢复为 `submitted` 并延长尝试预算以生成新的 attempt 执行 ID，避免任务卡在 processing；实时 `session.closed` 只允许把 `ready/preparing/recording` 回到 `ready`，不得回退 `submitted/processing` 等状态。
+- 实时事件持久化跳过被覆盖的 `*.transcript.updated` 与瞬态音频/语音事件，复用会话级数据库连接并在退出时关闭；关闭等待 `session.closed` 的排空上限为 10 秒，避免慢 SQL/连接抖动导致 usage 事件被取消而漏记。
 
 ### 14.3 安全与合规
 
@@ -2434,4 +2435,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.48 | 2026-12-19 | 修复/健壮性 | 全局错误与网络兜底：API 请求 30 秒超时与可行动网络错误映射，保留 problem 状态/错误码；App 增加 `onErrorCaptured` + `router.onError` 可重试兜底页与离线顶部提示；补客户端超时/网络/problem/未登录测试 | `frontend/src/api/client.ts`、`frontend/src/App.vue`、`frontend/src/tests/client.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 73 项通过（新增 API client 6 项）；`npm run build` 通过 |
 | v2.49 | 2026-12-19 | 修复/测试 | 修复零准备时间题目被 250ms 自动开录导致开始按钮消失的问题（准备期为 0 时等待显式点击）；上传遇瞬时网络/超时错误自动重试一次，已上传后只重提交；登录/注册/重置增加 20 秒超时避免按钮永久“正在验证”；设备检测失败提示不再重复匹配文本；Playwright expect 超时调为 15 秒；新增 `final-ui.spec.ts` 5 项（题库焦点陷阱/Ctrl+K/深链、历史游标与错误重试、报告失败不回退演示与证据高亮、分析读取/任务失败分离、375/390 多路由无横向溢出） | `frontend/src/views/{PracticeView,LoginView,DeviceCheckView}.vue`、`frontend/playwright.config.ts`、`frontend/e2e/final-ui.spec.ts`、`PRD.md`、`docs/progress.md` | 新增 5 项 Playwright 通过；此前失败的麦克风拒绝、guided 重录、Interview 多子题单项复测通过；`npm run build` 与 Vitest 73 项通过 |
 | v2.50 | 2026-12-19 | 修复/后端 | 修复分析失败重试卡住：`retry-analysis` 事务内恢复 `transcribed` 响应为 `submitted` 并延长 `max_attempts` 生成新 attempt ID，缺 job 返回 409；实时 `session.closed` 仅将 active 状态回写 `ready`，防止回退 `submitted/processing`；补两项后端回归测试 | `backend/app/api/v1/{reports,realtime}.py`、`backend/tests/{test_reports,test_realtime_contract}.py`、`PRD.md`、`docs/progress.md` | 后端 pytest **53 passed**（51 + 2 项新增）；未改评分规则、RLS 或契约字段 |
+| v2.51 | 2026-12-19 | 修复/实时 | 实时事件持久化：跳过中间态 `*.transcript.updated` 与瞬态音频/语音事件，复用会话级数据库连接并在退出时关闭，`drain` 上限 5s→10s，防止 `session.closed` usage 被慢连接/队列积压丢弃；`PcmPlayer.markDone` 对未知 turn 键且存在活动队列时统一收尾所有活动队列一次 | `backend/app/api/v1/realtime.py`、`backend/tests/test_realtime_contract.py`、`frontend/src/audio/PcmPlayer.ts`、`frontend/src/tests/pcmPlayer.test.ts`、`PRD.md`、`docs/progress.md` | 后端 pytest **54 passed**、前端 Vitest **74 passed**、`npm run build` 通过（1,290.53 kB）；修复依据为 2026-12-19 真实 MOSS 会话 2/3 的 usage 未落库与 `playback.completed` 为 0 的现场证据，MOSS 3 次额度已用尽故修复后未再跑真实会话 |
 

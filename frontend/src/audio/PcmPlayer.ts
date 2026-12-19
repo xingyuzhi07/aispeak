@@ -52,6 +52,12 @@ export class PcmPlayer {
 
   markDone(ref: { run_id: string; turn_id: string }) {
     const key = this.key(ref.run_id, ref.turn_id)
+    // Some provider events may identify the done signal with a different turn key than
+    // the audio contexts; only when the key is unknown do we close out every active queue.
+    if (!this.playing.has(key) && !this.completedMs.has(key) && this.playing.size > 0) {
+      for (const activeKey of this.playing.keys()) this.done.add(activeKey)
+      return
+    }
     this.done.add(key)
     this.completeIfPlayed(key, ref)
   }
