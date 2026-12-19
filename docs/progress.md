@@ -407,3 +407,10 @@
 - 官网：清除遗留冷灰色并全部迁移暖色令牌；提升小字号与对比度（accent 标题改深暖色、次级文字改可读色）、导航/菜单/FAQ/CTA 触摸目标；FAQ 隐私口径区分本地演示与真实服务；FAQ 按钮补 `aria-controls`。
 - 历史页：筛选无匹配但仍有下一页时仍显示“加载更多”并提示；移动端不再隐藏“基于已加载的真实报告”说明（统计改为明确已加载口径）。
 - 验证：Vitest 67 项通过（新增 `profile.test.ts` 5、`exportText.test.ts` 2、`me.test.ts` 1），`npm run build` 通过；Edge 官网五宽度 Playwright 回归 5 项通过且无横向溢出。真实导出/删除账号/热力图真实展示待真实 UI 验收。下一步：全局错误兜底与 E2E 回归，然后进入真实付费验收。
+
+## 最终版收口 11：全局错误兜底与 API 超时（2026-12-19）
+
+- `api/client.ts`：增加 30 秒 `AbortController` 超时并合并外部 signal；网络失败映射为“无法连接服务，请检查网络或稍后重试”、超时映射为“请求超时”；非 2xx 保留 `detail` 与 problem 字段（`status`/`code`/`retryable`），非 JSON 错误体给出可读 HTTP 状态；未登录仍快速抛 `UNAUTHENTICATED`。
+- `App.vue`：`onErrorCaptured` 与 `router.onError` 展示可重试兜底页（不白屏），监听 `online/offline` 显示/隐藏顶部离线提示；不打印异常中的敏感内容。
+- 新增 `tests/client.test.ts` 6 项：JSON/204、网络失败、problem 字段保留、非 JSON 503、未登录不发请求、30 秒超时中止。
+- 验证：Vitest 73 项通过，`npm run build` 通过。下一步：补齐 E2E（离线/移动端/焦点/历史分页/错误重试），再执行真实 UI 与受控付费调用。
