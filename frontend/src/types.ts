@@ -47,6 +47,9 @@ export interface HistoryItem {
   score: string
   status: '已完成' | '分析中'
   retry?: boolean
+  reportId?: string
+  sessionId?: string
+  recordingDeleted?: boolean
 }
 
 export type FavoriteType = 'question' | 'report' | 'expression' | (string & {})

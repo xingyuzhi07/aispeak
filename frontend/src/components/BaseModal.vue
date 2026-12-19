@@ -80,8 +80,9 @@ watch(() => props.open, async (open) => {
       locked = true
     }
     await nextTick()
+    const preferred = dialog.value?.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)')
     const focusable = focusableElements()
-    ;(focusable[0] ?? dialog.value)?.focus()
+    ;(preferred ?? focusable[0] ?? dialog.value)?.focus()
   } else {
     release()
   }

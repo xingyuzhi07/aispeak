@@ -331,13 +331,13 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | ID | 需求 | 验收 |
 |---|---|---|
 | RPT-1 | 分考试和题型输出合法结构 | 不输出旧托福三维官方分；不单题伪造 section band |
-| RPT-2 | 每个关键反馈含原文证据 | evidence 能在最终转写中定位；找不到则不展示该断言 |
+| RPT-2 | 每个关键反馈含原文证据 | evidence 能在最终转写中定位；找不到则不展示该断言；报告页在完整转写中按原文片段高亮亮点与改进证据（普通文本分段渲染，不使用 `v-html`，跨子题换行按空白归一匹配） |
 | RPT-3 | 最多 3 个优先问题 + 1 个亮点 | 每项含原因、修改示例、下一步动作 |
 | RPT-4 | 改进示例保持用户原意 | 不把范文背诵当唯一答案，不替用户编造经历 |
 | RPT-5 | 教学依据可引用 | citation_id 必须来自本次检索集合，无依据则降低措辞或不引用 |
 | RPT-6 | 异步报告可离开再回来 | processing / failed / completed 状态一致，无需停留原请求 |
 | RPT-7 | 复练对比 | 对比同题型、同维度，标注样本和评分版本变化，不夸大提升 |
-| RPT-8 | 报告可用性反馈 | 1–5 分与可选文本，进入产品质量看板 |
+| RPT-8 | 报告可用性反馈 | 1–5 分与可选文本（≤2000 字），进入产品质量看板；本地演示评分明确标注只记录在页面、不发送服务器，不伪装成功 |
 
 ### 4.5 P1 范围
 
@@ -366,8 +366,8 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | 设备检测 `/device-check` | 权限、输入音量、试听、试录、网络 | 权限拒绝、无设备、无声、格式不支持 |
 | 练习页 `/practice/:sessionId` | 题目、阶段、计时、字幕、录音状态、网络状态、复用的虚拟考官及文字状态 | preparing/listening/speaking/uploading/reconnecting/interrupted；连接异常必须可见；`/practice/new` 未完成设备检测时重定向 `/device-check`，已有 UUID 允许恢复 |
 | 分析页 `/analysis/:sessionId` | 当前阶段、可离开提示、失败重试 | 不做虚假百分比；只显示真实阶段 |
-| 报告页 `/report/:reportId` | 表现摘要、证据反馈、改写、引用、复练、收藏、免责声明 | unscorable、部分结果、版本过旧 |
-| 历史 / 对比 `/history` | 筛选、同版本趋势、复练对比 | 样本不足时不给趋势结论；真实记录来自 `GET /reports`，本地演示明确分区，读取失败不替换为演示数据 |
+| 报告页 `/report/:reportId` | 表现摘要、证据反馈、改写、引用、复练、收藏、免责声明；转写内高亮证据；真实报告可确认后删除本次录音并展示删除中/失败/成功状态；真实报告缺字段时显示空态，不回填演示数值 | unscorable、部分结果、版本过旧；真实读取失败显示错误与重试，不用演示内容替代；本地演示明确禁用录音删除并说明 |
+| 历史 / 对比 `/history` | 筛选、同版本趋势、复练对比；真实记录按 `next_cursor` 加载更多；真实行支持确认删除录音；真实与演示明确分区 | 样本不足时不给趋势结论；真实记录来自 `GET /reports`，本地演示明确分区，读取失败不替换为演示数据并提供重试；演示记录禁用录音删除并说明 |
 | 个人中心 `/profile` | 按 §5.8 顺序展示个人信息、年度练习热力图、我的收藏、系统设置、帮助反馈 | 本地数据损坏可恢复；无练习显示 0，不伪造今日活动；删除进度与失败可追踪 |
 
 本地前端演示登录契约如下，不改动 §4.1 的生产 Supabase Auth 与服务端安全要求：
@@ -2422,4 +2422,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.38 | 2026-12-19 | 清理 | 清理未引用的 Vite 脚手架组件与示例资源，`.gitignore` 忽略旧依赖目录与音频临时文件，前端 README 指向根 README | `.gitignore`、`frontend/README.md`、删除 `frontend/src/components/HelloWorld.vue`、`frontend/src/assets/*`、`frontend/public/icons.svg` | 全局引用检索确认无残留；前端 31 项 Vitest 与构建通过；未触碰 `node_modules_old/` |
 | v2.39 | 2026-12-19 | 功能/隐私 | 收藏、反馈、活动与头像本地数据按规范化邮箱隔离；旧版全局收藏/反馈/活动 v2 与 v1 平滑迁移到首个登录邮箱；未登录不展示不写入，退出隐藏、同邮箱重登恢复 | `frontend/src/lib/localActor.ts`、`frontend/src/stores/{favorites,feedback,activity,auth}.ts`、`frontend/src/tests/{localStores,activity,avatar}.test.ts`、`frontend/src/components/{FavoriteCollection,PracticeHeatmap}.vue`、`frontend/src/views/ProfileView.vue`、`PRD.md`、`docs/progress.md` | Vitest 38 项通过（新增跨邮箱隔离与旧键迁移用例）；`npm run build` 通过；PRD §5.5/§5.7/§5.8 已同步邮箱隔离与迁移规则 |
 | v2.40 | 2026-12-19 | 样式/组件 | 收敛 `style.css` 设计令牌（表面、文字、品牌、语义状态、边框、阴影、圆角、间距、字号、动效、层级、热力图色阶），统一按钮/图标按钮/提示样式与 44px 触摸目标；新增可访问 `BaseModal`（焦点陷阱/Esc/焦点返回/滚动锁定）与 `StateNotice` 状态提示组件 | `frontend/src/style.css`、`frontend/src/components/BaseModal.vue`、`frontend/src/components/StateNotice.vue`、`PRD.md`、`docs/progress.md` | Vitest 38 项与 `npm run build` 通过；保留既有暖色视觉与全部现有类名 |
+| v2.41 | 2026-12-19 | 功能/修复 | 报告与历史接入真实录音删除（二次确认、加载/删除中/失败重试/成功状态、多子题多段录音、本地演示禁用说明）；报告转写按原文高亮亮点/改进证据（普通文本分段、跨子题空白归一）；真实报告缺字段不再回填演示数值，发音/音素未评估动态展示；新增可选评价说明与演示评分诚实提示；真实历史支持 cursor 加载更多、空/错态重试与行级删除 | `frontend/src/lib/{evidence,recordings}.ts`、`frontend/src/views/{ReportView,HistoryView}.vue`、`frontend/src/api/practice.ts`、`frontend/src/types.ts`、`frontend/src/data/mock.ts`、`frontend/src/tests/{evidence,recordings,reports}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 49 项通过（新增证据分段/录音删除/报告分页 API 用例）；`npm run build` 通过；修复真实报告 `dimensions=[]` 时曾显示演示 6.0/5.5 的假数据泄漏 |
 

@@ -146,6 +146,7 @@ export const history: HistoryItem[] = [
     focus: '流利度与连贯性',
     score: 'FC 6.0',
     status: '已完成',
+    reportId: 'demo-report',
   },
   {
     id: 'retry-01',
@@ -161,6 +162,7 @@ export const history: HistoryItem[] = [
     score: 'FC 5.5',
     status: '已完成',
     retry: true,
+    reportId: 'demo-report',
   },
   {
     id: 'report-02',
@@ -175,6 +177,7 @@ export const history: HistoryItem[] = [
     focus: '切题展开',
     score: 'Raw 4.0',
     status: '已完成',
+    reportId: 'demo-report',
   },
   {
     id: 'report-03',
@@ -189,6 +192,7 @@ export const history: HistoryItem[] = [
     focus: '词汇资源',
     score: 'LR 6.0',
     status: '已完成',
+    reportId: 'demo-report',
   },
 ]
 

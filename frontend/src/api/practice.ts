@@ -61,8 +61,9 @@ export type PracticeQuota = {
 
 export type PracticeReportListItem = PracticeReport & { mode: PracticeMode; retry_of_session_id: string | null }
 
-export function fetchReports() {
-  return api<{ reports: PracticeReportListItem[]; next_cursor: string | null }>('/reports')
+export function fetchReports(cursor?: string) {
+  const suffix = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
+  return api<{ reports: PracticeReportListItem[]; next_cursor: string | null }>(`/reports${suffix}`)
 }
 
 export function getPracticeQuota() {
