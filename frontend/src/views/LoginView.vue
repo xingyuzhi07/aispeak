@@ -18,7 +18,7 @@ const resetSent = ref(false)
 const resetNotice = ref('')
 const submitting = ref(false)
 const authError = ref('')
-const authNotice = ref('')
+const authNotice = ref(route.query.notice === 'deleted' ? '账号与录音已删除，旧登录令牌已失效；本机演示收藏与活动数据不会自动清除。' : '')
 const privacyOpen = ref(false)
 
 const title = computed(() => view.value === 'login' ? '欢迎回来，继续开口' : view.value === 'register' ? '从第一次有效练习开始' : '找回你的账号')
@@ -52,6 +52,9 @@ watch(() => route.query.mode, (mode) => {
   if (mode === 'register') {
     setView('register')
   }
+})
+watch(() => route.query.notice, (notice) => {
+  if (notice === 'deleted') authNotice.value = '账号与录音已删除，旧登录令牌已失效；本机演示收藏与活动数据不会自动清除。'
 })
 void auth.initialize()
 

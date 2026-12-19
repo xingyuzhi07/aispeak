@@ -260,7 +260,8 @@ onMounted(async () => {
       <StateNotice v-else-if="loadError" class="history-empty-state" tone="danger" centered title="暂时无法读取真实记录" :message="loadError">
         <template #actions><button type="button" class="button button--primary" @click="loadFirstPage"><RefreshCw :size="16" /> 重试读取</button></template>
       </StateNotice>
-      <div v-else-if="filtered.length" class="history-table-wrap">
+      <template v-else>
+      <div v-if="filtered.length" class="history-table-wrap">
         <table class="history-table">
           <caption class="sr-only">练习记录列表，包含考试、题型、模式、时长、重点维度、练习估计与状态</caption>
           <thead><tr><th>练习内容</th><th>模式与时长</th><th>重点维度</th><th>练习估计</th><th>状态</th><th><span class="sr-only">操作</span></th></tr></thead>
@@ -282,19 +283,20 @@ onMounted(async () => {
             </tr>
           </tbody>
         </table>
-        <div v-if="isReal && (nextCursor || loadMoreError)" class="history-more">
-          <StateNotice v-if="loadMoreError" tone="warning" inline class="load-more-error" :message="loadMoreError">
-            <template #actions><button type="button" class="button button--secondary button--small" :disabled="loadingMore" @click="loadMore">重试</button></template>
-          </StateNotice>
-          <button v-else type="button" class="button button--secondary" :disabled="loadingMore" @click="loadMore"><LoaderCircle v-if="loadingMore" :size="15" class="spin" />{{ loadingMore ? '正在加载更多…' : '加载更多记录' }}</button>
-        </div>
       </div>
-      <StateNotice v-else-if="items.length" class="history-empty-state" tone="neutral" centered title="没有找到相关记录" message="换一个关键词或清除筛选再试试。">
+      <div v-if="isReal && (nextCursor || loadMoreError)" class="history-more">
+        <StateNotice v-if="loadMoreError" tone="warning" inline class="load-more-error" :message="loadMoreError">
+          <template #actions><button type="button" class="button button--secondary button--small" :disabled="loadingMore" @click="loadMore">重试</button></template>
+        </StateNotice>
+        <button v-else type="button" class="button button--secondary" :disabled="loadingMore" @click="loadMore"><LoaderCircle v-if="loadingMore" :size="15" class="spin" />{{ loadingMore ? '正在加载更多…' : '加载更多记录' }}</button>
+      </div>
+      <StateNotice v-if="!filtered.length && items.length" class="history-empty-state" tone="neutral" centered title="当前已加载记录中没有匹配项" :message="hasMore ? '还有更多真实记录尚未加载，可继续加载后再筛选，或清除筛选条件。' : '换一个关键词或清除筛选再试试。'">
         <template #actions><button type="button" class="button button--secondary button--small" @click="resetFilters">清除筛选</button></template>
       </StateNotice>
-      <StateNotice v-else class="history-empty-state" tone="neutral" centered title="还没有真实练习记录" message="完成第一次练习并生成报告后，会出现在这里；本机演示记录不会混入真实账号。">
+      <StateNotice v-if="!filtered.length && !items.length" class="history-empty-state" tone="neutral" centered title="还没有真实练习记录" message="完成第一次练习并生成报告后，会出现在这里；本机演示记录不会混入真实账号。">
         <template #actions><RouterLink to="/questions" class="button button--primary">开始新练习 <ArrowRight :size="15" /></RouterLink></template>
       </StateNotice>
+      </template>
     </section>
 
     <p class="history-footnote"><CircleAlert :size="13" /> 趋势只在同题型、同维度、同评分版本下比较；样本不足时不会给出提升结论。{{ isReal ? '真实记录可逐条提前删除录音，文本报告继续保留。' : '演示记录不含真实录音，录音删除仅在真实账号记录中可用。' }}</p>
@@ -428,14 +430,14 @@ onMounted(async () => {
 .delete-dialog > p { margin-top: 9px; color: var(--text-soft); font-size: var(--text-xs); line-height: 1.8; overflow-wrap: anywhere; }
 .delete-dialog__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 23px; }
 .delete-dialog__actions > :only-child { grid-column: 1 / -1; }
-@media (max-width: 1100px) { .history-stats { grid-template-columns: repeat(3, 1fr); } .history-stats__note { display: none !important; } .compare-content { grid-template-columns: 1fr; } .history-list-heading { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 1100px) { .history-stats { grid-template-columns: repeat(2, 1fr); } .history-stats__note { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--line); } .compare-content { grid-template-columns: 1fr; } .history-list-heading { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 650px) {
   .page-heading-row { align-items: flex-start; flex-direction: column; }
   .page-heading-row > .button { display: none; }
   .history-stats { grid-template-columns: 1fr 1fr; }
   .history-stats > div { padding: 16px; }
   .history-stats > div:nth-child(3) { display: none; }
-  .history-stats > div:nth-child(3) { border-left: 0; }
+  .history-stats__note { grid-column: 1 / -1; }
   .compare-panel { padding: 20px 16px; }
   .compare-panel__heading > .button { display: none; }
   .compare-attempts { gap: 7px; }

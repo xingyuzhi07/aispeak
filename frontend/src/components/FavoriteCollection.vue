@@ -59,12 +59,12 @@ function formatDate(timestamp: number) {
   <section class="favorites-section" aria-labelledby="favorites-title">
     <div class="favorites-heading"><div><p class="eyebrow">MY COLLECTION</p><h2 id="favorites-title">我的收藏</h2><p>本机演示收藏，按当前登录邮箱隔离保存，刷新后保留；不云同步。</p></div><span>{{ favorites.favorites.length }} 项</span></div>
     <p v-if="favorites.storageWarning" class="favorites-warning" role="status">{{ favorites.storageWarning }}</p>
-    <div class="favorite-tabs" role="tablist" aria-label="收藏类型"><button v-for="tab in tabs" :key="tab.value" role="tab" :aria-selected="activeType === tab.value" :class="{ 'is-active': activeType === tab.value }" @click="setActiveType(tab.value)">{{ tab.label }} <span>{{ count(tab.value) }}</span></button></div>
+    <div class="favorite-tabs" role="tablist" aria-label="收藏类型"><button v-for="tab in tabs" :key="tab.value" type="button" role="tab" :aria-selected="activeType === tab.value" :class="{ 'is-active': activeType === tab.value }" @click="setActiveType(tab.value)">{{ tab.label }} <span>{{ count(tab.value) }}</span></button></div>
     <div v-if="items.length" class="favorite-list">
       <article v-for="item in items" :key="item.id" class="favorite-row">
         <span class="favorite-type-icon"><component :is="typeIcon(item.type)" :size="19" /></span>
         <div class="favorite-content"><span class="favorite-type-badge">{{ typeNames[item.type] || item.type }}</span><h3>{{ item.title }}</h3><p>{{ item.subtitle }}</p><small>收藏于 {{ formatDate(item.createdAt) }} · 本机演示</small></div>
-        <div class="favorite-actions"><button class="button button--secondary button--small" @click="openItem(item.id)">{{ item.type === 'question' ? '开始练习' : '查看' }} <ArrowRight :size="14" /></button><button class="icon-button" :aria-label="`取消收藏：${item.title}`" @click="favorites.removeFavorite(item.id)"><Trash2 :size="15" /></button></div>
+        <div class="favorite-actions"><button type="button" class="button button--secondary button--small" @click="openItem(item.id)">{{ item.type === 'question' ? '开始练习' : '查看' }} <ArrowRight :size="14" /></button><button type="button" class="icon-button" :aria-label="`取消收藏：${item.title}`" @click="favorites.removeFavorite(item.id)"><Trash2 :size="15" /></button></div>
       </article>
     </div>
     <div v-else class="favorite-empty"><span><Star :size="23" /></span><h3>{{ emptyCopy.title }}</h3><p>{{ emptyCopy.text }}</p><RouterLink :to="emptyCopy.route" class="button button--secondary button--small">{{ emptyCopy.action }} <ArrowRight :size="14" /></RouterLink></div>
@@ -72,28 +72,28 @@ function formatDate(timestamp: number) {
 </template>
 
 <style scoped>
-.favorites-section { padding: 27px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.favorites-section { padding: 27px; border: 1px solid var(--line); border-radius: var(--radius-2xl); background: var(--surface); }
 .favorites-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .favorites-heading h2 { margin-top: 6px; font-size: 20px; }
-.favorites-heading p:not(.eyebrow) { margin-top: 6px; color: var(--muted); font-size: 12px; }
-.favorites-heading > span { padding: 4px 8px; border-radius: 99px; color: var(--text-soft); background: var(--canvas); font-size: 11px; }
-.favorites-warning { margin-top: 12px; padding: 9px 11px; border-radius: 8px; color: var(--warning); background: #fff5df; font-size: 11px; line-height: 1.7; }
+.favorites-heading p:not(.eyebrow) { margin-top: 6px; color: var(--muted); font-size: var(--text-xs); }
+.favorites-heading > span { padding: 4px 8px; border-radius: var(--radius-pill); color: var(--text-soft); background: var(--canvas); font-size: var(--text-2xs); }
+.favorites-warning { margin-top: 12px; padding: 9px 11px; border-radius: var(--radius-md); color: var(--warning); background: var(--warning-soft-2); font-size: var(--text-2xs); line-height: 1.7; }
 .favorite-tabs { display: flex; gap: 7px; margin-top: 22px; padding-bottom: 17px; border-bottom: 1px solid var(--line); }
-.favorite-tabs button { display: inline-flex; align-items: center; gap: 5px; padding: 8px 13px; border: 1px solid transparent; border-radius: 8px; color: var(--text-soft); background: transparent; font-size: 12px; cursor: pointer; }
-.favorite-tabs button span { color: var(--muted); font-size: 10px; }
-.favorite-tabs button.is-active { color: var(--forest); border-color: #b9d9c4; background: var(--mint); font-weight: 650; }
+.favorite-tabs button { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; padding: 8px 14px; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text-soft); background: transparent; font-size: var(--text-xs); cursor: pointer; }
+.favorite-tabs button span { color: var(--muted); font-size: var(--text-2xs); }
+.favorite-tabs button.is-active { color: var(--forest); border-color: var(--mint-line-strong); background: var(--mint); font-weight: 650; }
 .favorite-list { display: grid; }
 .favorite-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 19px 0; border-bottom: 1px solid var(--line-soft); }
 .favorite-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.favorite-type-icon { display: inline-flex; padding: 11px; border-radius: 10px; color: var(--forest); background: var(--mint); }
-.favorite-type-badge { display: inline-block; margin-bottom: 5px; padding: 3px 6px; border-radius: 4px; color: var(--accent-dark); background: var(--accent-soft); font-size: 9px; }
-.favorite-content h3 { font-size: 13px; line-height: 1.6; }
-.favorite-content p { margin-top: 5px; color: var(--text-soft); font-size: 11px; line-height: 1.6; }
-.favorite-content small { display: block; margin-top: 6px; color: var(--muted); font-size: 10px; }
+.favorite-type-icon { display: inline-flex; padding: 11px; border-radius: var(--radius-lg); color: var(--forest); background: var(--mint); }
+.favorite-type-badge { display: inline-block; margin-bottom: 5px; padding: 3px 6px; border-radius: 4px; color: var(--accent-dark); background: var(--accent-soft); font-size: var(--text-2xs); }
+.favorite-content h3 { font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.favorite-content p { margin-top: 5px; color: var(--text-soft); font-size: var(--text-2xs); line-height: 1.6; }
+.favorite-content small { display: block; margin-top: 6px; color: var(--muted); font-size: var(--text-2xs); }
 .favorite-actions { display: flex; align-items: center; gap: 7px; }
 .favorite-empty { padding: 38px 15px 20px; text-align: center; }
-.favorite-empty > span { display: inline-flex; padding: 13px; border-radius: 50%; color: #8a5a20; background: #fff3d4; }
-.favorite-empty h3 { margin-top: 14px; font-size: 15px; }
-.favorite-empty p { margin: 7px auto 17px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.favorite-empty > span { display: inline-flex; padding: 13px; border-radius: 50%; color: var(--star-ink); background: var(--star-bg); }
+.favorite-empty h3 { margin-top: 14px; font-size: var(--text-md); }
+.favorite-empty p { margin: 7px auto 17px; color: var(--muted); font-size: var(--text-xs); line-height: 1.7; }
 @media (max-width: 620px) { .favorites-section { padding: 21px 16px; } .favorite-tabs { overflow-x: auto; } .favorite-tabs button { flex: 0 0 auto; } .favorite-row { grid-template-columns: auto 1fr; } .favorite-actions { grid-column: 2; } }
 </style>

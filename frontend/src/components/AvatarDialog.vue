@@ -37,6 +37,17 @@ function defaultForUser(): AvatarValue {
 function emitClose() {
   emit('close')
 }
+function setTab(tab: 'preset' | 'custom') {
+  activeTab.value = tab
+}
+function onTabKeydown(event: KeyboardEvent) {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  activeTab.value = activeTab.value === 'preset' ? 'custom' : 'preset'
+  void nextTick(() => {
+    document.getElementById(activeTab.value === 'preset' ? 'avatar-tab-preset' : 'avatar-tab-custom')?.focus()
+  })
+}
 function selectPreset(presetId: string) {
   draft.value = { kind: 'preset', presetId }
   error.value = ''
@@ -161,12 +172,12 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
             <UserAvatar :avatar="draft" :size="88" />
             <div><p class="eyebrow">MY AVATAR</p><h2 id="avatar-dialog-title">我的头像</h2><p>{{ auth.user?.nickname }} · {{ sourceDescription }}</p></div>
           </div>
-          <div class="avatar-tabs" role="tablist" aria-label="头像来源">
-            <button role="tab" :aria-selected="activeTab === 'preset'" :class="{ 'is-active': activeTab === 'preset' }" @click="activeTab = 'preset'">默认头像</button>
-            <button role="tab" :aria-selected="activeTab === 'custom'" :class="{ 'is-active': activeTab === 'custom' }" @click="activeTab = 'custom'">上传图片</button>
+          <div class="avatar-tabs" role="tablist" aria-label="头像来源" @keydown="onTabKeydown">
+            <button id="avatar-tab-preset" type="button" role="tab" aria-controls="avatar-panel-preset" :tabindex="activeTab === 'preset' ? 0 : -1" :aria-selected="activeTab === 'preset'" :class="{ 'is-active': activeTab === 'preset' }" @click="setTab('preset')">默认头像</button>
+            <button id="avatar-tab-custom" type="button" role="tab" aria-controls="avatar-panel-custom" :tabindex="activeTab === 'custom' ? 0 : -1" :aria-selected="activeTab === 'custom'" :class="{ 'is-active': activeTab === 'custom' }" @click="setTab('custom')">上传图片</button>
           </div>
 
-          <div v-if="activeTab === 'preset'" class="avatar-panel" role="tabpanel" aria-label="默认头像">
+          <div v-if="activeTab === 'preset'" id="avatar-panel-preset" class="avatar-panel" role="tabpanel" aria-labelledby="avatar-tab-preset">
             <div class="avatar-preset-grid">
               <button v-for="preset in avatarPresets" :key="preset.id" class="avatar-preset" :class="{ 'is-selected': currentPreset?.id === preset.id }" :aria-label="`选择${preset.name}`" :aria-pressed="currentPreset?.id === preset.id" @click="selectPreset(preset.id)">
                 <UserAvatar :avatar="{ kind: 'preset', presetId: preset.id }" :size="64" :aria-label="preset.name" />
@@ -177,7 +188,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
             <button class="random-avatar" @click="randomPreset"><Shuffle :size="15" /> 随机换一个</button>
           </div>
 
-          <div v-else class="avatar-panel upload-panel" role="tabpanel" aria-label="上传图片">
+          <div v-else id="avatar-panel-custom" class="avatar-panel upload-panel" role="tabpanel" aria-labelledby="avatar-tab-custom">
             <input ref="fileInput" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" @change="onFileInput" />
             <button class="avatar-dropzone" :class="{ 'is-dragging': dragging }" :disabled="processing" @click="chooseFile" @dragenter.prevent="dragging = true" @dragover.prevent @dragleave.prevent="dragging = false" @drop.prevent="onDrop">
               <Upload :size="25" />
@@ -203,34 +214,34 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
 </template>
 
 <style scoped>
-.avatar-modal-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(42,38,34,.45); backdrop-filter: blur(5px); }
-.avatar-dialog { position: relative; width: min(100%, 650px); max-height: min(90dvh, 790px); overflow-y: auto; padding: 30px; border: 1px solid rgba(255,255,255,.7); border-radius: 22px; background: var(--surface); box-shadow: 0 28px 90px rgba(42,38,34,.24); }
+.avatar-modal-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--overlay); backdrop-filter: blur(5px); }
+.avatar-dialog { position: relative; width: min(100%, 650px); max-height: min(90dvh, 790px); overflow-y: auto; padding: 30px; border: 1px solid rgba(255,255,255,.7); border-radius: var(--radius-4xl); background: var(--surface); box-shadow: var(--shadow-modal); }
 .avatar-dialog__close { position: absolute; top: 15px; right: 15px; z-index: 1; }
 .avatar-dialog__preview { display: flex; align-items: center; gap: 18px; padding-right: 35px; }
 .avatar-dialog__preview h2 { margin-top: 5px; font-size: 25px; }
-.avatar-dialog__preview > div > p:last-child { margin-top: 7px; color: var(--text-soft); font-size: 12px; }
-.avatar-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 25px; padding: 4px; border-radius: 11px; background: var(--canvas); }
-.avatar-tabs button { min-height: 41px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; font-size: 13px; cursor: pointer; }
+.avatar-dialog__preview > div > p:last-child { margin-top: 7px; color: var(--text-soft); font-size: var(--text-xs); }
+.avatar-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 25px; padding: 4px; border-radius: var(--radius-xl); background: var(--canvas); }
+.avatar-tabs button { min-height: 44px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; font-size: var(--text-sm); cursor: pointer; }
 .avatar-tabs button.is-active { color: var(--forest); background: var(--surface); box-shadow: 0 2px 9px rgba(75,57,40,.09); font-weight: 650; }
 .avatar-panel { padding-top: 22px; }
 .avatar-preset-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
-.avatar-preset { position: relative; display: flex; align-items: center; flex-direction: column; gap: 8px; padding: 13px 7px 10px; border: 2px solid transparent; border-radius: 14px; color: var(--text-soft); background: var(--canvas); cursor: pointer; transition: transform .18s, border-color .18s, background .18s; }
+.avatar-preset { position: relative; display: flex; align-items: center; flex-direction: column; gap: 8px; padding: 13px 7px 10px; border: 2px solid transparent; border-radius: var(--radius-2xl); color: var(--text-soft); background: var(--canvas); cursor: pointer; transition: transform .18s, border-color .18s, background .18s; }
 .avatar-preset:hover { transform: translateY(-2px) scale(1.025); background: var(--mint-soft); }
 .avatar-preset.is-selected { border-color: var(--forest-light); color: var(--forest); background: var(--mint-soft); }
-.avatar-preset > span { font-size: 11px; }
+.avatar-preset > span { font-size: var(--text-2xs); }
 .avatar-preset > i { position: absolute; top: 7px; right: 7px; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: white; background: var(--forest-light); }
-.random-avatar, .remove-custom { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: 17px; padding: 7px 0; border: 0; color: var(--forest); background: transparent; font-size: 12px; font-weight: 650; cursor: pointer; }
+.random-avatar, .remove-custom { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 12px; padding: 7px 0; border: 0; color: var(--forest); background: transparent; font-size: var(--text-xs); font-weight: 650; cursor: pointer; }
 .random-avatar { width: 100%; }
-.avatar-dropzone { width: 100%; min-height: 155px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 24px; border: 1px dashed #a8bcae; border-radius: 14px; color: var(--forest); background: var(--mint-soft); cursor: pointer; transition: background .18s, border-color .18s; }
+.avatar-dropzone { width: 100%; min-height: 155px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 24px; border: 1px dashed var(--mint-line-strong); border-radius: var(--radius-2xl); color: var(--forest); background: var(--mint-soft); cursor: pointer; transition: background .18s, border-color .18s; }
 .avatar-dropzone.is-dragging { border-color: var(--forest); background: var(--mint); }
-.avatar-dropzone strong { font-size: 13px; }
-.avatar-dropzone span { color: var(--muted); font-size: 11px; }
-.avatar-upload-note, .avatar-upload-success { display: flex; align-items: flex-start; gap: 6px; margin-top: 13px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+.avatar-dropzone strong { font-size: var(--text-sm); }
+.avatar-dropzone span { color: var(--muted); font-size: var(--text-2xs); }
+.avatar-upload-note, .avatar-upload-success { display: flex; align-items: flex-start; gap: 6px; margin-top: 13px; color: var(--muted); font-size: var(--text-2xs); line-height: 1.7; }
 .avatar-upload-note svg, .avatar-upload-success svg { flex: 0 0 auto; margin-top: 2px; }
 .avatar-upload-success { color: var(--success); }
 .remove-custom:disabled { opacity: .45; cursor: not-allowed; }
-.avatar-error { margin-top: 15px; padding: 11px 13px; border-radius: 9px; color: var(--danger); background: #fff0eb; font-size: 12px; line-height: 1.6; }
-.avatar-local-note { margin-top: 19px; color: var(--muted); font-size: 10px; line-height: 1.7; }
+.avatar-error { margin-top: 15px; padding: 11px 13px; border-radius: var(--radius-md); color: var(--danger); background: var(--danger-soft); font-size: var(--text-xs); line-height: 1.6; }
+.avatar-local-note { margin-top: 19px; color: var(--muted); font-size: var(--text-2xs); line-height: 1.7; }
 .avatar-dialog__actions { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 9px; margin-top: 17px; }
 .avatar-modal-enter-active, .avatar-modal-leave-active { transition: opacity .18s; }
 .avatar-modal-enter-active .avatar-dialog, .avatar-modal-leave-active .avatar-dialog { transition: transform .18s, opacity .18s; }
