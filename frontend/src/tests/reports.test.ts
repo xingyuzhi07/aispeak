@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import { deleteRecording, fetchReports } from '../api/practice'
+import { deleteRecording, fetchReports, submitResponse } from '../api/practice'
 
 vi.mock('../api/client', () => ({ api: vi.fn() }))
 
@@ -18,5 +18,14 @@ describe('practice report API wrappers', () => {
     vi.mocked(api).mockResolvedValue(undefined)
     await deleteRecording('rec-123')
     expect(vi.mocked(api)).toHaveBeenCalledWith('/recordings/rec-123', { method: 'DELETE' })
+  })
+
+  it('submits a response idempotently without re-uploading', async () => {
+    vi.mocked(api).mockResolvedValue({ session_id: 's1', status: 'processing', job_id: 'j1' })
+    await submitResponse('resp-1')
+    expect(vi.mocked(api)).toHaveBeenCalledWith('/responses/resp-1/submit', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'resp-1' },
+    })
   })
 })

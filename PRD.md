@@ -316,7 +316,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | ID | 需求 | 验收 |
 |---|---|---|
 | EX-1 | strict / guided 规则由后端快照下发 | 前端不能通过改字段延长 strict 时长 |
-| EX-2 | 准备与作答倒计时、超时自动停止 | 前后端时间偏差可监测；超时只提交已录内容 |
+| EX-2 | 准备与作答倒计时、超时自动停止 | 前后端时间偏差可监测；倒计时基于绝对截止时间校准（后台标签页/节流后恢复不延长考试时间）；超时只提交已录内容 |
 | EX-3 | 实时 PCM 上行与 AI PCM 下行 | 16 kHz 单声道 S16LE 上行；默认 48 kHz 下行按实际协商解码 |
 | EX-4 | 字幕更新、最终确认和修订 | updated 不重复拼接；revised 更新原 turn |
 | EX-5 | 播放、打断和回执 | audio.stop 立即清空对应待播队列并发送 playback.stopped |
@@ -364,7 +364,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | 公开官网 `/` | 产品介绍、核心闭环、使用步骤、题型介绍、FAQ、隐私说明与 CTA；详见 §5.2 | 无 JS / 无 WebGL 仍可阅读；不得显示伪真实用户数据 |
 | 题库 `/questions` | 考试 / 任务 / 话题筛选、模式说明；可承载登录后的继续练习、推荐、最近闭环与额度 | 无结果、内容下架；新用户无历史时给首个任务 |
 | 设备检测 `/device-check` | 权限、输入音量、试听、试录、网络 | 权限拒绝、无设备、无声、格式不支持 |
-| 练习页 `/practice/:sessionId` | 题目、阶段、计时、字幕、录音状态、网络状态、复用的虚拟考官及文字状态 | preparing/listening/speaking/uploading/reconnecting/interrupted；连接异常必须可见；`/practice/new` 未完成设备检测时重定向 `/device-check`，已有 UUID 允许恢复 |
+| 练习页 `/practice/:sessionId` | 题目、阶段、计时、字幕、录音状态、网络状态、复用的虚拟考官及文字状态；多子题显示“第 i / N 题”与分段进度；实时状态区分连接中/已连接/重连中/已降级/已结束/未连接，重连仅在 `session_attached` 后视为成功且最多三次；上传显示真实步骤（本机录音→私有存储→提交任务） | preparing/listening/speaking/uploading/reconnecting/interrupted；连接异常/降级必须可见且虚拟考官不冒充正在倾听或说话；实时字幕明确“不代表已评分”；题目音频失败显示内联错误并可重试；上传在已上传但提交失败时重试只重提交；`/practice/new` 未完成设备检测时重定向 `/device-check`，已有 UUID 允许恢复；卸载后异步续体不得再启动计时、麦克风或 WebSocket |
 | 分析页 `/analysis/:sessionId` | 当前阶段、可离开提示、失败重试 | 不做虚假百分比；只显示真实阶段 |
 | 报告页 `/report/:reportId` | 表现摘要、证据反馈、改写、引用、复练、收藏、免责声明；转写内高亮证据；真实报告可确认后删除本次录音并展示删除中/失败/成功状态；真实报告缺字段时显示空态，不回填演示数值 | unscorable、部分结果、版本过旧；真实读取失败显示错误与重试，不用演示内容替代；本地演示明确禁用录音删除并说明 |
 | 历史 / 对比 `/history` | 筛选、同版本趋势、复练对比；真实记录按 `next_cursor` 加载更多；真实行支持确认删除录音；真实与演示明确分区 | 样本不足时不给趋势结论；真实记录来自 `GET /reports`，本地演示明确分区，读取失败不替换为演示数据并提供重试；演示记录禁用录音删除并说明 |
@@ -2423,4 +2423,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.39 | 2026-12-19 | 功能/隐私 | 收藏、反馈、活动与头像本地数据按规范化邮箱隔离；旧版全局收藏/反馈/活动 v2 与 v1 平滑迁移到首个登录邮箱；未登录不展示不写入，退出隐藏、同邮箱重登恢复 | `frontend/src/lib/localActor.ts`、`frontend/src/stores/{favorites,feedback,activity,auth}.ts`、`frontend/src/tests/{localStores,activity,avatar}.test.ts`、`frontend/src/components/{FavoriteCollection,PracticeHeatmap}.vue`、`frontend/src/views/ProfileView.vue`、`PRD.md`、`docs/progress.md` | Vitest 38 项通过（新增跨邮箱隔离与旧键迁移用例）；`npm run build` 通过；PRD §5.5/§5.7/§5.8 已同步邮箱隔离与迁移规则 |
 | v2.40 | 2026-12-19 | 样式/组件 | 收敛 `style.css` 设计令牌（表面、文字、品牌、语义状态、边框、阴影、圆角、间距、字号、动效、层级、热力图色阶），统一按钮/图标按钮/提示样式与 44px 触摸目标；新增可访问 `BaseModal`（焦点陷阱/Esc/焦点返回/滚动锁定）与 `StateNotice` 状态提示组件 | `frontend/src/style.css`、`frontend/src/components/BaseModal.vue`、`frontend/src/components/StateNotice.vue`、`PRD.md`、`docs/progress.md` | Vitest 38 项与 `npm run build` 通过；保留既有暖色视觉与全部现有类名 |
 | v2.41 | 2026-12-19 | 功能/修复 | 报告与历史接入真实录音删除（二次确认、加载/删除中/失败重试/成功状态、多子题多段录音、本地演示禁用说明）；报告转写按原文高亮亮点/改进证据（普通文本分段、跨子题空白归一）；真实报告缺字段不再回填演示数值，发音/音素未评估动态展示；新增可选评价说明与演示评分诚实提示；真实历史支持 cursor 加载更多、空/错态重试与行级删除 | `frontend/src/lib/{evidence,recordings}.ts`、`frontend/src/views/{ReportView,HistoryView}.vue`、`frontend/src/api/practice.ts`、`frontend/src/types.ts`、`frontend/src/data/mock.ts`、`frontend/src/tests/{evidence,recordings,reports}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 49 项通过（新增证据分段/录音删除/报告分页 API 用例）；`npm run build` 通过；修复真实报告 `dimensions=[]` 时曾显示演示 6.0/5.5 的假数据泄漏 |
+| v2.42 | 2026-12-19 | 功能/修复 | 练习页实时状态机与真实重连上限：等待 `session_attached` 才重置失败计数、连接中/重连/降级/关闭文案与虚拟考官状态一致、`response.audio.done` 回到倾听、字幕按输入/考官分槽替换避免重复、子题重置；绝对截止时间倒计时与超时自动推进；上传分步显示且已上传后重试只重提交；卸载代际守卫与 `startCapture` 资源清理；退出弹窗改用可访问 `BaseModal`；PcmPlayer 打断回执计入已完成分片 | `frontend/src/views/PracticeView.vue`、`frontend/src/components/AvatarScene.vue`、`frontend/src/audio/{realtime,PcmPlayer,startCapture}.ts`、`frontend/src/api/practice.ts`、`frontend/src/style.css`、`frontend/src/tests/{pcmPlayer,realtime,reports}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 54 项通过（新增 waitForAttach、打断 played_audio_ms、submitResponse 用例）；`npm run build` 通过；修复异步握手失败可绕过三次重连上限、字幕重复与子题残留、上传重试撞 `upsert:false` 等隐患 |
 

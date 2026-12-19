@@ -7,11 +7,13 @@ export class PcmPlayer {
   private pendingContext?: AudioRef
   private playing = new Map<string, Playing[]>()
   private done = new Set<string>()
+  private completedMs = new Map<string, number>()
 
   private receipt: (event: object) => void
 
   constructor(receipt: (event: object) => void) {
     this.receipt = receipt
+    if (this.context.state === 'suspended') void this.context.resume().catch(() => undefined)
   }
 
   private key(runId: string, turnId: string) { return `${runId}:${turnId}` }
@@ -39,6 +41,7 @@ export class PcmPlayer {
       if (remaining.length) this.playing.set(key, remaining)
       else this.playing.delete(key)
       if (!item.cancelled) {
+        this.completedMs.set(key, (this.completedMs.get(key) ?? 0) + item.durationMs)
         this.receipt({ action: 'playback.chunk.completed', ...ref })
         this.completeIfPlayed(key, ref)
       }
@@ -58,10 +61,12 @@ export class PcmPlayer {
     const items = this.playing.get(key) ?? []
     const wasDone = this.done.has(key)
     if (!items.length && !wasDone) return
-    const playedMs = items.reduce((total, item) => total + Math.max(0, Math.min(item.durationMs, (this.context.currentTime - item.startTime) * 1000)), 0)
+    const alreadyPlayed = this.completedMs.get(key) ?? 0
+    const playedMs = alreadyPlayed + items.reduce((total, item) => total + Math.max(0, Math.min(item.durationMs, (this.context.currentTime - item.startTime) * 1000)), 0)
     items.forEach((item) => { item.cancelled = true; item.source.stop() })
     this.playing.delete(key)
     this.done.delete(key)
+    this.completedMs.delete(key)
     this.nextTime = this.context.currentTime + 0.05
     this.receipt({ action: 'playback.stopped', run_id: runId, turn_id: turnId, played_audio_ms: Math.round(playedMs) })
   }
@@ -70,12 +75,14 @@ export class PcmPlayer {
     this.playing.forEach((items) => items.forEach((item) => { item.cancelled = true; item.source.stop() }))
     this.playing.clear()
     this.done.clear()
+    this.completedMs.clear()
     await this.context.close()
   }
 
   private completeIfPlayed(key: string, ref: { run_id: string; turn_id: string }) {
     if (!this.done.has(key) || this.playing.has(key)) return
     this.done.delete(key)
+    this.completedMs.delete(key)
     this.receipt({ action: 'playback.completed', run_id: ref.run_id, turn_id: ref.turn_id })
   }
 }

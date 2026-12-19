@@ -357,3 +357,13 @@
 - 历史页（`HistoryView.vue`）：真实记录按 `next_cursor` 加载更多（追加去重、失败保留已加载并重试）；空态区分“没有真实记录”与“筛选无结果”；真实读取失败显示错误与重试；真实行接入删除录音（读取→确认→删除中→失败重试→成功/空状态），演示行禁用并在脚注说明；演示历史统一指向 `demo-report`，避免点击不存在报告 ID 触发错误。
 - 新增纯函数与测试：`lib/evidence.ts`、`lib/recordings.ts`、`tests/evidence.test.ts`、`tests/recordings.test.ts`、`tests/reports.test.ts`；`api/practice.ts::fetchReports(cursor?)` 支持分页游标。
 - 验证：前端 Vitest 49 项通过（基线 31，新增 18），`npm run build` 通过；后端契约未改，待真实 UI/付费实测验证删除与多子题报告。下一步：分析页状态修复与练习页实时状态打磨。
+
+## 最终版收口 5：练习页实时状态机、计时与上传重试（2026-12-19）
+
+- 实时连接：新增 `waitForAttach` 只在收到 MOSS `session_attached` 后判定连接成功，避免“建 socket 后立即关闭”绕过三次重连上限；`connectRealtime` 增加代际校验，`stopRealtime`/卸载使迟到连接自动取消并关闭 socket、PcmPlayer 与采集；`startCapture` 失败时停止轨道与关闭 AudioContext，PcmPlayer 尝试恢复 suspended context。
+- 状态展示：新增 `realtimeState`（off/connecting/connected/reconnecting/degraded/closed）统一驱动字幕标题、空态、说明与虚拟考官状态；连接失败/重连/降级不再显示“正在倾听”或“来自 MOSS 实际事件”；`response.audio.done` 后回到“正在倾听”；实时字幕明确“仅识别，不代表评分”；strict 独白明确无追问。
+- 字幕与子题：输入与考官字幕分槽 replacement，避免 `output.transcript.updated` 重复拼接；切换子题/重录/重连/新会话清空字幕与状态；`v-for` 使用序号 key；多子题新增“第 i / N 题”与分段进度条。
+- 计时与流程：倒计时改为绝对截止时间 + 250ms 同步 + `visibilitychange` 校正，避免后台节流延长考试时间；准备/作答/剩余 10 秒/错误均有 `aria-live` 播报；题目音频失败显示内联错误并允许重试，不再提前锁定 `promptPlayed`；`finishing`/`startingRecording` 防重复点击；卸载后异步 `loadSession`/`beginRecording` 不再启动计时或请求麦克风。
+- 上传：`uploadAndSubmit` 增加真实阶段回调（授权→私有存储→提交任务），上传页分步展示；`onStage('submitting')` 记录已上传响应，重试时调用 `submitResponse` 只重提交（幂等），避免 `upsert:false` 重复上传；错误页按 session/mic/upload/exit 显示对应重试或返回操作。退出确认改用 `BaseModal`（焦点陷阱/Esc/焦点返回）。
+- 修复：`PcmPlayer.stop` 的 `played_audio_ms` 计入此前已完成分片，打断回执更准确；`AvatarScene` aria-label 与可见状态一致。
+- 验证：前端 Vitest 54 项通过（新增 `waitForAttach` 3 项、打断回执 1 项、`submitResponse` 1 项），`npm run build` 通过。E2E 待统一回归（真实 MOSS 插话/重连/降级将在付费实测中验证）。下一步：分析页状态、设备检测、题目页与登录页打磨。

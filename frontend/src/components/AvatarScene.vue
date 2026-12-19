@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { UserRound } from '@lucide/vue'
 import * as THREE from 'three'
 
@@ -8,6 +8,8 @@ const props = withDefaults(defineProps<{ compact?: boolean; speaking?: boolean; 
   speaking: true,
   status: '',
 })
+const statusText = computed(() => props.status || (props.speaking ? '考官说话中' : '正在倾听'))
+const sceneLabel = computed(() => `电脑中的 3D 虚拟考官 Alex，${statusText.value}`)
 const host = ref<HTMLDivElement | null>(null)
 const canvasHost = ref<HTMLDivElement | null>(null)
 const webglFailed = ref(false)
@@ -283,10 +285,10 @@ onUnmounted(cleanup)
 </script>
 
 <template>
-  <div ref="host" class="avatar-scene" :class="{ 'avatar-scene--compact': compact }" role="img" :aria-label="`电脑中的 3D 虚拟考官 Alex，${speaking ? '正在说话' : '正在倾听'}`">
+  <div ref="host" class="avatar-scene" :class="{ 'avatar-scene--compact': compact }" role="img" :aria-label="sceneLabel">
     <div ref="canvasHost" class="avatar-canvas" />
     <div v-if="webglFailed" class="avatar-fallback"><UserRound :size="compact ? 36 : 62" /><span>3D 考官静态模式</span></div>
-    <div class="avatar-caption"><span class="avatar-caption__status" :class="{ 'is-listening': !speaking }"><i />{{ status || (speaking ? '考官说话中' : '正在倾听') }}</span><div><strong>Alex</strong><small>AI 虚拟口语考官</small></div></div>
+    <div class="avatar-caption"><span class="avatar-caption__status" :class="{ 'is-listening': !speaking }"><i />{{ statusText }}</span><div><strong>Alex</strong><small>AI 虚拟口语考官</small></div></div>
     <div v-if="!compact" class="avatar-badge avatar-badge--top">自然对话</div><div v-if="!compact" class="avatar-badge avatar-badge--bottom">实时反馈</div>
   </div>
 </template>

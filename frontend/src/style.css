@@ -130,6 +130,22 @@
   --z-modal: 100;
   --z-toast: 120;
 
+  /* Practice dark surface */
+  --practice-bg: #153e34;
+  --practice-bg-soft: #173e34;
+  --practice-text: #ffffff;
+  --practice-soft: #b8cdc2;
+  --practice-muted: #9fb8ab;
+  --practice-faint: #83a193;
+  --practice-deep: #91ad9e;
+  --practice-accent: #f3b09b;
+  --practice-accent-hover: #ffc1ac;
+  --practice-accent-text: #f0b9a7;
+  --practice-line: rgba(255, 255, 255, .09);
+  --practice-line-soft: rgba(255, 255, 255, .07);
+  --practice-chip: rgba(255, 255, 255, .035);
+  --practice-chip-border: rgba(255, 255, 255, .12);
+
   /* Heatmap scale (0 + 5 levels) */
   --heat-0: #eef0ea;
   --heat-1: #d8f3e6;

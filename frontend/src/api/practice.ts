@@ -82,11 +82,18 @@ export function cancelPracticeSession(sessionId: string, reason: 'exit' | 'refre
 export function getReport(reportId: string) {
   return api<PracticeReport>(`/reports/${reportId}`)
 }
-export async function uploadAndSubmit(responseId: string, recording: Blob) {
+export type UploadStage = 'grant' | 'uploading' | 'submitting'
+export function submitResponse(responseId: string) {
+  return api<{ session_id: string; status: string; job_id: string | null }>(`/responses/${responseId}/submit`, { method: 'POST', headers: { 'Idempotency-Key': responseId } })
+}
+export async function uploadAndSubmit(responseId: string, recording: Blob, onStage?: (stage: UploadStage) => void) {
+  onStage?.('grant')
   const grant = await api<{ path: string; token: string }>(`/responses/${responseId}/upload-url`, { method: 'POST', body: JSON.stringify({ mime_type: recording.type }) })
+  onStage?.('uploading')
   const { error } = await requireSupabase().storage.from('recordings').uploadToSignedUrl(grant.path, grant.token, recording, { contentType: recording.type.split(';')[0], upsert: false })
   if (error) throw error
-  return api<{ session_id: string; status: string; job_id: string | null }>(`/responses/${responseId}/submit`, { method: 'POST', headers: { 'Idempotency-Key': responseId } })
+  onStage?.('submitting')
+  return submitResponse(responseId)
 }
 export function retryAnalysis(sessionId: string) {
   return api<{ session_id: string; status: string; job_id: string }>(`/sessions/${sessionId}/retry-analysis`, { method: 'POST' })

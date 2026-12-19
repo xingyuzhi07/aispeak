@@ -53,4 +53,22 @@ describe('PcmPlayer', () => {
     expect(receipts).toHaveLength(1)
     expect(receipts[0]).toMatchObject({ action: 'playback.stopped', run_id: 'run', turn_id: 'turn', played_audio_ms: 0 })
   })
+
+  it('includes already completed chunks in interrupted played_audio_ms', async () => {
+    const receipts: any[] = []
+    const player = new PcmPlayer((event) => receipts.push(event))
+    const ref = { run_id: 'run', turn_id: 'turn', chunk_id: 'chunk' }
+    const context = (player as any).context as FakeAudioContext
+    player.setContext(ref)
+    await player.enqueue(new ArrayBuffer(960))
+    context.sources[0].onended()
+    await player.enqueue(new ArrayBuffer(960))
+    context.currentTime = 1.075
+    player.markDone(ref)
+    player.stop('run', 'turn')
+    const stopped = receipts.find((event) => event.action === 'playback.stopped')
+    expect(stopped).toMatchObject({ action: 'playback.stopped', run_id: 'run', turn_id: 'turn' })
+    expect(stopped.played_audio_ms).toBe(15)
+    expect(receipts.some((event) => event.action === 'playback.completed')).toBe(false)
+  })
 })

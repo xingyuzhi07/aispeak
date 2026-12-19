@@ -1,7 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RealtimeReconnect, replacePcmPlayer } from '../audio/realtime'
+import { RealtimeReconnect, replacePcmPlayer, waitForAttach } from '../audio/realtime'
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+function fakeSocket(readyState = 1) {
+  const listeners = new Map<string, Set<(event: any) => void>>()
+  return {
+    readyState,
+    addEventListener(type: string, listener: (event: any) => void) {
+      const set = listeners.get(type) ?? new Set()
+      set.add(listener)
+      listeners.set(type, set)
+    },
+    removeEventListener(type: string, listener: (event: any) => void) {
+      listeners.get(type)?.delete(listener)
+    },
+    emit(type: string, event: any = {}) {
+      listeners.get(type)?.forEach((listener) => listener(event))
+    },
+  } as unknown as WebSocket & { emit: (type: string, event?: any) => void }
+}
 
 describe('RealtimeReconnect', () => {
   it('recovers after transient failures', async () => {
@@ -50,5 +68,32 @@ describe('RealtimeReconnect', () => {
     expect(await replacePcmPlayer(first, () => second)).toBe(second)
     expect(await replacePcmPlayer(second, () => third)).toBe(third)
     expect(closed).toEqual(['first', 'second'])
+  })
+})
+
+describe('waitForAttach', () => {
+  it('resolves only after the session_attached event', async () => {
+    const socket = fakeSocket()
+    let settled = false
+    const pending = waitForAttach(socket as any, 1000).then(() => { settled = true })
+    await flush()
+    expect(settled).toBe(false)
+    socket.emit('message', { data: JSON.stringify({ action: 'input.transcript.updated', data: { text: 'hi' } }) })
+    await flush()
+    expect(settled).toBe(false)
+    socket.emit('message', { data: JSON.stringify({ action: 'session_attached', data: { session_id: 's1' } }) })
+    await pending
+    expect(settled).toBe(true)
+  })
+
+  it('rejects when the socket closes before attach', async () => {
+    const socket = fakeSocket()
+    const pending = waitForAttach(socket as any, 1000)
+    socket.emit('close')
+    await expect(pending).rejects.toThrow('实时连接已关闭')
+  })
+
+  it('rejects immediately for an already closed socket', async () => {
+    await expect(waitForAttach(fakeSocket(3) as any, 1000)).rejects.toThrow('实时连接已关闭')
   })
 })

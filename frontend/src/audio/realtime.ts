@@ -21,6 +21,42 @@ export async function replacePcmPlayer<T extends { close: () => Promise<void> }>
   return create()
 }
 
+/**
+ * Resolves only after MOSS confirms `session_attached`. Reconnect attempts must not
+ * reset until the socket is actually usable, otherwise an immediate close would loop forever.
+ */
+export function waitForAttach(socket: WebSocket, timeoutMs = 12000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      socket.removeEventListener('message', onMessage)
+      socket.removeEventListener('close', onClose)
+      socket.removeEventListener('error', onError)
+      if (error) reject(error)
+      else resolve()
+    }
+    const onMessage = (event: MessageEvent) => {
+      if (typeof event.data !== 'string') return
+      try {
+        const message = JSON.parse(event.data)
+        if (message?.action === 'session_attached') finish()
+      } catch {
+        // Ignore non-JSON control frames.
+      }
+    }
+    const onClose = () => finish(new Error('实时连接已关闭'))
+    const onError = () => finish(new Error('实时连接异常'))
+    const timer = setTimeout(() => finish(new Error('实时连接超时')), timeoutMs)
+    socket.addEventListener('message', onMessage)
+    socket.addEventListener('close', onClose)
+    socket.addEventListener('error', onError)
+    if (socket.readyState === 3) finish(new Error('实时连接已关闭'))
+  })
+}
+
 export class RealtimeReconnect {
   private attempts = 0
   private stopped = false
