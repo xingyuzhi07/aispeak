@@ -442,7 +442,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | ACT-2 | 登录、浏览官网、浏览题库、后台异步分析、页面隐藏、窗口失焦和单纯放置均不计时；绝不能从登录成功开始计时 | 登录后停留、刷新题库、等待异步报告、切后台和窗口失焦均不增加有效分钟 |
 | ACT-3 | 只有页面可见、窗口聚焦且对应练习功能处于活动状态时累计。设备检测只计主动检测 / 试录操作；正式准备、作答和提交按真实阶段计；报告阅读在用户停留阅读且无放置状态时计 | 正式作答不能因没有鼠标移动而漏计；报告连续 60 秒无滚动、键盘或指针等阅读活动后按 idle 暂停，恢复主动阅读再继续；后台等待永不计时 |
 | ACT-4 | `completed` 只在有效提交成功后增加，并按有效**提交 ID** 去重；重复提交、无效提交、取消和仅打开报告均不得重复增加 | 同一提交 ID 重试或跨页重复事件不重复计数；完成次数与有效分钟分开累计 |
-| ACT-5 | 本地原型使用 localStorage 键 `aispeak-practice-activity-v2` 按本地自然日持久化 `DayActivity`；跨日先结算旧日再建立新日；刷新只恢复已持久化事实，不补算关闭 / 隐藏期间时长 | 23:59→00:00 不串日；刷新后数据不丢、不翻倍；字段须校验为非负整数分钟、非负整数完成次数和合法日期，storage 不可用或 JSON 损坏时隔离 / 重置并提示，主链路不白屏 |
+| ACT-5 | 本地原型使用 localStorage 键 `aispeak-practice-activity-v2` 按本地自然日持久化 `DayActivity`，并按登录邮箱隔离（`{version:2, users:{email:{days, completedSubmissionIds}}}`）；首次加载旧版全局 v2/v1 数据时平滑迁移到当前登录邮箱；未登录不展示也不写入；跨日先结算旧日再建立新日；刷新只恢复已持久化事实，不补算关闭 / 隐藏期间时长 | 23:59→00:00 不串日；刷新后数据不丢、不翻倍；不同邮箱互不可见，退出隐藏、同邮箱重新登录恢复；字段须校验为非负整数分钟、非负整数完成次数和合法日期，storage 不可用或 JSON 损坏时隔离 / 重置并提示，主链路不白屏 |
 | ACT-6 | 采用可见性、焦点、阶段变化、卸载和合理心跳驱动开始 / 停止；计时使用单调时钟计算间隔，持久化日期使用本地自然日 | 系统时钟轻微回拨不产生负时长；长任务切分有上限，未关闭间隔不能无限累加 |
 | ACT-7 | 首次使用 v2 时从 `aispeak-practice-activity-v1` 迁移：逐日读取旧 `seconds`，按 `floor(seconds / 60)` 转为 `minutes`，保留校验后的完成次数；不足 60 秒的零头舍弃，不四舍五入、不跨日结转 | 0–59 秒迁移为 0 分钟且不着色；迁移幂等，成功后只读 v2，不因刷新重复累加；损坏旧数据按 ACT-5 容错，不阻断主链路 |
 
@@ -479,10 +479,10 @@ type FavoriteItem = {
 
 | ID | 需求 | 验收 |
 |---|---|---|
-| FAV-1 | 使用 localStorage 键 `aispeak-favorites-v1`，按 `${type}:${targetId}` 去重；同一目标重复收藏不新增，取消只移除对应目标 | 刷新、路由往返后数量一致；不同 type 即使 targetId 相同也可分别收藏；createdAt 使用大于 0 的有限毫秒时间戳 |
-| FAV-2 | 读取时逐条校验 id、type、targetId、title、subtitle、可选 exam、route、createdAt；非法记录隔离 / 丢弃，JSON 损坏时隔离 / 重置并提示 | 单条坏数据不拖垮其余合法收藏；storage 不可用或损坏不导致题库、报告、个人中心白屏 |
+| FAV-1 | 使用 localStorage 键 `aispeak-favorites-v1`，按登录邮箱隔离（`{version:2, users:{email:FavoriteItem[]}}`，规范化小写邮箱），按 `${type}:${targetId}` 去重；同一目标重复收藏不新增，取消只移除对应目标 | 刷新、路由往返后数量一致；不同邮箱互不可见，同邮箱重新登录恢复；不同 type 即使 targetId 相同也可分别收藏；createdAt 使用大于 0 的有限毫秒时间戳 |
+| FAV-2 | 读取时逐条校验 id、type、targetId、title、subtitle、可选 exam、route、createdAt；旧版全局数组平滑迁移到当前登录邮箱；非法记录隔离 / 丢弃，JSON 损坏时隔离 / 重置并提示 | 单条坏数据不拖垮其余合法收藏；旧 key 迁移一次且不泄漏给其他邮箱；storage 不可用或损坏不导致题库、报告、个人中心白屏 |
 | FAV-3 | 收藏入口覆盖 `QuestionCard` 与题目详情、`ReportView` 顶部、报告亮点原话和**每一条**改写；表达片段以稳定 targetId 区分亮点与各条改写 | 各入口图标 / 文案和选中态一致；每条表达可独立收藏、取消并跳到对应报告位置 |
-| FAV-4 | 未登录不可收藏且所有收藏入口不可见；退出后 `aispeak-favorites-v1` 本机数据保留，但入口与收藏内容不可见，重新登录后恢复展示 | 未登录直接操作无写入；退出只清演示登录态、不清收藏；受保护页面仍不可绕过守卫访问 |
+| FAV-4 | 未登录不可收藏且所有收藏入口不可见；退出后 `aispeak-favorites-v1` 本机数据保留，但入口与收藏内容不可见，重新登录同邮箱后恢复展示 | 未登录直接操作无写入；退出只清演示登录态、不清收藏；切换邮箱不串数据；受保护页面仍不可绕过守卫访问 |
 | FAV-5 | `QuestionsView` 提供“我的收藏”筛选，只筛 `type = 'question'`，可与 `exam=IELTS/TOEFL` 等考试筛选叠加 | 收藏筛选不会混入报告或表达；叠加考试后结果同时满足两个条件，URL / 回显不互相覆盖 |
 | FAV-6 | `Profile` 的“我的收藏”提供全部 / 题目 / 报告 / 表达 tab 与各 tab 数量；每类有独立空状态，条目支持跳转 / 开始练习和取消：题目可直接开始练习，报告可进入报告并针对复练，表达可回到原报告上下文 | 四个 tab 数量与列表一致；空状态不显示伪数据；跳转 route 有效、练习目标正确、取消即时更新，跨页面状态同步且刷新保留 |
 
@@ -495,7 +495,7 @@ type FavoriteItem = {
 | PROFILE-1 | 个人信息展示演示昵称、邮箱与备考目标；`editProfile` 保存个人资料并使用 `aispeak-profile-v1` 持久化，可与 auth store 的演示昵称同步 | 编辑、取消、校验状态完整；刷新与路由往返后资料保留；损坏资料回退默认演示值并提示 |
 | PROFILE-2 | 热力图遵循 §5.5；我的收藏遵循 §5.7；系统设置保留备考目标、录音保留、删除录音、文本导出、删除账号与隐私说明入口 | 五个纵向区块完整；既有备考与隐私能力不丢，不新增 `/settings`；本地演示不伪造云端删除或导出成功 |
 | PROFILE-3 | 帮助反馈类型固定为“系统错误 / 优化建议 / 其他”；描述必填，联系方式可选，提交时自动附带当前路径和时间 | 空描述不可提交；联系方式不强制；记录包含类型、描述、可选联系方式、path、createdAt，可直接定位用户提交上下文 |
-| PROFILE-4 | 使用 localStorage 键 `aispeak-feedback-v1` 保存本机反馈，记录状态固定显示“已记录 · 演示”；明确提示“仅保存在本机，未发送服务器” | 刷新后记录仍在；不得显示已送达、客服已受理或云端工单号；字段损坏时容错且不阻断其他个人中心功能 |
+| PROFILE-4 | 使用 localStorage 键 `aispeak-feedback-v1` 按登录邮箱隔离保存本机反馈（`{version:2, users:{email:UserFeedback[]}}`），旧版全局数组平滑迁移到当前登录邮箱，记录状态固定显示“已记录 · 演示”；明确提示“仅保存在本机，未发送服务器” | 刷新后记录仍在且不同邮箱互不可见；写入失败明确报错不伪装成功；不得显示已送达、客服已受理或云端工单号；字段损坏时容错且不阻断其他个人中心功能 |
 | PROFILE-5 | 数据层统一经 `submitFeedback` 提交，当前实现只写本机演示存储，接口形状保持稳定，后续可替换为真实 API | UI 不直接散落读写 localStorage；换 API 时不改反馈表单契约，失败与演示状态不可混淆 |
 | PROFILE-6 | 提供 10 个原创、年轻圆润、暖色扁平卡通预设，使用统一 `viewBox="0 0 120 120"` 的内联 SVG，不依赖外部图片或网络。`UserAvatar` 统一替换侧边栏、移动端顶部、顶栏和个人中心昵称首字头像，个人中心头像约 76px；预设与自定义图片均有可读名称、圆形裁切和清晰圆环 | 预设 ID 唯一且离线单文件可用；预设、自定义与非法值回退显示一致；保存后各位置即时同步，刷新保留；未登录不显示用户头像或用户菜单 |
 | PROFILE-7 | 个人中心头像 /“更换头像”打开“我的头像”弹窗，提供大尺寸预览、默认头像网格、随机换一个、上传图片、恢复默认、取消与保存。弹窗具备 `role="dialog"`、aria-modal、Esc / 遮罩关闭、打开聚焦与关闭焦点返回；顶栏头像菜单提供查看资料、`/profile?avatar=1` 更换头像和退出登录，query 自动清理 | 桌面预设 5 列、移动端 4 列，选中描边与对勾清晰且键盘可操作；仅变更后保存可用；点击外部或 Esc 关闭菜单；reduced-motion 下无多余动画 |
@@ -2419,4 +2419,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.36 | 2026-12-17 | 测试/隐私 | 使用专用过期对象验证录音清理，支持 only_recording_id 范围限定 | `backend/app/workers/analysis.py`、`backend/tests/test_practice.py`、`spikes/expired_recording_cleanup_smoke.py`、`docs/progress.md`、`PRD.md` | 专用对象 Storage 删除、DB deleted、签名失效；后端 51 项、前端 30 项与构建通过；不清理现有录音、零付费调用 |
 | v2.37 | 2026-12-18 | 文档/交付 | 同步 10 个零付费任务最终证据、HEAD 和剩余授权项，未生成 40 套 | `docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | 后端 51 项、前端 31 项、Edge 17 项与构建通过；40 套仍待用户确认，硬件/付费/人工/部署不冒充完成 |
 | v2.38 | 2026-12-19 | 清理 | 清理未引用的 Vite 脚手架组件与示例资源，`.gitignore` 忽略旧依赖目录与音频临时文件，前端 README 指向根 README | `.gitignore`、`frontend/README.md`、删除 `frontend/src/components/HelloWorld.vue`、`frontend/src/assets/*`、`frontend/public/icons.svg` | 全局引用检索确认无残留；前端 31 项 Vitest 与构建通过；未触碰 `node_modules_old/` |
+| v2.39 | 2026-12-19 | 功能/隐私 | 收藏、反馈、活动与头像本地数据按规范化邮箱隔离；旧版全局收藏/反馈/活动 v2 与 v1 平滑迁移到首个登录邮箱；未登录不展示不写入，退出隐藏、同邮箱重登恢复 | `frontend/src/lib/localActor.ts`、`frontend/src/stores/{favorites,feedback,activity,auth}.ts`、`frontend/src/tests/{localStores,activity,avatar}.test.ts`、`frontend/src/components/{FavoriteCollection,PracticeHeatmap}.vue`、`frontend/src/views/ProfileView.vue`、`PRD.md`、`docs/progress.md` | Vitest 38 项通过（新增跨邮箱隔离与旧键迁移用例）；`npm run build` 通过；PRD §5.5/§5.7/§5.8 已同步邮箱隔离与迁移规则 |
 

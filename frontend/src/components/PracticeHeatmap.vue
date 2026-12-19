@@ -78,7 +78,7 @@ function onGridKeydown(event: KeyboardEvent) {
 <template>
   <section class="heatmap-card" aria-labelledby="heatmap-title">
     <div class="heatmap-header">
-      <div><p class="eyebrow">PRACTICE CONSISTENCY</p><h2 id="heatmap-title">我的练习热力图</h2><p>只统计有效练习活动，不把登录和页面放置算进去。</p></div>
+      <div><p class="eyebrow">PRACTICE CONSISTENCY</p><h2 id="heatmap-title">我的练习热力图</h2><p>只统计有效练习活动，不把登录和页面放置算进去；今日数据按当前登录邮箱保存在本机，不云同步。</p></div>
       <span class="demo-data-note"><Info :size="13" /> 历史演示数据 · 今日实时统计</span>
     </div>
     <p v-if="activity.storageWarning" class="storage-warning" role="status">{{ activity.storageWarning }}</p>

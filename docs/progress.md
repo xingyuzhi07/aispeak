@@ -333,3 +333,11 @@
 - 删除全局检索确认无引用的脚手架残留：`frontend/src/components/HelloWorld.vue`、`frontend/src/assets/hero.png`、`vite.svg`、`vue.svg`、`frontend/public/icons.svg` 与空目录 `public/media/`；保留 `favicon.svg`、`pcm-capture.worklet.js` 与暖色视觉资产。
 - `.gitignore` 增加 `node_modules_old/`、`*.wav`、`*.pcm`；`frontend/README.md` 改为指向仓库根 README；未删除用户本机 `frontend/node_modules_old/`。
 - 验证：全局 `grep` 确认无残留引用；`git ls-files` 确认未跟踪 `.env`、`node_modules`、`dist/`、`test-results`、`*.wav`、`*.pcm`；前端 31 项 Vitest 与生产构建通过。下一步：本地演示数据按邮箱隔离与旧键迁移。
+
+## 最终版收口 2：本地演示数据按邮箱隔离（2026-12-19）
+
+- 新增 `frontend/src/lib/localActor.ts` 统一规范化邮箱；收藏 `aispeak-favorites-v1`、反馈 `aispeak-feedback-v1`、活动 `aispeak-practice-activity-v2` 改为 `{version:2, users:{email:...}}` 结构，头像键大小写规范化。
+- 旧键平滑迁移：旧版收藏/反馈全局数组、旧版活动全局 v2 与 v1（按 `floor(seconds/60)` 转整数分钟）在首个登录邮箱加载时迁移一次并重写，不再泄漏给其他邮箱；旧活动 v1 迁移后删除原键。未登录不展示、不写入、不迁移；退出隐藏，同邮箱重新登录恢复；收藏/反馈写入失败不伪装成功。
+- 文案同步“按当前登录邮箱隔离保存、不云同步”；修复收藏与活动损坏 storage 的提示；补 Vitest 覆盖跨邮箱隔离、旧键迁移、退出重登、写入失败与损坏数据。
+- 冲突记录：PRD §5.7 FAV-1 原规定单一全局收藏键；按用户 2026-12-19 执行文档 B1.3 与报告 §11 P1 要求改为同键内按邮箱分区并保留旧数据迁移，已在 PRD §5.5/§5.7/§5.8 正文同步。
+- 验证：前端 Vitest 38 项通过（基线 31 + 新增 7），`npm run build` 通过。下一步：设计系统收敛与报告/历史录音删除。

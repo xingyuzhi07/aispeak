@@ -93,6 +93,21 @@ describe('avatar persistence', () => {
     expect(auth.avatar).toEqual({ kind: 'preset', presetId: 'fox' })
   })
 
+  it('isolates avatars by normalized email address', () => {
+    const auth = useAuthStore()
+    auth.login('Alice@Example.com')
+    auth.setAvatar({ kind: 'preset', presetId: 'panda' })
+    auth.logout()
+    auth.login('bob@example.com')
+    expect(auth.avatar).not.toEqual({ kind: 'preset', presetId: 'panda' })
+    auth.setAvatar({ kind: 'preset', presetId: 'fox' })
+    auth.logout()
+    auth.login('alice@example.com')
+    expect(auth.avatar).toEqual({ kind: 'preset', presetId: 'panda' })
+    const stored = JSON.parse(storage.get('aispeak-avatar-v1') ?? '{}')
+    expect(Object.keys(stored).sort()).toEqual(['alice@example.com', 'bob@example.com'])
+  })
+
   it('recovers silently from damaged or invalid avatar storage', () => {
     persistLogin()
     storage.set('aispeak-avatar-v1', '{broken')

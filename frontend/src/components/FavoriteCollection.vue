@@ -57,7 +57,8 @@ function formatDate(timestamp: number) {
 
 <template>
   <section class="favorites-section" aria-labelledby="favorites-title">
-    <div class="favorites-heading"><div><p class="eyebrow">MY COLLECTION</p><h2 id="favorites-title">我的收藏</h2><p>本机演示收藏，跨页面同步，刷新后仍保留。</p></div><span>{{ favorites.favorites.length }} 项</span></div>
+    <div class="favorites-heading"><div><p class="eyebrow">MY COLLECTION</p><h2 id="favorites-title">我的收藏</h2><p>本机演示收藏，按当前登录邮箱隔离保存，刷新后保留；不云同步。</p></div><span>{{ favorites.favorites.length }} 项</span></div>
+    <p v-if="favorites.storageWarning" class="favorites-warning" role="status">{{ favorites.storageWarning }}</p>
     <div class="favorite-tabs" role="tablist" aria-label="收藏类型"><button v-for="tab in tabs" :key="tab.value" role="tab" :aria-selected="activeType === tab.value" :class="{ 'is-active': activeType === tab.value }" @click="setActiveType(tab.value)">{{ tab.label }} <span>{{ count(tab.value) }}</span></button></div>
     <div v-if="items.length" class="favorite-list">
       <article v-for="item in items" :key="item.id" class="favorite-row">
@@ -76,6 +77,7 @@ function formatDate(timestamp: number) {
 .favorites-heading h2 { margin-top: 6px; font-size: 20px; }
 .favorites-heading p:not(.eyebrow) { margin-top: 6px; color: var(--muted); font-size: 12px; }
 .favorites-heading > span { padding: 4px 8px; border-radius: 99px; color: var(--text-soft); background: var(--canvas); font-size: 11px; }
+.favorites-warning { margin-top: 12px; padding: 9px 11px; border-radius: 8px; color: var(--warning); background: #fff5df; font-size: 11px; line-height: 1.7; }
 .favorite-tabs { display: flex; gap: 7px; margin-top: 22px; padding-bottom: 17px; border-bottom: 1px solid var(--line); }
 .favorite-tabs button { display: inline-flex; align-items: center; gap: 5px; padding: 8px 13px; border: 1px solid transparent; border-radius: 8px; color: var(--text-soft); background: transparent; font-size: 12px; cursor: pointer; }
 .favorite-tabs button span { color: var(--muted); font-size: 10px; }

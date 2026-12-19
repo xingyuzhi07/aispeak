@@ -106,7 +106,7 @@ watch(() => route.query.avatar, (value) => {
       <div class="identity"><button ref="identityAvatarButton" class="identity-avatar-button" aria-label="查看或更换头像" @click="openAvatarDialog"><UserAvatar :size="76" /></button><div><h2>{{ auth.user?.nickname }}</h2><p>{{ maskedEmail }}</p><span>{{ auth.isRealSession ? 'Supabase 云端账号' : '前端演示账号 · 非云端登录' }}</span></div></div>
       <div class="identity-actions"><button class="button button--secondary button--small" @click="openAvatarDialog"><ImagePlus :size="14" /> 更换头像</button><button class="button button--secondary button--small" @click="openEditor"><Pencil :size="14" /> 编辑资料</button><button class="button button--secondary button--small" @click="logout"><LogOut :size="14" /> 退出登录</button></div>
       <div class="profile-stats"><article><span>累计练习天数</span><strong>{{ activity.practicedDays }}<small>天</small></strong></article><article><span>累计有效时长</span><strong>{{ totalTime }}</strong></article><article><span>累计完成次数</span><strong>{{ activity.totalCompleted }}<small>次</small></strong></article><article><span>当前备考目标</span><strong>{{ form.exam }} · {{ form.target }}</strong></article></div>
-      <p class="demo-caption">活动统计为本机数据；界面中的历史报告与备考目标为演示内容。</p>
+      <p class="demo-caption">活动统计为本机数据（按当前登录邮箱隔离保存，不云同步）；界面中的历史报告与备考目标为演示内容。</p>
       <RouterLink to="/report/demo-report" class="recent-report"><span><FileText :size="18" /></span><div><small>最近完成 · 演示报告</small><strong>Describe a skill you learned from someone</strong><p>本题流利度与连贯性练习估计 6.0</p></div><span>查看报告 →</span></RouterLink>
     </section>
 

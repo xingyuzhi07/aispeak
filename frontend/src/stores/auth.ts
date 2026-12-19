@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import type { Session } from '@supabase/supabase-js'
 import { fallbackAvatar, getAvatarPreset } from '../data/avatars'
 import { isSupabaseConfigured, requireSupabase } from '../lib/supabase'
+import { normalizeActorEmail } from '../lib/localActor'
 import type { AvatarValue } from '../types'
 
 const STORAGE_KEY = 'aispeak-auth-v1'
@@ -46,7 +47,8 @@ function readAvatarMap(): AvatarMap {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
     const avatars: AvatarMap = Object.create(null) as AvatarMap
     Object.entries(value).forEach(([email, avatar]) => {
-      if (email && isValidAvatar(avatar)) avatars[email] = avatar
+      const key = normalizeActorEmail(email)
+      if (key && isValidAvatar(avatar)) avatars[key] = avatar
     })
     return avatars
   } catch {
@@ -56,7 +58,7 @@ function readAvatarMap(): AvatarMap {
 
 function avatarForUser(user: DemoUser | null): AvatarValue | null {
   if (!user) return null
-  return readAvatarMap()[user.email] ?? fallbackAvatar(user.email, user.nickname)
+  return readAvatarMap()[normalizeActorEmail(user.email)] ?? fallbackAvatar(user.email, user.nickname)
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -129,7 +131,7 @@ export const useAuthStore = defineStore('auth', () => {
   function persistAvatar(value: AvatarValue) {
     if (!user.value) throw new Error('请先登录后再设置头像')
     const avatars = readAvatarMap()
-    avatars[user.value.email] = value
+    avatars[normalizeActorEmail(user.value.email)] = value
     localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(avatars))
   }
   function login(email = 'demo@aispeak.cn', nickname = '林同学') {
