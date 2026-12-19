@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookMarked, Check, ChevronDown, ChevronLeft, CircleAlert, Clock3, FileAudio, FileText, Gauge, Info, LoaderCircle, MessageSquareText, Quote, RefreshCw, RotateCcw, ShieldCheck, Sparkles, Star, ThumbsUp, Trash2, TrendingUp } from '@lucide/vue'
 import FeedbackItem from '../components/FeedbackItem.vue'
@@ -16,6 +16,7 @@ import { activeRecordingIds, deleteSessionRecordings, deletedRecordingCount } fr
 import type { Improvement } from '../types'
 
 const route = useRoute()
+const focusQuery = ref(typeof route.query.focus === 'string' ? route.query.focus : '')
 const router = useRouter()
 const auth = useAuthStore()
 const favorites = useFavoritesStore()
@@ -246,7 +247,7 @@ function toggleReportFavorite() {
 }
 function toggleStrengthFavorite() {
   if (!strength.value) return
-  favorites.toggleFavorite({ id: `expression:${reportId}:strength`, type: 'expression', targetId: `${reportId}:strength`, title: strength.value.evidence, subtitle: `${reportTitle.value} · 亮点原话`, exam: exam.value as 'IELTS' | 'TOEFL', route: `/report/${reportId}`, createdAt: Date.now() })
+  favorites.toggleFavorite({ id: `expression:${reportId}:strength`, type: 'expression', targetId: `${reportId}:strength`, title: strength.value.evidence, subtitle: `${reportTitle.value} · 亮点原话`, exam: exam.value as 'IELTS' | 'TOEFL', route: `/report/${reportId}?focus=strength`, createdAt: Date.now() })
 }
 async function sendFeedback() {
   if (!rating.value || feedbackSubmitting.value || feedbackSent.value) return
@@ -339,8 +340,30 @@ async function scrollToTranscript() {
   await nextTick()
   document.getElementById('report-transcript')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' })
 }
+async function applyFocus() {
+  const focus = focusQuery.value
+  if (!focus) return
+  await nextTick()
+  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+  if (focus === 'strength') {
+    showTranscript.value = true
+    await nextTick()
+    document.getElementById('strength-card')?.scrollIntoView({ behavior, block: 'center' })
+    return
+  }
+  if (focus.startsWith('expression-')) {
+    const priority = Number(focus.slice('expression-'.length))
+    showTranscript.value = true
+    await nextTick()
+    document.getElementById(`feedback-${priority}`)?.scrollIntoView({ behavior, block: 'start' })
+  }
+}
+watch(() => route.query.focus, (value) => {
+  focusQuery.value = typeof value === 'string' ? value : ''
+  void applyFocus()
+})
 onMounted(() => {
-  void loadReport()
+  void loadReport().then(() => { if (isDemo.value || report.value) void applyFocus() })
   window.addEventListener('scroll', noteReadingActivity, { passive: true })
   window.addEventListener('pointerdown', noteReadingActivity)
   window.addEventListener('keydown', noteReadingActivity)
@@ -405,7 +428,7 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section v-if="strength" class="strength-card">
+      <section v-if="strength" id="strength-card" class="strength-card">
         <span class="strength-card__icon"><ThumbsUp :size="22" /></span>
         <div>
           <p class="eyebrow">这次最值得保留的亮点</p>
@@ -423,7 +446,7 @@ onUnmounted(() => {
       <div class="report-layout">
         <main class="feedback-panel">
           <div class="feedback-panel__heading"><div><p class="eyebrow">优先改进</p><h2>下一次，只聚焦这 {{ items.length }} 件事</h2></div><span>按影响力排序</span></div>
-          <FeedbackItem v-for="(item, index) in items" :key="`${item.dimension}-${item.priority}-${index}`" :item="item" :index="index" :report-id="reportId" :report-title="reportTitle" />
+          <FeedbackItem v-for="(item, index) in items" :key="`${item.dimension}-${item.priority}-${index}`" :item="item" :index="index" :report-id="reportId" :report-title="reportTitle" :exam="exam as 'IELTS' | 'TOEFL'" :initially-expanded="focusQuery === `expression-${item.priority}`" />
           <StateNotice v-if="!items.length" class="feedback-empty" tone="neutral" inline title="本次报告没有优先改进项" message="请结合转写与维度说明复盘；如为部分结果，可重新完成一次练习。" />
         </main>
         <aside class="report-aside">

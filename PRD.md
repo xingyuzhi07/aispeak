@@ -362,7 +362,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 |---|---|---|
 | 登录 / 注册 `/login` | 邮箱、昵称为“林同学”的演示资料、隐私入口；`?mode=register` 默认注册；按 redirect 规则回跳 | 演示模式明确可见；本地数据损坏可恢复，不伪装网络验证成功 |
 | 公开官网 `/` | 产品介绍、核心闭环、使用步骤、题型介绍、FAQ、隐私说明与 CTA；详见 §5.2 | 无 JS / 无 WebGL 仍可阅读；不得显示伪真实用户数据 |
-| 题库 `/questions` | 考试 / 任务 / 话题筛选、模式说明；可承载登录后的继续练习、推荐、最近闭环与额度 | 无结果、内容下架；新用户无历史时给首个任务 |
+| 题库 `/questions` | 考试 / 任务 / 话题 / 难度筛选、搜索（`Ctrl/⌘+K` 聚焦）、模式说明与题目详情弹窗（`BaseModal`，焦点陷阱/Esc/焦点返回）；收藏筛选；可承载登录后的继续练习、推荐、最近闭环与额度；从收藏或深链 `?question=` 挂载后在题库加载完成时自动打开对应题目 | 无结果、内容下架；新用户无历史时给首个任务；读取失败明确标注本地演示题库并提供重试，不虚报题目数量 |
 | 设备检测 `/device-check` | 权限、真实输入音量（峰值 dBFS）、试听、5 秒试录回放、网络与格式；逐项状态与修复方法；检测/试录/回放失败可重试 | 权限拒绝、无设备、设备占用、无声/低于阈值、格式不支持均有明确提示；状态与倒计时 `aria-live`，不残留轨道或计时 |
 | 练习页 `/practice/:sessionId` | 题目、阶段、计时、字幕、录音状态、网络状态、复用的虚拟考官及文字状态；多子题显示“第 i / N 题”与分段进度；实时状态区分连接中/已连接/重连中/已降级/已结束/未连接，重连仅在 `session_attached` 后视为成功且最多三次；上传显示真实步骤（本机录音→私有存储→提交任务） | preparing/listening/speaking/uploading/reconnecting/interrupted；连接异常/降级必须可见且虚拟考官不冒充正在倾听或说话；实时字幕明确“不代表已评分”；题目音频失败显示内联错误并可重试；上传在已上传但提交失败时重试只重提交；`/practice/new` 未完成设备检测时重定向 `/device-check`，已有 UUID 允许恢复；卸载后异步续体不得再启动计时、麦克风或 WebSocket |
 | 分析页 `/analysis/:sessionId` | 当前阶段、可离开提示、失败重试；区分“读取状态失败”与“任务失败”，读取失败自动退避重试并可手动立即重试；failed 才调用重新入队；unscorable/cancelled/interrupted 显示原因与下一步 | 不做虚假百分比；只显示真实阶段；网络抖动不得误判为任务失败，不将取消/中断显示成可重试的分析失败；卸载后停止轮询与跳转 |
@@ -482,7 +482,7 @@ type FavoriteItem = {
 |---|---|---|
 | FAV-1 | 使用 localStorage 键 `aispeak-favorites-v1`，按登录邮箱隔离（`{version:2, users:{email:FavoriteItem[]}}`，规范化小写邮箱），按 `${type}:${targetId}` 去重；同一目标重复收藏不新增，取消只移除对应目标 | 刷新、路由往返后数量一致；不同邮箱互不可见，同邮箱重新登录恢复；不同 type 即使 targetId 相同也可分别收藏；createdAt 使用大于 0 的有限毫秒时间戳 |
 | FAV-2 | 读取时逐条校验 id、type、targetId、title、subtitle、可选 exam、route、createdAt；旧版全局数组平滑迁移到当前登录邮箱；非法记录隔离 / 丢弃，JSON 损坏时隔离 / 重置并提示 | 单条坏数据不拖垮其余合法收藏；旧 key 迁移一次且不泄漏给其他邮箱；storage 不可用或损坏不导致题库、报告、个人中心白屏 |
-| FAV-3 | 收藏入口覆盖 `QuestionCard` 与题目详情、`ReportView` 顶部、报告亮点原话和**每一条**改写；表达片段以稳定 targetId 区分亮点与各条改写 | 各入口图标 / 文案和选中态一致；每条表达可独立收藏、取消并跳到对应报告位置 |
+| FAV-3 | 收藏入口覆盖 `QuestionCard` 与题目详情、`ReportView` 顶部、报告亮点原话和**每一条**改写；表达片段以稳定 targetId 区分亮点与各条改写，收藏 route 携带 `?focus=` 定位标记 | 各入口图标 / 文案和选中态一致；每条表达可独立收藏、取消并跳到对应报告位置（自动展开该条改进并展开高亮转写） |
 | FAV-4 | 未登录不可收藏且所有收藏入口不可见；退出后 `aispeak-favorites-v1` 本机数据保留，但入口与收藏内容不可见，重新登录同邮箱后恢复展示 | 未登录直接操作无写入；退出只清演示登录态、不清收藏；切换邮箱不串数据；受保护页面仍不可绕过守卫访问 |
 | FAV-5 | `QuestionsView` 提供“我的收藏”筛选，只筛 `type = 'question'`，可与 `exam=IELTS/TOEFL` 等考试筛选叠加 | 收藏筛选不会混入报告或表达；叠加考试后结果同时满足两个条件，URL / 回显不互相覆盖 |
 | FAV-6 | `Profile` 的“我的收藏”提供全部 / 题目 / 报告 / 表达 tab 与各 tab 数量；每类有独立空状态，条目支持跳转 / 开始练习和取消：题目可直接开始练习，报告可进入报告并针对复练，表达可回到原报告上下文 | 四个 tab 数量与列表一致；空状态不显示伪数据；跳转 route 有效、练习目标正确、取消即时更新，跨页面状态同步且刷新保留 |
@@ -2426,4 +2426,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.42 | 2026-12-19 | 功能/修复 | 练习页实时状态机与真实重连上限：等待 `session_attached` 才重置失败计数、连接中/重连/降级/关闭文案与虚拟考官状态一致、`response.audio.done` 回到倾听、字幕按输入/考官分槽替换避免重复、子题重置；绝对截止时间倒计时与超时自动推进；上传分步显示且已上传后重试只重提交；卸载代际守卫与 `startCapture` 资源清理；退出弹窗改用可访问 `BaseModal`；PcmPlayer 打断回执计入已完成分片 | `frontend/src/views/PracticeView.vue`、`frontend/src/components/AvatarScene.vue`、`frontend/src/audio/{realtime,PcmPlayer,startCapture}.ts`、`frontend/src/api/practice.ts`、`frontend/src/style.css`、`frontend/src/tests/{pcmPlayer,realtime,reports}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 54 项通过（新增 waitForAttach、打断 played_audio_ms、submitResponse 用例）；`npm run build` 通过；修复异步握手失败可绕过三次重连上限、字幕重复与子题残留、上传重试撞 `upsert:false` 等隐患 |
 | v2.43 | 2026-12-19 | 修复/体验 | 分析页拆分“读取状态失败”与“任务失败”：网络抖动保留会话并自动退避重试 + 立即重试，不再误发 retry-analysis；仅 failed 可重新入队；unscorable 显示具体原因，cancelled/interrupted 单独说明；真实阶段改为三步（提交→worker 分析→报告保存），补 `aria-live`/`aria-current` 与卸载停轮询 | `frontend/src/views/AnalysisView.vue`、`PRD.md`、`docs/progress.md` | Vitest 54 项与 `npm run build` 通过；修复非 failed 会话点击“重新分析”必 409 与读取失败误判为评分失败 |
 | v2.44 | 2026-12-19 | 修复/体验 | 设备检测页健壮性与真实静音反馈：MediaRecorder 特性检测与 try/finally 防卡死、权限拒绝/无设备/占用分类提示、真实峰值 dBFS 与阈值展示、试录/回放/语音合成错误处理与资源清理、立即停止试录、扬声器与网络能力说明不夸大；补 `aria-live`/`aria-expanded`/44px 触摸目标并迁移设计令牌 | `frontend/src/views/DeviceCheckView.vue`、`PRD.md`、`docs/progress.md` | `npm run build` 与 Vitest 54 项通过；保留 Playwright 麦克风拒绝断言文案；真实硬件仍为已知未验收项 |
+| v2.45 | 2026-12-19 | 功能/体验 | 题库页：题目详情改用可访问 `BaseModal`，实现 `Ctrl/⌘+K` 搜索聚焦；修复收藏/深链 `?question=` 在异步加载完成后不打开的问题；切换考试重置无效筛选；读取失败显示真实演示标识+重试，删除虚报“50+”统计；移除 radio 不可见焦点并补 `focus-within`/`:has` 焦点样式；卡片收藏/选择按钮 44px、令牌化与最小字号；表达/亮点收藏带 `?focus=` 跳转并自动展开定位 | `frontend/src/views/QuestionsView.vue`、`frontend/src/components/{QuestionCard,FeedbackItem}.vue`、`frontend/src/views/ReportView.vue`、`PRD.md`、`docs/progress.md` | Vitest 54 项与 `npm run build` 通过；保持 `.question-card`/`.round-action`/`选择题目：`/`检查设备并开始` 等 E2E 契约 |
 
