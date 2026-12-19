@@ -1,8 +1,10 @@
 from datetime import datetime
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 import pytest
-from app.api.v1.reports import FeedbackCreate, report_payload
+import app.api.v1.reports as reports_module
+from app.api.v1.reports import FeedbackCreate, report_payload, retry_analysis
 
 def test_report_payload_keeps_practice_disclaimer_and_json_shape() -> None:
     now = datetime.now()
@@ -25,3 +27,66 @@ def test_feedback_validation() -> None:
     with pytest.raises(Exception):
         FeedbackCreate(rating=5, extra="role")
     assert FeedbackCreate(rating=5, comment="有用").rating == 5
+
+class FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+class FakeRetryDB:
+    def __init__(self):
+        self.statements = []
+
+    async def fetchrow(self, sql, *args):
+        self.statements.append(("fetchrow", sql, args))
+        if sql.lstrip().startswith("select id,status from public.practice_sessions"):
+            return {"id": "s1", "status": "failed"}
+        if "update public.analysis_jobs" in sql:
+            return {"id": "job-1", "attempt_count": 4}
+        return None
+
+    async def execute(self, sql, *args):
+        self.statements.append(("execute", sql, args))
+
+    def transaction(self):
+        return FakeTransaction()
+
+    async def close(self):
+        return None
+
+class FakeRedis:
+    def __init__(self):
+        self.enqueued = []
+
+    async def enqueue_job(self, name, *args, **kwargs):
+        self.enqueued.append((name, args, kwargs))
+
+    async def close(self):
+        return None
+
+@pytest.mark.asyncio
+async def test_retry_analysis_requeues_transcribed_responses_and_extends_attempt_budget(monkeypatch) -> None:
+    db = FakeRetryDB()
+    redis = FakeRedis()
+
+    async def fake_connection():
+        return db
+
+    class FakeArqRedis:
+        @classmethod
+        def from_url(cls, _url):
+            return redis
+
+    monkeypatch.setattr(reports_module, "connection", fake_connection)
+    monkeypatch.setattr(reports_module, "ArqRedis", FakeArqRedis)
+    monkeypatch.setattr(reports_module, "get_settings", lambda: SimpleNamespace(redis_url="redis://localhost:6379/0"))
+    session_id = uuid4()
+    result = await retry_analysis(session_id, current_user=SimpleNamespace(id=uuid4()))
+    assert result == {"session_id": str(session_id), "status": "processing", "job_id": "job-1"}
+    job_sql = next(sql for kind, sql, _ in db.statements if kind == "fetchrow" and "update public.analysis_jobs" in sql)
+    assert "max_attempts=GREATEST(max_attempts,attempt_count+1)" in job_sql
+    response_sql = next(sql for kind, sql, _ in db.statements if kind == "execute" and "public.responses" in sql)
+    assert "status='submitted'" in response_sql and "status='transcribed'" in response_sql
+    assert redis.enqueued == [("analyze_session", (str(session_id),), {"_job_id": "job-1:attempt:5"})]

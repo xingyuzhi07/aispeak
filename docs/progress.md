@@ -422,3 +422,10 @@
 - 上传稳定性：`finishPractice` 对“无法连接服务/请求超时”类瞬时错误自动等待 800ms 重试一次；已上传成功的提交失败仍只重提交（复用 `uploadedResponseId`），二次失败才进入错误页可手动重试。登录/注册/密码重置增加 20 秒超时，避免网络挂起时按钮永久停在“正在验证…”。
 - Playwright：`expect.timeout` 10s→15s（真实 Supabase 登录约 2s 且偶发抖动）；新增 `e2e/final-ui.spec.ts` 5 项：① 题库详情节点的焦点陷阱/焦点返回/`Ctrl+K`/深链自动打开；② 历史游标“加载更多”与读取失败重试；③ 真实报告读取失败显示重试且不回退演示、重试后维度空态/发音未评估/证据高亮/引用展示；④ 分析读取失败只重试读取、仅 failed 调用 `retry-analysis`；⑤ 375/390 五路由 + 弹窗无整页横向溢出。全部使用本地演示或路由 mock，不产生付费调用。
 - 验证：`final-ui.spec.ts` 5 项通过；此前 3 项失败中麦克风拒绝、guided 重录、Interview 多子题复测通过；L&R 首次运行遇一次瞬时 API 连接错误，加自动重试后单独复测通过（完整 22 项回归将在真实付费验收前统一运行）。Vitest 73 项与构建通过。
+
+## 最终版收口 13：后端分析重试与实时关闭状态修复（2026-12-19）
+
+- 修复 `POST /sessions/{id}/retry-analysis` 卡在 processing：事务内恢复 `responses.status='transcribed'` 为 `submitted`，将 `analysis_jobs.max_attempts` 提升为 `max(原值, attempt_count+1)` 以生成新的 arq attempt 执行 ID；job 不存在返回 409 而非 500。
+- 修复 `session.closed` 状态回退：数据库只允许 `ready/preparing/recording` 回到 `ready`，不会覆盖 `submitted/processing/completed/failed/unscorable/cancelled/interrupted`。
+- 新增 `test_retry_analysis_requeues_transcribed_responses_and_extends_attempt_budget` 与 `test_session_closed_records_usage_without_regressing_submitted_status`。
+- 验证：后端 `uv run pytest` **53 passed**。本地 uvicorn/arq 需重启加载新代码后再做真实 MOSS/分析验收。下一步：重启服务、执行真实 UI 验收（受控付费额度内），然后 README/截图/发布说明。

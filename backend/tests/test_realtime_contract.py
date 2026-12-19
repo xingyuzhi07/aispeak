@@ -1,7 +1,10 @@
+import asyncio
 import json
+from uuid import uuid4
 import pytest
 from app.integrations.moss_live import ALLOWED_BROWSER_ACTIONS, browser_to_moss, moss_to_browser
-from app.api.v1.realtime import examiner_prompt, is_strict_monologue
+import app.api.v1.realtime as realtime_module
+from app.api.v1.realtime import RealtimeEventStore, examiner_prompt, is_strict_monologue
 
 class FakeBrowser:
     def __init__(self, messages):
@@ -79,3 +82,34 @@ def test_guided_interview_allows_follow_up() -> None:
     rules = {"mode": "guided", "task_type": "take_an_interview"}
     assert is_strict_monologue(rules) is False
     assert "follow-up" in examiner_prompt(rules)
+
+@pytest.mark.asyncio
+async def test_session_closed_records_usage_without_regressing_submitted_status(monkeypatch) -> None:
+    executed = []
+
+    class FakeDB:
+        async def execute(self, sql, *args):
+            executed.append((sql, args))
+
+        async def close(self):
+            return None
+
+    async def fake_connection():
+        return FakeDB()
+
+    monkeypatch.setattr(realtime_module, "connection", fake_connection)
+    store = RealtimeEventStore(uuid4(), uuid4())
+    try:
+        await store.persist({"action": "session.closed", "data": {"usage": {"audio_duration_ms": 1234}}})
+    finally:
+        store.task.cancel()
+        await asyncio.gather(store.task, return_exceptions=True)
+    assert len(executed) == 2
+    usage_sql, usage_args = executed[0]
+    assert "insert into public.usage_events" in usage_sql
+    assert usage_args[2] == 1234
+    assert json.loads(usage_args[3])["audio_duration_ms"] == 1234
+    assert "'milliseconds'" in usage_sql
+    status_sql, _ = executed[1]
+    assert "status in ('ready','preparing','recording')" in status_sql
+    assert "submitted" not in status_sql and "processing" not in status_sql

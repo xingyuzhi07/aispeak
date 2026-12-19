@@ -62,7 +62,7 @@ class RealtimeEventStore:
                        values ($1,$2,'moss','realtime',$3,'milliseconds',$4::jsonb)""",
                     self.user_id, self.session_id, usage.get("audio_duration_ms", 0), json.dumps(usage),
                 )
-                await db.execute("update public.practice_sessions set status='ready',updated_at=now() where id=$1 and user_id=$2 and status not in ('cancelled','interrupted','completed','failed','unscorable')", self.session_id, self.user_id)
+                await db.execute("update public.practice_sessions set status='ready',updated_at=now() where id=$1 and user_id=$2 and status in ('ready','preparing','recording')", self.session_id, self.user_id)
         finally:
             await db.close()
 

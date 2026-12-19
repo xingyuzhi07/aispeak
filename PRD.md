@@ -2192,6 +2192,7 @@ export default defineConfig({
 - 上游调用设 connect/read/total timeout、并发 semaphore、每用户和全局限流；仅对暂时性错误重试并加 jitter。
 - 多实例 API 可扩容，但同一会话重连不依赖进程内存；worker 使用条件更新和唯一 job ID 防重复。
 - 每日清理过期音频、每小时对账卡住任务；Supabase PITR / 备份策略按实际套餐确认并做恢复演练。
+- 分析失败重新入队时，在事务内将 `transcribed` 响应恢复为 `submitted` 并延长尝试预算以生成新的 attempt 执行 ID，避免任务卡在 processing；实时 `session.closed` 只允许把 `ready/preparing/recording` 回到 `ready`，不得回退 `submitted/processing` 等状态。
 
 ### 14.3 安全与合规
 
@@ -2432,4 +2433,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.47 | 2026-12-19 | 功能/体验 | 个人中心与外壳打磨：`aispeak-profile-v1` 按邮箱持久化设置并诚实反馈保存成败；真实账号导出真实报告文本、接入 `DELETE /me`（输入 `DELETE_MY_ACCOUNT`、失败可重试、成功后退出并提示旧令牌失效）；真实录音删除引导至报告/复盘；热力图真实账号不再生成演示历史、增加前一天/后一天触摸按钮与键盘滚动定位；AppShell 修复无会话误显示已连接后的额度展示、真实分析+实时分钟与失败重试、演示额度不扣减、路由面包屑、通知气泡 Esc/外部关闭与演示标注；头像弹窗标签键盘切换；全站所有自写弹窗迁移 `BaseModal`；官网暖色令牌化、FAQ 隐私口径、触摸目标与字号提升；历史筛选空态下仍可加载更多并保留移动端统计说明 | `frontend/src/stores/profile.ts`、`frontend/src/lib/exportText.ts`、`frontend/src/api/me.ts`、`frontend/src/views/{ProfileView,LandingView,HistoryView,LoginView}.vue`、`frontend/src/components/{AppShell,PracticeHeatmap,AvatarDialog,FavoriteCollection}.vue`、`frontend/src/tests/{profile,exportText,me}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 67 项通过（新增设置隔离/导出文本/删除账号合同 13 项）；`npm run build` 通过；Edge 官网五宽度无横向溢出回归通过 |
 | v2.48 | 2026-12-19 | 修复/健壮性 | 全局错误与网络兜底：API 请求 30 秒超时与可行动网络错误映射，保留 problem 状态/错误码；App 增加 `onErrorCaptured` + `router.onError` 可重试兜底页与离线顶部提示；补客户端超时/网络/problem/未登录测试 | `frontend/src/api/client.ts`、`frontend/src/App.vue`、`frontend/src/tests/client.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 73 项通过（新增 API client 6 项）；`npm run build` 通过 |
 | v2.49 | 2026-12-19 | 修复/测试 | 修复零准备时间题目被 250ms 自动开录导致开始按钮消失的问题（准备期为 0 时等待显式点击）；上传遇瞬时网络/超时错误自动重试一次，已上传后只重提交；登录/注册/重置增加 20 秒超时避免按钮永久“正在验证”；设备检测失败提示不再重复匹配文本；Playwright expect 超时调为 15 秒；新增 `final-ui.spec.ts` 5 项（题库焦点陷阱/Ctrl+K/深链、历史游标与错误重试、报告失败不回退演示与证据高亮、分析读取/任务失败分离、375/390 多路由无横向溢出） | `frontend/src/views/{PracticeView,LoginView,DeviceCheckView}.vue`、`frontend/playwright.config.ts`、`frontend/e2e/final-ui.spec.ts`、`PRD.md`、`docs/progress.md` | 新增 5 项 Playwright 通过；此前失败的麦克风拒绝、guided 重录、Interview 多子题单项复测通过；`npm run build` 与 Vitest 73 项通过 |
+| v2.50 | 2026-12-19 | 修复/后端 | 修复分析失败重试卡住：`retry-analysis` 事务内恢复 `transcribed` 响应为 `submitted` 并延长 `max_attempts` 生成新 attempt ID，缺 job 返回 409；实时 `session.closed` 仅将 active 状态回写 `ready`，防止回退 `submitted/processing`；补两项后端回归测试 | `backend/app/api/v1/{reports,realtime}.py`、`backend/tests/{test_reports,test_realtime_contract}.py`、`PRD.md`、`docs/progress.md` | 后端 pytest **53 passed**（51 + 2 项新增）；未改评分规则、RLS 或契约字段 |
 

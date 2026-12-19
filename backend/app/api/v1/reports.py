@@ -80,12 +80,23 @@ async def retry_analysis(session_id: UUID, current_user: CurrentUserDep) -> dict
             raise HTTPException(404, "Session not found")
         if row["status"] != "failed":
             raise HTTPException(409, "Only failed analysis can be retried")
-        job = await db.fetchrow(
-            """update public.analysis_jobs set status='queued',run_after=now(),locked_at=null,last_error_code=null,updated_at=now()
-               where session_id=$1 and job_type='analyze_session' returning id,attempt_count""",
-            session_id,
-        )
-        await db.execute("update public.practice_sessions set status='processing',failure_code=null,updated_at=now() where id=$1", session_id)
+        async with db.transaction():
+            job = await db.fetchrow(
+                """update public.analysis_jobs
+                   set status='queued',run_after=now(),locked_at=null,last_error_code=null,
+                       max_attempts=GREATEST(max_attempts,attempt_count+1),updated_at=now()
+                   where session_id=$1 and job_type='analyze_session' returning id,attempt_count""",
+                session_id,
+            )
+            if job is None:
+                raise HTTPException(409, "Analysis job not found for this session")
+            # A failed attempt may leave already-transcribed responses behind; the worker
+            # claim query requires every response to be 'submitted' again before it runs.
+            await db.execute(
+                "update public.responses set status='submitted' where session_id=$1 and status='transcribed'",
+                session_id,
+            )
+            await db.execute("update public.practice_sessions set status='processing',failure_code=null,updated_at=now() where id=$1", session_id)
         redis = ArqRedis.from_url(get_settings().redis_url)
         try:
             await redis.enqueue_job("analyze_session", str(session_id), _job_id=f"{job['id']}:attempt:{job['attempt_count'] + 1}")
