@@ -2325,6 +2325,25 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 - [ ] 热力图色阶边界、今日摘要、演示标识和移动横滚通过；活动计时经隐藏 / 失焦 / 放置 / 跨日 / 刷新 / 损坏 storage 测试，无登录起计时或重复完成次数。
 - [ ] `npm run build` 生成的 **dist/index.html** 已在 Edge file:// 真实打开并完成离线演示验收；桌面与移动真实浏览器的登录→设备检测→练习→报告→复练主链路通过，离线演示与真实服务状态文案无混淆。
 
+### 15.4 2026-12-19 真实调用与 UI 实测记录（样本量说明）
+
+> 本节只记录确实执行过的真实链路与样本量，不把单样本、部分链路或未执行的负载/校准/扩题/部署说成完成；§15.3 发布门槛整体仍未满足，未勾选项保持未勾选。
+
+**已实测（样本量）**
+
+- **DeepSeek `deepseek-flash`**：2 次分析（≤4 次授权；修复调用 0 次），同一 4 子题 TOEFL Take an Interview 重复 TTS 答案样本，首份 1,586 输入 + 647 输出 = 2,233 tokens，复练 1,586 + 530 = 2,116 tokens；两次均生成 `scope=task_set` 报告：`dimensions=[]`、`raw_score_estimate=null`、仅 `phoneme_accuracy` 未评估、1 亮点 + 2 改进、6 条合法引用、`model_id=deepseek-flash`。报告/复练页面无演示数值回填，历史显示“针对复练”，worker 单 attempt 36.95 s / 21.96 s。
+- **Embedding `BAAI/bge-m3`**：2 次检索嵌入（≤10 次授权；每次分析 1 次），token 用量未落库无法精确统计；两次均召回 6 条合法引用。
+- **MOSS `moss-live-1.1`**：3 个上游会话（3/3 授权，每个 ≤60 s；会话 1 落库 27,792 ms，会话 2 事件 27,548 ms 当时未落库，会话 3 约 35.1 s 精确 usage 未捕获，累计约 90.4 s ≤180 s）。实测握手、输入转写字幕、考官 PCM 下行、chunk 回执（21 次）、断线后同 provider session 重连（2 次 attached）、`session.closed` 到达；**未复现**用户打断/`playback.stopped`，第 3 次未收到 `playback.completed`；事件持久化与 `markDone` 修复（`c558b63`）后因额度用尽未再做真实会话复测。
+- **真实 UI 闭环**：Edge 无头 + 真实本地 API/worker/Redis 7/Supabase + 一次性账号：10 套真实题库、设备检测真实峰值 -3 dBFS 四项通过、4 子题上传→报告→复练、报告/历史真实删除 8 段录音（DB deleted，Storage 0）、真实导出 6,835 字节 / 2 份报告且不含邮箱、真实热力图不填演示历史、账号删除 UI 202/audit_id、审计 `deleted` 且用户/业务表/Storage 全 0、其他 5 个账号未受影响。
+- **自动化**：后端 pytest 54、前端 Vitest 74、Edge Playwright 22、安全扫描通过；截图见 `docs/screenshots/`（真实界面）。
+
+**仍未验收 / 不能宣称完成**
+
+- MOSS 真实打断、`playback.stopped`、`playback.completed` 真实回执，以及 `c558b63` 修复后的真实 usage 落库复测。
+- 真实物理麦克风、Android/iOS 实机、真实邮件确认、真实备份恢复、Docker 构建、生产部署。
+- 50 条实时 30 分钟负载；每考试 200 份、两名评分者校准；真实费率/预算/告警；题库 50 套（当前 10 套，剩余 40 套未生成）；公开试点。
+- 旧 token 401 本轮账号删除脚本因 URL 误拼返回 404 未直接复测（由 `get_current_user` 删除审计检查与 pytest 合约测试覆盖）。
+
 ---
 
 ## 16. 里程碑与职责
@@ -2340,7 +2359,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.37，2026-12-18）**：M0–M5 基线及本轮 10 个零付费代码/测试任务已完成并独立提交。多子题逐项 prep/listen/speak/upload、guided 回放重录、重连播放器释放、首次设备守卫、真实 History、422 合同、题库分页、账号删除审计与专用过期清理均有实测；现有五个任务族各 2 套、合计 10 套 published，剩余 40 套未生成。后端 51 项、前端 31 项、Edge 17 项测试与生产构建通过。真实 MOSS 插话/断网、50 条实时 30 分钟、真实麦克风/移动/邮件/备份/Docker、200 份校准、真实成本预算和公开试点仍待硬件、人工或授权，不能宣称 P0 发布门槛全部通过。
+**当前实施状态（v2.53，2026-12-19）**：M0–M5 基线、最终版 A（体验/可访问性/健壮性）、B（能力闭环与后端 4 项真实缺陷修复）与 C（脚手架清理、截图、README/发布说明）已完成并独立提交。后端 pytest 54 项、前端 Vitest 74 项、Edge Playwright 22 项与单文件生产构建（1,290.53 kB）通过；§15.4 记录了受控额度内真实调用（DeepSeek 2 次分析 4,349 tokens、Embedding 2 次、MOSS 3 个会话约 90.4 s）与真实 UI 验收（多子题报告/复练、报告与历史删除录音、真实导出、真实热力图、账号删除 UI、设备检测 -3 dBFS）。现有五个任务族各 2 套、合计 10 套 published，剩余 40 套未生成；MOSS 打断/`playback.stopped`/`playback.completed`、修复后的真实 usage 复测、真实物理麦克风/移动/邮件/备份/Docker、50 条实时 30 分钟负载、200 份校准、真实成本预算、公开部署和 20–50 人试点仍待硬件、人工或授权，P0 发布门槛整体未满足；未 push、未部署。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2436,4 +2455,6 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.49 | 2026-12-19 | 修复/测试 | 修复零准备时间题目被 250ms 自动开录导致开始按钮消失的问题（准备期为 0 时等待显式点击）；上传遇瞬时网络/超时错误自动重试一次，已上传后只重提交；登录/注册/重置增加 20 秒超时避免按钮永久“正在验证”；设备检测失败提示不再重复匹配文本；Playwright expect 超时调为 15 秒；新增 `final-ui.spec.ts` 5 项（题库焦点陷阱/Ctrl+K/深链、历史游标与错误重试、报告失败不回退演示与证据高亮、分析读取/任务失败分离、375/390 多路由无横向溢出） | `frontend/src/views/{PracticeView,LoginView,DeviceCheckView}.vue`、`frontend/playwright.config.ts`、`frontend/e2e/final-ui.spec.ts`、`PRD.md`、`docs/progress.md` | 新增 5 项 Playwright 通过；此前失败的麦克风拒绝、guided 重录、Interview 多子题单项复测通过；`npm run build` 与 Vitest 73 项通过 |
 | v2.50 | 2026-12-19 | 修复/后端 | 修复分析失败重试卡住：`retry-analysis` 事务内恢复 `transcribed` 响应为 `submitted` 并延长 `max_attempts` 生成新 attempt ID，缺 job 返回 409；实时 `session.closed` 仅将 active 状态回写 `ready`，防止回退 `submitted/processing`；补两项后端回归测试 | `backend/app/api/v1/{reports,realtime}.py`、`backend/tests/{test_reports,test_realtime_contract}.py`、`PRD.md`、`docs/progress.md` | 后端 pytest **53 passed**（51 + 2 项新增）；未改评分规则、RLS 或契约字段 |
 | v2.51 | 2026-12-19 | 修复/实时 | 实时事件持久化：跳过中间态 `*.transcript.updated` 与瞬态音频/语音事件，复用会话级数据库连接并在退出时关闭，`drain` 上限 5s→10s，防止 `session.closed` usage 被慢连接/队列积压丢弃；`PcmPlayer.markDone` 对未知 turn 键且存在活动队列时统一收尾所有活动队列一次 | `backend/app/api/v1/realtime.py`、`backend/tests/test_realtime_contract.py`、`frontend/src/audio/PcmPlayer.ts`、`frontend/src/tests/pcmPlayer.test.ts`、`PRD.md`、`docs/progress.md` | 后端 pytest **54 passed**、前端 Vitest **74 passed**、`npm run build` 通过（1,290.53 kB）；修复依据为 2026-12-19 真实 MOSS 会话 2/3 的 usage 未落库与 `playback.completed` 为 0 的现场证据，MOSS 3 次额度已用尽故修复后未再跑真实会话 |
+| v2.52 | 2026-12-19 | 测试/验收 | 受控真实调用与真实 UI 验收：DeepSeek 2 次分析（2,233 + 2,116 tokens，修复 0 次）、Embedding 2 次（token 未落库）、MOSS 3 个会话（≤60 s/个，累计约 90.4 s）；真实 4 子题报告/复练、报告与历史删除 8 段录音、真实导出、真实热力图、账号删除 UI+审计+Storage 零残留、设备检测 -3 dBFS；新增 §15.4 样本量说明，发布门槛未勾选项保持未勾选 | `PRD.md`、`docs/final-release-notes.md`、`docs/progress.md`、`docs/screenshots/` | 后端 pytest 54、前端 Vitest 74、Edge Playwright 22、`npm run build`、`security_scan.py` 通过；真实调用清单与实测/未实测边界见发布说明 §4–§5 |
+| v2.53 | 2026-12-19 | 文档/交付 | 新增根 README（真实截图 6 张、架构、真实/演示对照、快速开始、测试数字、安全隐私、已知限制、License 待定）、发布说明、真实截图集；同步全项目报告、一页交接、进度与 §16 当前状态；仓库未添加 LICENSE、未 push/部署 | `README.md`、`docs/final-release-notes.md`、`docs/screenshots/*`、`docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | README 路径/截图存在性核对；`git status` 干净；测试与构建结果同 v2.52；未执行 push/remote/部署 |
 

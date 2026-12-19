@@ -1,0 +1,295 @@
+# AISpeak 爱说
+
+> AI 口语陪练与提分助手：有原话证据的反馈，有明确动作的复练。面向 IELTS 与 TOEFL 2026 口语练习，保留暖色视觉与可离线打开的单文件构建。
+
+AISpeak 把“练一次口语”做成可验证的闭环：**设备检测 → 选题（IELTS / TOEFL）→ 引导/strict 作答 → 实时语音或录音上传 → 异步转写 + RAG + DeepSeek 反馈报告 → 针对薄弱点复练 → 历史与个人中心**。报告要求 1 个亮点与最多 3 个优先改进、证据必须能在转写原文中定位、引用必须来自本次检索白名单；没有声学依据时音素/发音显示“未评估”，不靠文本猜分。
+
+仓库同时提供两种运行方式：连接真实 Supabase / FastAPI / Redis / arq / DeepSeek / MOSS 的完整服务模式，以及明确标注“本地演示/离线”的 `frontend/dist/index.html` 单文件模式。
+
+## 真实界面截图
+
+以下截图均来自本机真实运行界面（Edge 无头浏览器直接截取，未合成、未拼贴）。除官网公开页外，其余页面来自 **2026-12-19 本机真实服务验收**：真实 Supabase Auth、FastAPI、arq worker、Redis 7、DeepSeek `deepseek-flash`、BGE-M3 检索与 3 次真实 MOSS 会话；测试账号为一次性账号，验收后已通过真实 UI 删除。离线单文件演示时，界面会明确显示“本地演示”，不会显示“Supabase 已连接”。
+
+### 1. 官网首页（公开页面，暖色视觉）
+
+![AISpeak 爱说官网首页](docs/screenshots/landing-desktop.png)
+
+### 2. 学习空间（真实题库与真实额度；10 套已授权题目）
+
+![学习空间真实题库](docs/screenshots/questions-real.png)
+
+### 3. 设备检测（真实麦克风采样，峰值 -3 dBFS，四项通过）
+
+![设备检测真实采样](docs/screenshots/device-check-real.png)
+
+### 4. 实时练习（真实 MOSS 会话：实时字幕、考官状态、录音中）
+
+![真实 MOSS 实时练习](docs/screenshots/practice-realtime.png)
+
+### 5. 练习报告（真实 DeepSeek 多子题报告；无维度分与音素未评估如实展示）
+
+![真实 DeepSeek 练习报告](docs/screenshots/report-real.png)
+
+### 6. 练习复盘（真实 2 条报告记录与“针对复练”标识；真实/演示不混用）
+
+![真实历史与针对复练](docs/screenshots/history-real.png)
+
+> 报告页的证据高亮、改进卡片与 6 条白名单引用已在真实 UI 中验收（见 `docs/final-release-notes.md` §4.2）；为遵守“截图不包含完整转写”的约束，未将展开后的完整转写截图收入仓库。
+
+更多真实截图见 [`docs/screenshots/`](docs/screenshots/)：登录状态与隐私入口（`login-real.png`）、题目详情弹窗（`question-detail-real.png`）、试录回放（`practice-review.png`）、个人中心与真实导出/删除入口（`profile-real.png`、`profile-data-real.png`）、真实账号删除确认（`account-delete-confirm.png`）、移动端官网（`landing-mobile.png`）。
+
+## 功能一览
+
+- **公开官网**：暖色品牌视觉、九段内容、IELTS/TOEFL 题型说明、公开示例报告与隐私入口；桌面与 375/390 移动宽度无横向溢出。
+- **登录与账号**：Supabase 邮箱登录/注册；真实配置下不预填凭据、不伪造“记住我”；真实服务可用时支持密码重置邮件；服务不可用时明确回退本地演示并提示。
+- **题库**：后端只返回 `published/current` 题目，前端逐页消费 `next_cursor` 并按 ID 去重；支持搜索、筛选、收藏、题目详情、练习模式选择与深链 `?question=`。
+- **设备检测**：检测安全上下文、麦克风真实峰值 dBFS、语音合成能力、在线与 MediaRecorder 格式；支持 5 秒试录回放；权限拒绝/静音/设备占用有明确分类提示。
+- **练习状态机**：引导模式与 strict 模式；多子题逐项准备/作答/回放/重录/上传；服务器规则快照计时；零准备时间题目等待显式点击；刷新与退出区分 `cancelled` / `interrupted`。
+- **实时语音（MOSS-Live）**：后端 WebSocket 代理与一次性 ticket；`session_attached` 握手、三次重连、失败降级录音上传；实时字幕按角色替换；48 kHz PCM 播放器支持 chunk/final/stopped 回执与打断清理。
+- **上传与分析**：私有 Storage signed upload（SHA-256、25 MiB 上限、MIME 白名单）；FasterWhisper 本地转写；BGE-M3 1024 维混合检索；DeepSeek `deepseek-flash` JSON 输出与一次校验修复；arq 条件抢占、幂等、退避与死信；分析页区分读取失败与任务失败。
+- **报告**：1 个亮点 + 1–3 个优先改进，证据连续子串校验与引用白名单；无维度分/学科限制时显示空态与“未评估”，不伪造分数；转写证据高亮（普通文本 `<mark>`，不用 `v-html`）；支持复练、收藏、评分反馈、录音删除与错误重试。
+- **历史与复练**：真实报告 cursor 分页、筛选、空/错态、行级录音删除；`针对复练` 标识与 `retry_of_session_id`；演示数据与真实记录明确分区。
+- **个人中心**：真实文本导出（全部报告题目、转写、反馈、引用，不含他人信息）；真实账号删除（输入 `DELETE_MY_ACCOUNT` 二次确认、失败可重试、保留删除审计）；按邮箱隔离的头像/收藏/反馈/活动/设置与旧键迁移；真实账号热力图不使用演示数据填充。
+- **健壮性与可访问性**：统一设计令牌与 44px 触摸目标；`BaseModal` 焦点陷阱/Esc/焦点返回/滚动锁定；`StateNotice` 状态提示；全局错误与路由错误可重试兜底；API 30 秒超时与友好网络错误；离线提示条。
+- **离线单文件**：`vite-plugin-singlefile` 把 JS/CSS 内联到 `dist/index.html`，可用 Edge `file://` 打开并走 hash 深链、本地演示登录、示例报告、个人中心与无 WebGL 回退。
+
+## 技术栈
+
+| 层 | 技术 |
+|---|---|
+| 前端 | Vue 3 + TypeScript + Vite + Pinia + Vue Router（hash history）+ Three.js 程序化虚拟考官 + `vite-plugin-singlefile` + Lucide 图标 |
+| 后端 | Python 3.11 + FastAPI + Pydantic v2 + asyncpg + HTTPX / OpenAI SDK + arq worker + PyJWT（JWKS） |
+| 数据与存储 | Supabase Auth / Postgres（RLS + pgvector + pg_trgm）/ 私有 Storage；Redis 7（ticket `GETDEL`、限流、active 锁、arq） |
+| 模型与语音 | 本地 FasterWhisper small；BGE-M3 Embedding（1024 维，默认 `BAAI/bge-m3`）；DeepSeek `deepseek-flash`；MOSS-Live 1.1 服务端代理 |
+| 测试 | pytest（FastAPI 合约/安全/状态机）、Vitest + @vue/test-utils、Playwright（本机 Edge，离线/响应式/真实 Supabase 边界） |
+
+未引入 PRD 之外的新框架或运行时依赖。
+
+## 架构
+
+```mermaid
+flowchart LR
+  U[Edge / 移动浏览器] -->|Hash SPA| FE[Vue 3 + Pinia + Three.js]
+  FE -->|Supabase Auth JS| SA[Supabase Auth]
+  FE -->|Bearer JWT / REST| API[FastAPI /api/v1]
+  FE -->|WSS ticket 一次性| WS[FastAPI WS 代理]
+  WS <-->|MOSS-Live 1.1| MOSS[MOSS 实时语音]
+  API -->|JWKS 验签 + 删除审计| SA
+  API -->|asyncpg / RLS 边界| PG[(Supabase Postgres)]
+  API -->|private bucket admin| ST[(Supabase Storage)]
+  API -->|ticket / 限流 / active 锁| RD[(Redis 7)]
+  API -->|arq enqueue| WK[arq worker]
+  WK -->|下载私有录音| ST
+  WK -->|本地 ASR| FW[FasterWhisper small]
+  WK -->|Embedding 检索| EMB[BGE-M3]
+  WK -->|JSON 分析 / 校验修复| DS[DeepSeek deepseek-flash]
+  WK -->|报告 / usage_events| PG
+  API -->|额度 / 报告 / 录音删除| PG
+```
+
+关键约束：
+
+- 业务数据查询全部绑定已验证的 `user_id`；跨用户资源按 404 处理；Postgres 是会话、报告与用量的唯一事实源。
+- 前端只允许 `VITE_SUPABASE_URL`、`VITE_SUPABASE_PUBLISHABLE_KEY`、`VITE_API_URL`；所有后端密钥只在 `backend/.env`，绝不下发浏览器。
+- 实时链路关闭时等待 `session.closed` 排空（10 秒），事件队列跳过被覆盖的中间态转写与瞬态音频事件并复用会话级数据库连接，避免 usage 事件丢失。
+
+## 真实服务 vs 本地演示
+
+| 能力 | 真实服务模式（Supabase + API 已连接） | 离线单文件 / 本地演示模式 | 当前证据 |
+|---|---|---|---|
+| 登录注册 | Supabase 邮箱密码登录、会话持久化、退出清理；密码重置发邮件 | “使用本地演示账号”按钮；不发送邮件、不冒充云端登录 | 真实 UI 登录、密码错误映射与 E2E；真实邮件确认未验收 |
+| 题库 | `GET /api/v1/questions` 分页读取 10 套已授权题目 | 请求失败或离线时回退明确标注的本地演示题库 | 真实返回 10 套；分页/错误重试 Vitest 与 E2E |
+| 设备检测 | 真实麦克风采样峰值 dBFS、四项检测、5 秒试录回放 | 同一套本地检测；不上传音频 | 真实验收峰值 -3 dBFS、四项通过；Playwright 覆盖拒绝与回退 |
+| 练习与上传 | 服务端创建会话与规则计时、私有 signed upload、幂等提交 | 只可浏览、设备检测、查看示例报告与个人中心；**不提供离线练习/上传分支** | 4 题 Interview guided 真实上传、分析、复练闭环 |
+| 实时语音 | 后端代理真实 MOSS：字幕、考官音频、播放回执、三次重连、失败降级 | 无真实 MOSS 连接；静态考官与明确提示，不伪造字幕 | 3 次真实会话：字幕、考官音频、重连复用 provider session、21 次 chunk 回执；打断/`playback.stopped` 未真实复现 |
+| 分析报告 | FasterWhisper + RAG + DeepSeek；失败可重试；无维度/音素不伪造 | `/report/demo-report` 固定为演示；真实报告读取失败只显示重试与错误态，不回退演示数据 | 2 次真实 4 子题报告（2,233 / 2,116 tokens）与复练；报告空态/证据/引用真实 UI 验收 |
+| 历史与复练 | 真实 `GET /reports` cursor 分页；针对复练；真实录音删除 | 演示历史与真实记录明确分区 | 真实 2 条历史、复练标识、报告与历史删除 8 段录音、Storage 对象 0 残留 |
+| 账号删除与导出 | 真实账号删除 202 + 审计；导出全部真实报告文本 | 导出演示文本；删除仅本地演示提示，不提交服务器 | 真实 UI 删除账号：审计 `deleted`、用户及关联数据 0 行、Storage 0；真实导出 6,835 字节 / 2 份报告且不含邮箱 |
+| 收藏/反馈/活动/头像/设置 | 浏览器本地保存，按规范化邮箱隔离，不云同步 | 仅本地演示账号下保存 | Vitest 覆盖跨邮箱隔离与旧键迁移；真实个人中心热力图不填充演示历史 |
+| 额度 | 每月 3 次完整分析 + 2×5 分钟实时语音（服务端 `usage_events` 计算） | 不扣减、不显示假额度 | 真实侧栏额度 1/3、剩余 9 分钟；额度单测与 UI |
+| 离线包 | — | `frontend/dist/index.html` 单文件，Edge `file://` 可打开；hash 深链、无 WebGL 回退 | Playwright 离线包与资源释放回归 |
+
+## 快速开始
+
+### 前置条件
+
+- Node.js 20+（本机验证 Node.js v26.15.0）与 npm
+- Python 3.11 + [uv](https://docs.astral.sh/uv/)
+- Redis 7+（实时 ticket 使用 `GETDEL`，Redis 5 不支持；本机验收使用 WSL 便携 Redis 7.0.15）
+- 一个 Supabase 项目，按顺序执行 `supabase/migrations/0001`–`0007`，配置私有 `recordings` 桶与公开 `question-prompts` 桶
+- 可选：FFmpeg（音频处理/测试转码）；Docker 仅用于容器部署（当前项目未在容器内构建验收）
+
+### 1. 配置环境变量（只列变量名，不含任何值）
+
+后端在 `backend/.env`：
+
+```dotenv
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
+DATABASE_URL=
+REDIS_URL=
+MOSS_API_KEY=
+DEEPSEEK_API_KEY=
+EMBEDDING_API_KEY=
+EMBEDDING_BASE_URL=
+# 可选：ENVIRONMENT / MOSS_WS_URL / MOSS_MODEL / DEEPSEEK_BASE_URL / DEEPSEEK_MODEL /
+# EMBEDDING_MODEL / EMBEDDING_DIM / WHISPER_MODEL_PATH / CORS_ORIGINS
+```
+
+前端在 `frontend/.env`：
+
+```dotenv
+VITE_SUPABASE_URL=
+VITE_SUPABASE_PUBLISHABLE_KEY=
+VITE_API_URL=http://127.0.0.1:8000
+```
+
+> 变量留空时前端自动进入明确标注的本地演示模式；后端缺少必需变量会在启动时报错。可用 `python scripts/check_env.py` 只检查设置状态，不会输出变量值。
+
+### 2. 启动本机服务
+
+```bash
+# 1) 安装后端依赖
+uv sync --project backend --frozen
+
+# 2) 启动 Redis（本机任选其一；必须支持 GETDEL）
+redis-server --bind 127.0.0.1 --port 6379
+
+# 3) 启动 API（在 backend 目录）
+cd backend
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 4) 启动 arq worker（另一个终端，在 backend 目录）
+uv run arq app.workers.analysis.WorkerSettings
+
+# 5) 启动前端（另一个终端，在 frontend 目录）
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+打开 `http://127.0.0.1:5173/`；就绪检查：
+
+```bash
+curl http://127.0.0.1:8000/api/v1/health/ready
+```
+
+本机无管理员权限时，可用 WSL 或项目外便携版 Redis 7（参考 `docs/full-project-report.md` §8）。系统里若已有其他 Redis 5 实例占用 6379，请先停止或把 `REDIS_URL` 指向 Redis 7。
+
+### 3. 离线单文件
+
+```bash
+cd frontend
+npm run build
+# 用 Edge 直接打开 frontend/dist/index.html（file://）
+```
+
+离线包内联全部 JS/CSS（约 1.29 MB，gzip 约 352 kB），支持 hash 路由深链、本地演示登录、题库浏览、设备检测、示例报告、个人中心与无 WebGL 静态考官回退；不会访问 Supabase / FastAPI，也不会展示“Supabase 已连接”。
+
+### 4. 测试与检查
+
+```bash
+# 后端
+cd backend && uv run pytest -q
+
+# 前端单元测试与生产构建
+cd frontend && npm run test
+cd frontend && npm run build
+
+# 本机 Edge Playwright（离线包、响应式、真实 Supabase 边界、降级路径；不调用付费模型）
+cd frontend && npm run test:e2e:local
+
+# 安全检查（只报告类型，不输出匹配内容）
+python scripts/security_scan.py
+```
+
+最近一次基线（2026-12-19，提交见 `git log`）：
+
+| 检查 | 结果 |
+|---|---|
+| 后端 `uv run pytest` | **54 passed** |
+| 前端 `npm run test`（Vitest） | **74 passed**（14 个测试文件） |
+| 前端 `npm run build` | 通过，`dist/index.html` 1,290.53 kB（gzip 352.49 kB） |
+| 本机 Edge `npm run test:e2e:local` | **22 passed**（22 tests，约 5.4 分钟；见 `docs/final-release-notes.md`） |
+| `python scripts/security_scan.py` | 未发现常见密钥、数据库密码或私钥形状 |
+| 真实服务受控付费调用 | DeepSeek `deepseek-flash` 2 次分析（4,349 tokens，无修复调用）；BGE-M3 2 次检索嵌入；MOSS 3 个会话（≤60 秒/个），详见发布说明 |
+
+## 目录结构
+
+```text
+project-AISpeak/
+├── README.md                     # 本文件
+├── PRD.md                        # 产品与技术唯一总指引（含变更记录）
+├── AGENTS.md                     # 长期协作与安全规则
+├── docker-compose.yml            # api / worker / redis（静态预检通过，未在本机构建）
+├── backend/
+│   ├── app/
+│   │   ├── main.py               # FastAPI 入口、错误映射、安全响应头
+│   │   ├── api/v1/               # health / me / questions / sessions / uploads / reports / realtime
+│   │   ├── core/                 # 配置、JWKS 鉴权、Supabase admin、ticket、限流
+│   │   ├── integrations/         # DeepSeek、MOSS-Live 适配
+│   │   ├── models/               # Pydantic 报告/练习模型
+│   │   ├── rubrics/              # 评分规则快照
+│   │   ├── services/             # 音频质检、ASR、RAG、评分、额度、埋点
+│   │   └── workers/analysis.py   # arq 分析、补偿、过期清理
+│   ├── tests/                    # 17 个测试文件，54 项 pytest
+│   ├── Dockerfile / pyproject.toml / uv.lock
+├── frontend/
+│   ├── src/
+│   │   ├── api/                  # 统一 client（30s 超时/problem/401）与业务 API
+│   │   ├── audio/                # realtime、PcmPlayer、startCapture
+│   │   ├── components/           # BaseModal、StateNotice、AvatarScene、PracticeHeatmap 等
+│   │   ├── lib/                  # localActor、evidence、recordings、exportText、supabase
+│   │   ├── router/ stores/ types.ts
+│   │   ├── views/                # Landing/Login/Questions/DeviceCheck/Practice/Analysis/Report/History/Profile
+│   │   └── tests/                # 14 个 Vitest 文件，74 项
+│   ├── e2e/                      # Playwright：batch2、multi-item、guided-rerecord、device-guard、history、final-ui
+│   ├── public/audio/pcm-capture.worklet.js
+│   ├── dist/index.html           # 构建产物（git 忽略）
+├── data/ · knowledge/            # 题库 seed/schema、检索金标、授权知识文档
+├── scripts/                      # 迁移/题库/知识/安全/成本/备份/部署前检脚本
+├── spikes/                       # M0 与真实联调 smoke（付费脚本默认不运行）
+├── supabase/migrations/          # 0001–0007（RLS、Storage、埋点、账号删除审计）
+└── docs/
+    ├── screenshots/              # 真实界面截图
+    ├── final-release-notes.md    # 最终发布说明、真实调用清单与验收清单
+    ├── full-project-report.md    # 模块、数据、门槛、差距的完整报告
+    ├── handoff.md                # 一页交接
+    ├── progress.md               # 按任务追加的进度与验证记录
+    ├── api-contract.md / architecture.md / deploy.md
+    └── *-checklist.md / privacy-policy-draft.md / cost/calibration 模板
+```
+
+## 安全与隐私
+
+- **密钥边界**：密钥只放 `backend/.env`、`frontend/.env` 或本机设置；前端只读三个 `VITE_*` 公开变量；仓库与文档不含密钥、token、ticket、signed URL 或完整转写/音频。`python scripts/security_scan.py` 只输出扫描结论。
+- **数据隔离**：15 张业务表启用 RLS 并撤销 anon/authenticated 直接权限；API 始终按已验证的 `user_id` 查询，跨用户返回 404；私有 `recordings` 桶使用本人目录策略与短期 signed upload。
+- **实时安全**：MOSS API Key 只在服务端握手 Authorization；浏览器使用 30 秒一次性 ticket，Redis `GETDEL` 单次消费；每用户 active 锁与限流；日志脱敏 ticket/token。
+- **账号与数据删除**：录音可提前删除（Storage 对象删除 + DB `deleted` + 访问链接失效，文本报告保留）；账号删除要求输入 `DELETE_MY_ACCOUNT`，先写删除审计再删录音与 Auth 用户，保留 `{"status":"deleted"}` 审计记录，已删除账号旧 token 由 `get_current_user` 返回 401。
+- **隐私边界**：本地收藏/反馈/活动/头像/设置按规范化邮箱隔离且不云同步；登录页提供未登录可读的隐私政策与数据处理说明（草案）；离线演示与真实服务状态在 UI 中明确区分，不用演示数据冒充真实结果。
+- **不上传未授权内容**：官方考试 PDF 与未授权内容不得整份提交；题库只包含自建/授权内容与 provenance/license 字段，当前 10 套为已发布内容，剩余 40 套需另行确认。
+
+## 当前已知限制（如实说明）
+
+- **真实 MOSS**：3 次会话额度内实测了连接、实时字幕、考官音频、断线重连复用 provider session、21 次 `playback.chunk.completed` 回执；**未真实复现**用户打断（`response.interrupted` / `audio.stop`）与 `playback.stopped`；第 3 次会话未收到 `playback.completed`，已在 `c558b63` 修复 `PcmPlayer.markDone` 键错位兜底，因 MOSS 额度用尽尚未完成真实复测。第 2/3 次会话的 `session.closed` usage 未入库问题已在同提交修复（跳过中间态事件、复用数据库连接、排空 10 秒），尚未再跑真实会话验证。
+- **真实分析样本量**：仅 2 次 DeepSeek 分析（同一 4 子题、重复 TTS 答案的 TOEFL Interview 样本，含一次针对复练与一次校验修复未触发）；两报告各 0 维度分、音素未评估、6 条引用、2 个优先改进。样本量小，不代表全题型评分质量，也不构成 200 份人工校准。
+- **题库规模**：当前 10 套（五族各 2 套），目标 50 套中的剩余 40 套尚未生成与审核。
+- **未真实验证项**：真实硬件麦克风（本轮以 Edge WAV 采集设备验证）、Android/iOS 实机、真实邮件确认、真实备份恢复、Docker 构建、生产部署、50 条实时 30 分钟负载、真实费率/预算/告警、人工校准（每考试 200 份、两名评分者）。
+- **UI 截图**：均为真实本机界面，但使用无头 Edge 与一次性测试账号，非额外视觉稿像素级验收。
+- **License**：待项目所有者确认（仓库暂未创建 `LICENSE` 文件）。
+
+## 文档导航
+
+- [`PRD.md`](PRD.md)：产品与技术唯一总指引（含 §15 验收门槛与变更记录）
+- [`docs/final-release-notes.md`](docs/final-release-notes.md)：最终发布说明、变更清单、前后对比、真实调用清单、验收清单与 push 前检查
+- [`docs/full-project-report.md`](docs/full-project-report.md)：全项目实施报告（功能、架构、数据、测试、差距）
+- [`docs/handoff.md`](docs/handoff.md)：一页交接与待用户操作
+- [`docs/progress.md`](docs/progress.md)：逐任务进度、验证命令与结果
+- [`docs/screenshots/`](docs/screenshots/)：真实界面截图
+- [`docs/api-contract.md`](docs/api-contract.md)、[`docs/architecture.md`](docs/architecture.md)、[`docs/deploy.md`](docs/deploy.md)：接口、架构与部署说明
+- [`docs/privacy-policy-draft.md`](docs/privacy-policy-draft.md)：隐私政策草案
+
+## License
+
+License 待定：仓库当前不包含 `LICENSE` 文件；在项目所有者明确开源/商用许可前，保留所有权利，请勿默认视为可再分发或商用。
