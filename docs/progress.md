@@ -327,3 +327,9 @@
 - 第 10 项没有生成剩余 40 套，继续沿用 `docs/content-expansion-estimate.md` 的 24–32 小时估算，等待用户确认范围、审题人和 license。
 - `docs/full-project-report.md` 与 `docs/handoff.md` 更新当前 HEAD、51 项后端/31 项前端/17 项 Edge 证据、P0 完成表和剩余硬件/付费/人工/授权事项。
 - 验证：后端 51 项 pytest、前端 31 项测试与生产构建、Edge 17 项通过；报告路径和 secret scan 通过，未 push、未公开部署。
+
+## 最终版收口 1：脚手架残留清理与忽略规则（2026-12-19）
+
+- 删除全局检索确认无引用的脚手架残留：`frontend/src/components/HelloWorld.vue`、`frontend/src/assets/hero.png`、`vite.svg`、`vue.svg`、`frontend/public/icons.svg` 与空目录 `public/media/`；保留 `favicon.svg`、`pcm-capture.worklet.js` 与暖色视觉资产。
+- `.gitignore` 增加 `node_modules_old/`、`*.wav`、`*.pcm`；`frontend/README.md` 改为指向仓库根 README；未删除用户本机 `frontend/node_modules_old/`。
+- 验证：全局 `grep` 确认无残留引用；`git ls-files` 确认未跟踪 `.env`、`node_modules`、`dist/`、`test-results`、`*.wav`、`*.pcm`；前端 31 项 Vitest 与生产构建通过。下一步：本地演示数据按邮箱隔离与旧键迁移。

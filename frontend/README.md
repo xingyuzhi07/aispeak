@@ -1,5 +1,5 @@
-# Vue 3 + TypeScript + Vite
+# AISpeak 前端
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+项目定位、真实与演示边界、截图、启动与测试命令请见仓库根目录 [README.md](../README.md)。
 
-Learn more about the recommended Project Setup and IDE Support in the [Vue Docs TypeScript Guide](https://vuejs.org/guide/typescript/overview.html#project-setup).
+本目录技术栈：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Three.js；离线单文件构建产物为 `dist/index.html`。
