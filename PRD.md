@@ -307,9 +307,9 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | Q-2 | 题目包含有序子题、预录音频、计时、评分要点、版权字段 | TOEFL 场景数量正确；缺失预录音频不能上架 strict |
 | Q-3 | 参考范文默认在提交后显示 | 未作答 API 不泄漏 reference_answer |
 | Q-4 | 导入 JSON / Excel 先校验再事务发布 | 一行错误可定位；失败不发布半套题 |
-| DEV-1 | 检测 HTTPS、浏览器、麦克风、扬声器、网络与音频格式 | 用户能看到每项结果和修复动作 |
-| DEV-2 | 试听与 5 秒试录回放 | 无声音 / 音量过低明确提示，不进入正式计时 |
-| DEV-3 | 输入音量必须来自 AudioContext + AnalyserNode 的实际采样 | 不得用固定数组或动画冒充音量；未检测到有效峰值时禁用正式练习 |
+| DEV-1 | 检测 HTTPS、浏览器、麦克风、扬声器、网络与音频格式 | 用户能看到每项结果和修复动作；特性检测缺失时安全失败并复位，不卡在“检测中”；能力探测不冒充实际可听/后端连通 |
+| DEV-2 | 试听与 5 秒试录回放 | 无声音 / 音量过低明确提示（显示实测峰值 dBFS 与阈值），不进入正式计时；权限拒绝/无设备/占用分别给出修复提示；试录/回放/语音失败不残留麦克风与计时 |
+| DEV-3 | 输入音量必须来自 AudioContext + AnalyserNode 的实际采样 | 不得用固定数组或动画冒充音量；未检测到有效峰值时禁用正式练习；采样峰值与 dBFS 直接展示 |
 
 ### 4.3 作答、实时与上传（P0）
 
@@ -363,7 +363,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | 登录 / 注册 `/login` | 邮箱、昵称为“林同学”的演示资料、隐私入口；`?mode=register` 默认注册；按 redirect 规则回跳 | 演示模式明确可见；本地数据损坏可恢复，不伪装网络验证成功 |
 | 公开官网 `/` | 产品介绍、核心闭环、使用步骤、题型介绍、FAQ、隐私说明与 CTA；详见 §5.2 | 无 JS / 无 WebGL 仍可阅读；不得显示伪真实用户数据 |
 | 题库 `/questions` | 考试 / 任务 / 话题筛选、模式说明；可承载登录后的继续练习、推荐、最近闭环与额度 | 无结果、内容下架；新用户无历史时给首个任务 |
-| 设备检测 `/device-check` | 权限、输入音量、试听、试录、网络 | 权限拒绝、无设备、无声、格式不支持 |
+| 设备检测 `/device-check` | 权限、真实输入音量（峰值 dBFS）、试听、5 秒试录回放、网络与格式；逐项状态与修复方法；检测/试录/回放失败可重试 | 权限拒绝、无设备、设备占用、无声/低于阈值、格式不支持均有明确提示；状态与倒计时 `aria-live`，不残留轨道或计时 |
 | 练习页 `/practice/:sessionId` | 题目、阶段、计时、字幕、录音状态、网络状态、复用的虚拟考官及文字状态；多子题显示“第 i / N 题”与分段进度；实时状态区分连接中/已连接/重连中/已降级/已结束/未连接，重连仅在 `session_attached` 后视为成功且最多三次；上传显示真实步骤（本机录音→私有存储→提交任务） | preparing/listening/speaking/uploading/reconnecting/interrupted；连接异常/降级必须可见且虚拟考官不冒充正在倾听或说话；实时字幕明确“不代表已评分”；题目音频失败显示内联错误并可重试；上传在已上传但提交失败时重试只重提交；`/practice/new` 未完成设备检测时重定向 `/device-check`，已有 UUID 允许恢复；卸载后异步续体不得再启动计时、麦克风或 WebSocket |
 | 分析页 `/analysis/:sessionId` | 当前阶段、可离开提示、失败重试；区分“读取状态失败”与“任务失败”，读取失败自动退避重试并可手动立即重试；failed 才调用重新入队；unscorable/cancelled/interrupted 显示原因与下一步 | 不做虚假百分比；只显示真实阶段；网络抖动不得误判为任务失败，不将取消/中断显示成可重试的分析失败；卸载后停止轮询与跳转 |
 | 报告页 `/report/:reportId` | 表现摘要、证据反馈、改写、引用、复练、收藏、免责声明；转写内高亮证据；真实报告可确认后删除本次录音并展示删除中/失败/成功状态；真实报告缺字段时显示空态，不回填演示数值 | unscorable、部分结果、版本过旧；真实读取失败显示错误与重试，不用演示内容替代；本地演示明确禁用录音删除并说明 |
@@ -2425,4 +2425,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.41 | 2026-12-19 | 功能/修复 | 报告与历史接入真实录音删除（二次确认、加载/删除中/失败重试/成功状态、多子题多段录音、本地演示禁用说明）；报告转写按原文高亮亮点/改进证据（普通文本分段、跨子题空白归一）；真实报告缺字段不再回填演示数值，发音/音素未评估动态展示；新增可选评价说明与演示评分诚实提示；真实历史支持 cursor 加载更多、空/错态重试与行级删除 | `frontend/src/lib/{evidence,recordings}.ts`、`frontend/src/views/{ReportView,HistoryView}.vue`、`frontend/src/api/practice.ts`、`frontend/src/types.ts`、`frontend/src/data/mock.ts`、`frontend/src/tests/{evidence,recordings,reports}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 49 项通过（新增证据分段/录音删除/报告分页 API 用例）；`npm run build` 通过；修复真实报告 `dimensions=[]` 时曾显示演示 6.0/5.5 的假数据泄漏 |
 | v2.42 | 2026-12-19 | 功能/修复 | 练习页实时状态机与真实重连上限：等待 `session_attached` 才重置失败计数、连接中/重连/降级/关闭文案与虚拟考官状态一致、`response.audio.done` 回到倾听、字幕按输入/考官分槽替换避免重复、子题重置；绝对截止时间倒计时与超时自动推进；上传分步显示且已上传后重试只重提交；卸载代际守卫与 `startCapture` 资源清理；退出弹窗改用可访问 `BaseModal`；PcmPlayer 打断回执计入已完成分片 | `frontend/src/views/PracticeView.vue`、`frontend/src/components/AvatarScene.vue`、`frontend/src/audio/{realtime,PcmPlayer,startCapture}.ts`、`frontend/src/api/practice.ts`、`frontend/src/style.css`、`frontend/src/tests/{pcmPlayer,realtime,reports}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 54 项通过（新增 waitForAttach、打断 played_audio_ms、submitResponse 用例）；`npm run build` 通过；修复异步握手失败可绕过三次重连上限、字幕重复与子题残留、上传重试撞 `upsert:false` 等隐患 |
 | v2.43 | 2026-12-19 | 修复/体验 | 分析页拆分“读取状态失败”与“任务失败”：网络抖动保留会话并自动退避重试 + 立即重试，不再误发 retry-analysis；仅 failed 可重新入队；unscorable 显示具体原因，cancelled/interrupted 单独说明；真实阶段改为三步（提交→worker 分析→报告保存），补 `aria-live`/`aria-current` 与卸载停轮询 | `frontend/src/views/AnalysisView.vue`、`PRD.md`、`docs/progress.md` | Vitest 54 项与 `npm run build` 通过；修复非 failed 会话点击“重新分析”必 409 与读取失败误判为评分失败 |
+| v2.44 | 2026-12-19 | 修复/体验 | 设备检测页健壮性与真实静音反馈：MediaRecorder 特性检测与 try/finally 防卡死、权限拒绝/无设备/占用分类提示、真实峰值 dBFS 与阈值展示、试录/回放/语音合成错误处理与资源清理、立即停止试录、扬声器与网络能力说明不夸大；补 `aria-live`/`aria-expanded`/44px 触摸目标并迁移设计令牌 | `frontend/src/views/DeviceCheckView.vue`、`PRD.md`、`docs/progress.md` | `npm run build` 与 Vitest 54 项通过；保留 Playwright 麦克风拒绝断言文案；真实硬件仍为已知未验收项 |
 

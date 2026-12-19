@@ -374,3 +374,10 @@
 - 仅 `status === 'failed'` 显示“重新分析”并调用 `POST /retry-analysis`，成功后恢复轮询；`unscorable` 显示具体失败原因（音量过低/有效语音过短/空转写等）与“不算 0 分”说明；`cancelled`、`interrupted` 独立说明；`completed` 无报告时提示重试读取。
 - 步骤收敛为可验证的三步（录音提交→worker 分析→报告保存），不显示虚假百分比；补 `aria-live`、`aria-current`、`role="status"` 与卸载停轮询/取消跳转守卫；保留多子题 unscorable 文案供现有 Playwright 断言。
 - 验证：前端 Vitest 54 项与 `npm run build` 通过。下一步：设备检测、题库/题目弹窗与登录隐私入口打磨。
+
+## 最终版收口 7：设备检测页真实音量与错误恢复（2026-12-19）
+
+- 检测流程加 `try/finally` 与 `MediaRecorder` 特性检测，任何异常都会复位 `running` 并停止媒体轨道/关闭 AudioContext；麦克风权限拒绝、无设备、设备占用分别给出可行动提示，同时保留现有 Playwright 断言的提示前缀。
+- 实时采样展示峰值 dBFS（0.01 ≈ -40 dBFS 阈值）与静音/过低提示；提供“重新检测”按钮；试录按钮增加防重复启动，停止立即生效，无数据/回放/语音合成失败均复位状态与活动计时，卸载时取消语音与释放 Blob URL。
+- 扬声器与网络文案改为能力探测口径（提供语音合成/浏览器在线，不代表实际可听或后端就绪）；补 `aria-live`、`role="timer"`、`aria-expanded`、44px 触摸目标；样式迁移设计令牌并提升最小字号。
+- 验证：`npm run build` 与 Vitest 54 项通过。下一步：题库深链/快捷键/弹窗与收藏定位打磨。
