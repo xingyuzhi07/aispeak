@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { Session } from '@supabase/supabase-js'
 import { fallbackAvatar, getAvatarPreset } from '../data/avatars'
-import { isSupabaseConfigured, requireSupabase } from '../lib/supabase'
+import { checkSupabaseHealth, isSupabaseConfigured, requireSupabase } from '../lib/supabase'
 import { normalizeActorEmail } from '../lib/localActor'
 import type { AvatarValue } from '../types'
 
@@ -12,7 +12,7 @@ const MAX_CUSTOM_AVATAR_LENGTH = 1_500_000
 export interface DemoUser { nickname: string; email: string }
 interface StoredAuth { isLoggedIn: true; user: DemoUser }
 type AvatarMap = Record<string, AvatarValue>
-type ServiceStatus = 'local' | 'checking' | 'connected' | 'unavailable'
+type ServiceStatus = 'local' | 'checking' | 'ready' | 'connected' | 'unavailable'
 
 function readAuth(): DemoUser | null {
   try {
@@ -72,7 +72,7 @@ export const useAuthStore = defineStore('auth', () => {
   let initialization: Promise<void> | null = null
   let listening = false
 
-  function applySession(session: Session | null) {
+  function applySession(session: Session | null, fallbackStatus: ServiceStatus = 'ready') {
     const email = session?.user.email
     if (email) {
       const metadata = session?.user.user_metadata as Record<string, unknown> | undefined
@@ -86,8 +86,18 @@ export const useAuthStore = defineStore('auth', () => {
     } else {
       user.value = null
       avatar.value = null
+      mode.value = isSupabaseConfigured ? 'supabase' : 'demo'
+      serviceStatus.value = isSupabaseConfigured ? fallbackStatus : 'local'
     }
-    serviceStatus.value = 'connected'
+    ready.value = true
+  }
+  function applyLocalFallback() {
+    if (!user.value) {
+      user.value = readAuth()
+      avatar.value = avatarForUser(user.value)
+    }
+    mode.value = 'demo'
+    serviceStatus.value = 'unavailable'
     ready.value = true
   }
   function initialize() {
@@ -106,19 +116,19 @@ export const useAuthStore = defineStore('auth', () => {
           }),
         ]).finally(() => { if (timer) clearTimeout(timer) })
         if (sessionResult.error) throw sessionResult.error
-        applySession(sessionResult.data.session)
+        if (sessionResult.data.session) {
+          applySession(sessionResult.data.session)
+        } else {
+          const healthy = await checkSupabaseHealth(4000)
+          if (healthy) applySession(null, 'ready')
+          else applyLocalFallback()
+        }
         if (!listening) {
           requireSupabase().auth.onAuthStateChange((_event, session) => applySession(session))
           listening = true
         }
       } catch {
-        if (!user.value) {
-          user.value = readAuth()
-          avatar.value = avatarForUser(user.value)
-        }
-        mode.value = 'demo'
-        serviceStatus.value = 'unavailable'
-        ready.value = true
+        applyLocalFallback()
       }
     })()
     return initialization
@@ -159,12 +169,26 @@ export const useAuthStore = defineStore('auth', () => {
     applySession(data.session)
     return false
   }
+  async function requestPasswordReset(email: string) {
+    const target = email.trim()
+    if (!target) throw new Error('请输入注册邮箱')
+    await requireSupabase().auth.resetPasswordForEmail(target, {
+      redirectTo: `${window.location.origin}${window.location.pathname}`,
+    })
+  }
   function logout() {
-    const signOut = mode.value === 'supabase'
+    const configured = isSupabaseConfigured
     user.value = null
     avatar.value = null
     localStorage.removeItem(STORAGE_KEY)
-    if (signOut) void requireSupabase().auth.signOut()
+    if (configured) {
+      mode.value = 'supabase'
+      serviceStatus.value = 'ready'
+      void requireSupabase().auth.signOut().catch(() => undefined)
+    } else {
+      mode.value = 'demo'
+      serviceStatus.value = 'local'
+    }
   }
   function updateProfile(nickname: string) {
     const normalized = nickname.trim()
@@ -192,7 +216,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     isLoggedIn, isRealSession, isSupabaseConfigured, user, avatar, ready, mode, serviceStatus,
-    initialize, login, register, loginWithSupabase, registerWithSupabase, logout, updateProfile,
+    initialize, login, register, loginWithSupabase, registerWithSupabase, requestPasswordReset, logout, updateProfile,
     setAvatar, resetAvatar, removeCustomAvatar,
   }
 })

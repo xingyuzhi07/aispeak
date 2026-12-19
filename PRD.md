@@ -360,7 +360,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 
 | 页面 / 路由 | 必须包含 | 关键空 / 错状态 |
 |---|---|---|
-| 登录 / 注册 `/login` | 邮箱、昵称为“林同学”的演示资料、隐私入口；`?mode=register` 默认注册；按 redirect 规则回跳 | 演示模式明确可见；本地数据损坏可恢复，不伪装网络验证成功 |
+| 登录 / 注册 `/login` | 邮箱、密码可见切换、昵称为“林同学”的演示资料、隐私政策弹窗；`?mode=register` 默认注册；按 redirect 规则回跳；状态明确区分“Supabase 已连接 / Supabase 可用待登录 / 本地演示模式 / 服务未连接”（通过 Supabase 健康探测与真实会话判定） | 演示模式明确可见；真实模式不预填演示凭据；“忘记密码”在真实可用时调用 Supabase 重置邮件，本地演示明确说明不发送邮件；本地数据损坏可恢复，不伪装网络验证成功 |
 | 公开官网 `/` | 产品介绍、核心闭环、使用步骤、题型介绍、FAQ、隐私说明与 CTA；详见 §5.2 | 无 JS / 无 WebGL 仍可阅读；不得显示伪真实用户数据 |
 | 题库 `/questions` | 考试 / 任务 / 话题 / 难度筛选、搜索（`Ctrl/⌘+K` 聚焦）、模式说明与题目详情弹窗（`BaseModal`，焦点陷阱/Esc/焦点返回）；收藏筛选；可承载登录后的继续练习、推荐、最近闭环与额度；从收藏或深链 `?question=` 挂载后在题库加载完成时自动打开对应题目 | 无结果、内容下架；新用户无历史时给首个任务；读取失败明确标注本地演示题库并提供重试，不虚报题目数量 |
 | 设备检测 `/device-check` | 权限、真实输入音量（峰值 dBFS）、试听、5 秒试录回放、网络与格式；逐项状态与修复方法；检测/试录/回放失败可重试 | 权限拒绝、无设备、设备占用、无声/低于阈值、格式不支持均有明确提示；状态与倒计时 `aria-live`，不残留轨道或计时 |
@@ -2427,4 +2427,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.43 | 2026-12-19 | 修复/体验 | 分析页拆分“读取状态失败”与“任务失败”：网络抖动保留会话并自动退避重试 + 立即重试，不再误发 retry-analysis；仅 failed 可重新入队；unscorable 显示具体原因，cancelled/interrupted 单独说明；真实阶段改为三步（提交→worker 分析→报告保存），补 `aria-live`/`aria-current` 与卸载停轮询 | `frontend/src/views/AnalysisView.vue`、`PRD.md`、`docs/progress.md` | Vitest 54 项与 `npm run build` 通过；修复非 failed 会话点击“重新分析”必 409 与读取失败误判为评分失败 |
 | v2.44 | 2026-12-19 | 修复/体验 | 设备检测页健壮性与真实静音反馈：MediaRecorder 特性检测与 try/finally 防卡死、权限拒绝/无设备/占用分类提示、真实峰值 dBFS 与阈值展示、试录/回放/语音合成错误处理与资源清理、立即停止试录、扬声器与网络能力说明不夸大；补 `aria-live`/`aria-expanded`/44px 触摸目标并迁移设计令牌 | `frontend/src/views/DeviceCheckView.vue`、`PRD.md`、`docs/progress.md` | `npm run build` 与 Vitest 54 项通过；保留 Playwright 麦克风拒绝断言文案；真实硬件仍为已知未验收项 |
 | v2.45 | 2026-12-19 | 功能/体验 | 题库页：题目详情改用可访问 `BaseModal`，实现 `Ctrl/⌘+K` 搜索聚焦；修复收藏/深链 `?question=` 在异步加载完成后不打开的问题；切换考试重置无效筛选；读取失败显示真实演示标识+重试，删除虚报“50+”统计；移除 radio 不可见焦点并补 `focus-within`/`:has` 焦点样式；卡片收藏/选择按钮 44px、令牌化与最小字号；表达/亮点收藏带 `?focus=` 跳转并自动展开定位 | `frontend/src/views/QuestionsView.vue`、`frontend/src/components/{QuestionCard,FeedbackItem}.vue`、`frontend/src/views/ReportView.vue`、`PRD.md`、`docs/progress.md` | Vitest 54 项与 `npm run build` 通过；保持 `.question-card`/`.round-action`/`选择题目：`/`检查设备并开始` 等 E2E 契约 |
+| v2.46 | 2026-12-19 | 功能/修复 | 登录与认证状态：新增 Supabase `/auth/v1/health` 探测，区分已连接/可用待登录/本地演示/服务未连接；真实模式不预填演示凭据，移除假“记住我”；真实可用时“忘记密码”调用 `resetPasswordForEmail`，本地演示明确不发送；新增隐私政策弹窗（`BaseModal`，未登录可读）并替换不可达的 `/profile` 链接；退出登录始终清理 Supabase 会话 | `frontend/src/lib/supabase.ts`、`frontend/src/stores/auth.ts`、`frontend/src/views/LoginView.vue`、`frontend/src/tests/authStatus.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 59 项通过（新增认证状态/回退/登出/重置邮件 5 项）；`npm run build` 通过；离线演示账号按钮保持 E2E 契约 |
 

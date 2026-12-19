@@ -389,3 +389,10 @@
 - 卡片收藏与选择按钮扩大到 44px 并迁移设计令牌/最小字号；空态/加载改用 `StateNotice`；收藏存储损坏提示展示。
 - `FeedbackItem` 接收真实 `exam`（修复 TOEFL 改写收藏记成 IELTS），改写与亮点收藏 route 携带 `?focus=expression-N` / `?focus=strength`；`ReportView` 自动展开对应改进、展开转写并滚动定位；补 `aria-controls`。
 - 验证：Vitest 54 项与 `npm run build` 通过；保留 `.question-card`、`button[aria-label^="选择题目"]`、`检查设备并开始` 等 E2E 契约。下一步：登录隐私入口、个人中心设置持久化与热力图真实边界。
+
+## 最终版收口 9：登录状态、密码重置与公开隐私说明（2026-12-19）
+
+- 认证状态：新增 `checkSupabaseHealth()`（`/auth/v1/health`，4 秒超时、不打印密钥），`initialize` 在无会话时探测服务可用性：健康→`ready`（“Supabase 可用 · 请登录真实账号”），失败/超时→`unavailable` 并回退本机演示登录；真实会话才标记 `connected`；修复无会话也显示“Supabase 已连接”的问题；`logout` 在配置 Supabase 时始终调用 `signOut`。
+- 登录页：真实配置模式不再预填演示邮箱/密码，移除未绑定的“记住我”；忘记密码在真实可用时调用 `resetPasswordForEmail` 并给出不泄露账号是否存在的提示，本地演示明确说明不发送邮件；错误映射网络失败/格式/限流/未验证等；按钮加载态与 `aria-pressed`/状态点；密码可见按钮 44px。
+- 隐私入口：新增未登录可读的“隐私政策与数据处理说明（草案）”`BaseModal`（数据处理、第三方、保留与删除、本地演示边界），同意条款与页脚均打开该弹窗，不再跳转需登录的 `/profile`。
+- 验证：Vitest 59 项通过（新增 `authStatus.test.ts` 5 项：ready/离线回退/session 连接/demo 后登出清理/重置邮件参数），`npm run build` 通过。下一步：个人中心设置持久化、热力图真实账号边界、AppShell 额度与通知气泡。
