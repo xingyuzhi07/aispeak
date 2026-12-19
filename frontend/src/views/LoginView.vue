@@ -65,12 +65,22 @@ function setView(next: 'login' | 'register' | 'forgot') {
   resetSent.value = false
   resetNotice.value = ''
 }
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms)
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value) },
+      (error) => { clearTimeout(timer); reject(error) },
+    )
+  })
+}
 function resetErrorFor(error: unknown) {
   const message = error instanceof Error ? error.message : ''
   if (message.includes('Email not confirmed')) return '邮箱尚未验证，请先完成邮件确认。'
   if (message.includes('Invalid login credentials')) return '邮箱或密码不正确，请重新输入。'
   if (message.includes('User already registered')) return '该邮箱已注册，请直接登录。'
   if (message.includes('rate limit') || message.includes('Too many requests')) return '请求过于频繁，请稍后重试。'
+  if (message.includes('请求超时')) return message
   if (message.includes('Failed to fetch') || message.includes('NetworkError') || message.includes('fetch failed')) return '网络连接失败，请检查网络后重试，或使用下方本地演示。'
   if (message.includes('Unable to validate email') || message.includes('invalid email')) return '邮箱格式无效，请检查后重试。'
   return message && view.value === 'forgot' ? `重置邮件发送失败：${message}` : '登录服务暂不可用，请稍后重试，或使用下方本地演示。'
@@ -98,7 +108,7 @@ async function submit() {
     }
     submitting.value = true
     try {
-      await auth.requestPasswordReset(email.value)
+      await withTimeout(auth.requestPasswordReset(email.value), 20000, '重置邮件请求超时，请检查网络后重试。')
       resetSent.value = true
       resetNotice.value = '如果该邮箱已注册，重置邮件已发送，请检查收件箱（含垃圾邮件）。'
     } catch (error) {
@@ -117,12 +127,12 @@ async function submit() {
   authNotice.value = ''
   try {
     if (view.value === 'register') {
-      const requiresConfirmation = await auth.registerWithSupabase(email.value, password.value)
+      const requiresConfirmation = await withTimeout(auth.registerWithSupabase(email.value, password.value), 20000, '注册请求超时，请检查网络后重试。')
       if (requiresConfirmation) {
         authNotice.value = '注册已提交。请先检查邮箱并完成验证，再返回登录；未验证邮箱不能创建练习。'
         return
       }
-    } else await auth.loginWithSupabase(email.value, password.value)
+    } else await withTimeout(auth.loginWithSupabase(email.value, password.value), 20000, '登录请求超时，请检查网络后重试。')
     await router.push(redirectTarget(route.query.redirect))
   } catch (error) {
     authError.value = resetErrorFor(error)

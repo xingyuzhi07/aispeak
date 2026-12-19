@@ -316,7 +316,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | ID | 需求 | 验收 |
 |---|---|---|
 | EX-1 | strict / guided 规则由后端快照下发 | 前端不能通过改字段延长 strict 时长 |
-| EX-2 | 准备与作答倒计时、超时自动停止 | 前后端时间偏差可监测；倒计时基于绝对截止时间校准（后台标签页/节流后恢复不延长考试时间）；超时只提交已录内容 |
+| EX-2 | 准备与作答倒计时、超时自动停止 | 前后端时间偏差可监测；倒计时基于绝对截止时间校准（后台标签页/节流后恢复不延长考试时间）；准备时长为 0 的题目不自动开录，等待用户点击“我准备好了”显式开始；超时只提交已录内容 |
 | EX-3 | 实时 PCM 上行与 AI PCM 下行 | 16 kHz 单声道 S16LE 上行；默认 48 kHz 下行按实际协商解码 |
 | EX-4 | 字幕更新、最终确认和修订 | updated 不重复拼接；revised 更新原 turn |
 | EX-5 | 播放、打断和回执 | audio.stop 立即清空对应待播队列并发送 playback.stopped |
@@ -2431,4 +2431,5 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.46 | 2026-12-19 | 功能/修复 | 登录与认证状态：新增 Supabase `/auth/v1/health` 探测，区分已连接/可用待登录/本地演示/服务未连接；真实模式不预填演示凭据，移除假“记住我”；真实可用时“忘记密码”调用 `resetPasswordForEmail`，本地演示明确不发送；新增隐私政策弹窗（`BaseModal`，未登录可读）并替换不可达的 `/profile` 链接；退出登录始终清理 Supabase 会话 | `frontend/src/lib/supabase.ts`、`frontend/src/stores/auth.ts`、`frontend/src/views/LoginView.vue`、`frontend/src/tests/authStatus.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 59 项通过（新增认证状态/回退/登出/重置邮件 5 项）；`npm run build` 通过；离线演示账号按钮保持 E2E 契约 |
 | v2.47 | 2026-12-19 | 功能/体验 | 个人中心与外壳打磨：`aispeak-profile-v1` 按邮箱持久化设置并诚实反馈保存成败；真实账号导出真实报告文本、接入 `DELETE /me`（输入 `DELETE_MY_ACCOUNT`、失败可重试、成功后退出并提示旧令牌失效）；真实录音删除引导至报告/复盘；热力图真实账号不再生成演示历史、增加前一天/后一天触摸按钮与键盘滚动定位；AppShell 修复无会话误显示已连接后的额度展示、真实分析+实时分钟与失败重试、演示额度不扣减、路由面包屑、通知气泡 Esc/外部关闭与演示标注；头像弹窗标签键盘切换；全站所有自写弹窗迁移 `BaseModal`；官网暖色令牌化、FAQ 隐私口径、触摸目标与字号提升；历史筛选空态下仍可加载更多并保留移动端统计说明 | `frontend/src/stores/profile.ts`、`frontend/src/lib/exportText.ts`、`frontend/src/api/me.ts`、`frontend/src/views/{ProfileView,LandingView,HistoryView,LoginView}.vue`、`frontend/src/components/{AppShell,PracticeHeatmap,AvatarDialog,FavoriteCollection}.vue`、`frontend/src/tests/{profile,exportText,me}.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 67 项通过（新增设置隔离/导出文本/删除账号合同 13 项）；`npm run build` 通过；Edge 官网五宽度无横向溢出回归通过 |
 | v2.48 | 2026-12-19 | 修复/健壮性 | 全局错误与网络兜底：API 请求 30 秒超时与可行动网络错误映射，保留 problem 状态/错误码；App 增加 `onErrorCaptured` + `router.onError` 可重试兜底页与离线顶部提示；补客户端超时/网络/problem/未登录测试 | `frontend/src/api/client.ts`、`frontend/src/App.vue`、`frontend/src/tests/client.test.ts`、`PRD.md`、`docs/progress.md` | Vitest 73 项通过（新增 API client 6 项）；`npm run build` 通过 |
+| v2.49 | 2026-12-19 | 修复/测试 | 修复零准备时间题目被 250ms 自动开录导致开始按钮消失的问题（准备期为 0 时等待显式点击）；上传遇瞬时网络/超时错误自动重试一次，已上传后只重提交；登录/注册/重置增加 20 秒超时避免按钮永久“正在验证”；设备检测失败提示不再重复匹配文本；Playwright expect 超时调为 15 秒；新增 `final-ui.spec.ts` 5 项（题库焦点陷阱/Ctrl+K/深链、历史游标与错误重试、报告失败不回退演示与证据高亮、分析读取/任务失败分离、375/390 多路由无横向溢出） | `frontend/src/views/{PracticeView,LoginView,DeviceCheckView}.vue`、`frontend/playwright.config.ts`、`frontend/e2e/final-ui.spec.ts`、`PRD.md`、`docs/progress.md` | 新增 5 项 Playwright 通过；此前失败的麦克风拒绝、guided 重录、Interview 多子题单项复测通过；`npm run build` 与 Vitest 73 项通过 |
 

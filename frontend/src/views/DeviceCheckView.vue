@@ -131,7 +131,7 @@ async function runChecks() {
     } catch (error) {
       microphone.status = 'failed'
       microphone.description = describeMicError(error)
-      microphoneFailure.value = microphone.description
+      microphoneFailure.value = '检测未通过：请确认浏览器已允许麦克风权限，并检查系统输入设备后重新检测。'
     } finally {
       stream?.getTracks().forEach((track) => track.stop())
       if (context && context.state !== 'closed') await context.close().catch(() => undefined)
@@ -222,7 +222,7 @@ async function startTestRecording() {
     activity.stop('device')
     checks.value[1].status = 'failed'
     checks.value[1].description = describeMicError(error)
-    microphoneFailure.value = checks.value[1].description
+    microphoneFailure.value = '试录失败：请检查麦克风权限与输入设备后重新检测。'
     testError.value = error instanceof Error && error.message ? error.message : '试录失败，请检查麦克风权限与设备。'
   } finally {
     startingTest.value = false

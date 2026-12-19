@@ -157,7 +157,7 @@ function syncTimer() {
   }
   if (remaining.value <= 0) {
     stopTimer()
-    if (stage.value === 'preparing') void beginRecording()
+    if (stage.value === 'preparing' && totalSeconds.value > 0) void beginRecording()
     else if (stage.value === 'recording') void finishPractice()
   }
 }
@@ -202,6 +202,7 @@ function playPromptAudio() {
 function startTimer() {
   stopTimer()
   tenAnnounced = false
+  if (remaining.value <= 0) return
   timerDeadline = Date.now() + remaining.value * 1000
   timer = setInterval(syncTimer, 250)
   document.addEventListener('visibilitychange', onTimerVisibility)
@@ -520,14 +521,27 @@ async function finishPractice() {
     uploadStage.value = 'grant'
     errorKind.value = 'upload'
     announce(`第 ${currentItemIndex.value + 1} 题正在安全提交`)
-    if (uploadedResponseId.value === responseId.value) {
-      uploadStage.value = 'submitting'
-      await submitResponse(responseId.value)
-    } else {
-      await uploadAndSubmit(responseId.value, blob, (nextStage) => {
-        uploadStage.value = nextStage
-        if (nextStage === 'submitting') uploadedResponseId.value = responseId.value
-      })
+    const attemptUpload = async () => {
+      if (uploadedResponseId.value === responseId.value) {
+        uploadStage.value = 'submitting'
+        await submitResponse(responseId.value)
+      } else {
+        await uploadAndSubmit(responseId.value, blob, (nextStage) => {
+          uploadStage.value = nextStage
+          if (nextStage === 'submitting') uploadedResponseId.value = responseId.value
+        })
+      }
+    }
+    try {
+      await attemptUpload()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      const transient = message.includes('无法连接服务') || message.includes('请求超时')
+      if (!transient) throw error
+      announce('网络暂时中断，正在自动重试上传一次')
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      uploadStage.value = 'grant'
+      await attemptUpload()
     }
     uploadedResponseId.value = ''
     sessionResponses.value[currentItemIndex.value].status = 'submitted'
