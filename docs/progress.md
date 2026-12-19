@@ -367,3 +367,10 @@
 - 上传：`uploadAndSubmit` 增加真实阶段回调（授权→私有存储→提交任务），上传页分步展示；`onStage('submitting')` 记录已上传响应，重试时调用 `submitResponse` 只重提交（幂等），避免 `upsert:false` 重复上传；错误页按 session/mic/upload/exit 显示对应重试或返回操作。退出确认改用 `BaseModal`（焦点陷阱/Esc/焦点返回）。
 - 修复：`PcmPlayer.stop` 的 `played_audio_ms` 计入此前已完成分片，打断回执更准确；`AvatarScene` aria-label 与可见状态一致。
 - 验证：前端 Vitest 54 项通过（新增 `waitForAttach` 3 项、打断回执 1 项、`submitResponse` 1 项），`npm run build` 通过。E2E 待统一回归（真实 MOSS 插话/重连/降级将在付费实测中验证）。下一步：分析页状态、设备检测、题目页与登录页打磨。
+
+## 最终版收口 6：分析页读取/任务失败分离与终态说明（2026-12-19）
+
+- 轮询失败不再合并成“任务失败”或调用 `retry-analysis`：网络/读取错误保留已有会话状态，显示“状态读取暂时失败，正在自动重试”并提供“立即重试”；未获取到会话时按 5–10 秒退避自动重试，`UNAUTHENTICATED` 不盲目重试。
+- 仅 `status === 'failed'` 显示“重新分析”并调用 `POST /retry-analysis`，成功后恢复轮询；`unscorable` 显示具体失败原因（音量过低/有效语音过短/空转写等）与“不算 0 分”说明；`cancelled`、`interrupted` 独立说明；`completed` 无报告时提示重试读取。
+- 步骤收敛为可验证的三步（录音提交→worker 分析→报告保存），不显示虚假百分比；补 `aria-live`、`aria-current`、`role="status"` 与卸载停轮询/取消跳转守卫；保留多子题 unscorable 文案供现有 Playwright 断言。
+- 验证：前端 Vitest 54 项与 `npm run build` 通过。下一步：设备检测、题库/题目弹窗与登录隐私入口打磨。
