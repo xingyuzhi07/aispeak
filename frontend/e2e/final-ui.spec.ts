@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs'
 const credentialPath = 'C:/Users/45441/AppData/Local/Temp/aispeak-m2-login.json'
 
 async function demoLogin(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('aispeak-auth-v1', JSON.stringify({ isLoggedIn: true, user: { nickname: '林同学', email: 'demo@aispeak.cn' } }))
+  })
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"offline"}' }))
   await page.goto('/#/login')
-  await page.getByRole('button', { name: '使用本地演示账号' }).click()
   await expect(page).toHaveURL(/#\/questions/)
 }
 

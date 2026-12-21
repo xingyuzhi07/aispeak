@@ -5,5 +5,5 @@ import { viteSingleFile } from 'vite-plugin-singlefile'
 export default defineConfig({
   base: './',
   plugins: [vue(), viteSingleFile()],
-  test: { exclude: ['e2e/**', 'node_modules/**', 'dist/**'] },
+  test: { pool: 'vmThreads', exclude: ['e2e/**', 'node_modules/**', 'dist/**'] },
 })

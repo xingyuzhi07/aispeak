@@ -18,6 +18,8 @@
 - [x] 运行 `python scripts/security_scan.py`，只输出文件路径，不输出匹配内容；发现项必须复核。
 - [x] `git status` 不含 `.env`、node_modules、dist、PCM/WAV、原始官方 PDF 或真实用户数据。
 - [x] 日志不含 Authorization、长期 JWT、ticket、signed URL、完整音频、完整转写或隐式思维链。
+- [x] 注册邮箱验证码仅保存 HMAC-SHA256 哈希（绑定 purpose/user_id），10 分钟有效、5 次尝试、60 秒重发冷却与每小时上限；明文验证码、SMTP 密码与邮箱地址不写日志、不在错误响应中回显。
+- [x] `SMTP_PASSWORD` 等 SMTP 密钥只写入 `backend/.env` 或部署平台环境变量；生产环境拒绝未启用 SSL/STARTTLS 的 SMTP 配置。
 
 ## 应用安全
 
@@ -36,7 +38,13 @@
 ## 2026-12-17 零付费实测证据
 
 - `spikes/security_matrix_smoke.py`：两用户 session/report/upload-url/realtime-ticket/recording 全部 404，匿名 401；Storage 路径隔离、伪造 MIME、空文件、25 MiB+1、过期签名与删除失效通过；真实 Redis 单次 GETDEL 和并发 429 通过。一次性对象和账号均清理。
-- `scripts/verify_rls.py`：15 张 RLS 表在 anon/authenticated 下直读/写入均被拒绝；public SECURITY DEFINER=0；recordings 为私有桶且上限 25 MiB。
+- `scripts/verify_rls.py`：15 张 RLS 表在 anon/authenticated 下直读/写入均被拒绝；public SECURITY DEFINER=0；recordings 为私有桶且上限 25 MiB。（v2.54 新增 `email_verification_codes` 后复查为 **16 张表**，新表无 anon/authenticated 授权与策略。）
 - 后端 42 项 pytest 覆盖 ticket TTL/刷新、action 白名单、短/静音音频、嵌套敏感埋点、HSTS/CORS、生产 localhost CORS 拒绝和日志脱敏。
 - `UserAvatar.vue` 的 `v-html` 仅渲染 `data/avatars.ts` 中自建静态 SVG，不处理模型文本或用户 Markdown；其余模型内容使用 Vue 默认转义。
 - 30 天保留与每日过期清理已实现并测试，未对现有录音执行清理；一次性账号删除审计流程已验证，真实账号仍需按正式发布流程另行验收。
+
+## 2026-12-21 邮箱验证码补充证据
+
+- `scripts/verify_rls.py`：16 张 RLS 表（含 `email_verification_codes`）在 anon/authenticated 下直读/写入均被拒绝；public SECURITY DEFINER=0。
+- 后端 `test_email_verification.py`：验证码哈希绑定 purpose/user_id、错误/过期/5 次原子尝试上限/重发事务锁与冷却/每小时上限/旧码与多活动码/发送失败回滚/确认失败可重试/未配置 SMTP 报错/生产 SMTP TLS 校验/SMTP 证书校验与 STARTTLS/IP 限流，共 37 项；错误响应与日志不含邮箱、密码或验证码。
+- 真实 Supabase + 本机 FastAPI + 本地 SMTP 捕获：新注册与已有未验证账号两条链路均完成“发码→验证→Admin 确认邮箱→自动登录”，测试账号与验证码行已删除；未向外部邮箱实际投递，未使用真实用户邮箱。

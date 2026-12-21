@@ -4,6 +4,8 @@ import type { Session } from '@supabase/supabase-js'
 import { fallbackAvatar, getAvatarPreset } from '../data/avatars'
 import { checkSupabaseHealth, isSupabaseConfigured, requireSupabase } from '../lib/supabase'
 import { normalizeActorEmail } from '../lib/localActor'
+import { isAccountExistsError } from '../lib/auth'
+import { registerAccount, resendVerificationCode, verifyEmailCode } from '../api/auth'
 import type { AvatarValue } from '../types'
 
 const STORAGE_KEY = 'aispeak-auth-v1'
@@ -100,6 +102,15 @@ export const useAuthStore = defineStore('auth', () => {
     serviceStatus.value = 'unavailable'
     ready.value = true
   }
+  function listenForAuthChanges() {
+    if (listening || !isSupabaseConfigured) return
+    requireSupabase().auth.onAuthStateChange((event, session) => {
+      // Supabase emits INITIAL_SESSION(null) after a local fallback; keep the isolated offline demo state.
+      if (event === 'INITIAL_SESSION' && !session && mode.value === 'demo') return
+      applySession(session)
+    })
+    listening = true
+  }
   function initialize() {
     if (!isSupabaseConfigured) {
       ready.value = true
@@ -123,12 +134,14 @@ export const useAuthStore = defineStore('auth', () => {
           if (healthy) applySession(null, 'ready')
           else applyLocalFallback()
         }
-        if (!listening) {
-          requireSupabase().auth.onAuthStateChange((_event, session) => applySession(session))
-          listening = true
-        }
+        listenForAuthChanges()
       } catch {
         applyLocalFallback()
+        try {
+          listenForAuthChanges()
+        } catch {
+          // Keep the explicit offline fallback if the auth listener cannot be registered.
+        }
       }
     })()
     return initialization
@@ -157,24 +170,43 @@ export const useAuthStore = defineStore('auth', () => {
     login(email, nickname)
   }
   async function loginWithSupabase(email: string, password: string) {
-    const { data, error } = await requireSupabase().auth.signInWithPassword({ email, password })
+    const { data, error } = await requireSupabase().auth.signInWithPassword({ email: email.trim(), password })
     if (error) throw error
+    if (!data.session) throw new Error('登录未返回有效会话，请重试。')
     applySession(data.session)
   }
-  async function registerWithSupabase(email: string, password: string, nickname = '林同学') {
-    const { data, error } = await requireSupabase().auth.signUp({ email, password, options: { data: { nickname } } })
-    if (error) throw error
-    serviceStatus.value = 'connected'
-    if (!data.session) return true
-    applySession(data.session)
-    return false
+  type RegisterOutcome =
+    | { status: 'verification-sent'; email: string; expiresInSeconds: number; resendCooldownSeconds: number }
+    | { status: 'account-exists' }
+  async function registerEmailAccount(email: string, password: string, nickname?: string): Promise<RegisterOutcome> {
+    try {
+      const result = await registerAccount({ email: email.trim(), password, nickname })
+      serviceStatus.value = isSupabaseConfigured ? 'ready' : serviceStatus.value
+      return {
+        status: 'verification-sent',
+        email: result.email,
+        expiresInSeconds: result.expires_in_seconds,
+        resendCooldownSeconds: result.resend_cooldown_seconds,
+      }
+    } catch (error) {
+      if (isAccountExistsError(error)) return { status: 'account-exists' }
+      throw error
+    }
+  }
+  async function resendEmailVerification(email: string) {
+    const result = await resendVerificationCode(email.trim())
+    return { resendCooldownSeconds: result.resend_cooldown_seconds }
+  }
+  async function verifyEmailWithCode(email: string, code: string) {
+    return verifyEmailCode(email.trim(), code.trim())
   }
   async function requestPasswordReset(email: string) {
     const target = email.trim()
     if (!target) throw new Error('请输入注册邮箱')
-    await requireSupabase().auth.resetPasswordForEmail(target, {
+    const { error } = await requireSupabase().auth.resetPasswordForEmail(target, {
       redirectTo: `${window.location.origin}${window.location.pathname}`,
     })
+    if (error) throw error
   }
   function logout() {
     const configured = isSupabaseConfigured
@@ -216,7 +248,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     isLoggedIn, isRealSession, isSupabaseConfigured, user, avatar, ready, mode, serviceStatus,
-    initialize, login, register, loginWithSupabase, registerWithSupabase, requestPasswordReset, logout, updateProfile,
-    setAvatar, resetAvatar, removeCustomAvatar,
+    initialize, login, register, loginWithSupabase, registerEmailAccount, resendEmailVerification, verifyEmailWithCode,
+    requestPasswordReset, logout, updateProfile, setAvatar, resetAvatar, removeCustomAvatar,
   }
 })

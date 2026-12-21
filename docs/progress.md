@@ -452,3 +452,39 @@
 - 截图：`docs/screenshots/` 共 13 张真实界面截图（`landing-desktop.png`、`landing-mobile.png`、`login-real.png`、`questions-real.png`、`question-detail-real.png`、`device-check-real.png`、`practice-review.png`、`practice-realtime.png`、`report-real.png`、`history-real.png`、`profile-real.png`、`profile-data-real.png`、`account-delete-confirm.png`，其中 `practice-realtime.png` 与 `practice-review.png` 来自真实 MOSS/练习会话，其余为真实服务或真实公开官网页面；旧加载态/整页 sticky 侧栏错位截图已覆盖；展开完整转写的报告截图按“截图不含完整转写”约束不收入仓库，证据高亮通过真实 DOM 验收记录）。截图无 token/邮箱明文/完整转写；个人中心仅出现一次性测试账号掩码邮箱。
 - 文档：新增根 `README.md`（定位、6 张主截图、功能、mermaid 架构、技术栈、真实/演示对照表、快速开始与变量名、实际测试数字、目录结构、安全隐私、已知限制、License 待定）与 `docs/final-release-notes.md`（Before→After、文件清单、测试、真实调用清单、截图清单、已知限制、验收清单、push 前检查与仓库建议、License）；同步 `PRD.md`（§15.4 实测记录、§16 状态、v2.52/v2.53）、`docs/full-project-report.md`（§0–§12）、`docs/handoff.md`。
 - 最终验证：后端 `uv run pytest -q` **54 passed**；前端 `npm run test` **74 passed**（14 文件）；`npm run build` 通过（1,290.53 kB / gzip 352.49 kB）；`npm run test:e2e:local` **22 passed**（22 tests，约 5.4 分钟）；`python scripts/security_scan.py` 通过；`git status` 仅文档/截图变更并已提交。未 push、无 remote、未部署、未创建 LICENSE；`frontend/node_modules_old/` 未删除/未提交。
+
+## v2.54：注册登录真实体验、邮箱验证码与前端缺陷修复（2026-12-21）
+
+- 来源：用户反馈登录页仍显示本地演示栏、密码眼睛图标语义相反、已有账号注册时未在密码栏下方内联提示、“已经有账号？返回登录”过早出现、注册后仅一行不明显的提示、QQ 邮箱收不到 Supabase 默认验证邮件、验证后还要重新登录。用户补充了 06 邮箱 SMTP 配置文档，并明确可自行决定验证码或点击验证方式。
+- 前端登录/注册（`frontend/src/views/LoginView.vue`、`store/auth.ts`、`lib/auth.ts`、`api/{auth,client}.ts`）：
+  - 删除登录页“本地演示”状态卡片、“使用本地演示账号”按钮、演示邮箱/密码预填与演示登录提交；真实配置下未连接时只提示错误。离线单文件与演示 E2E 改为预置 `aispeak-auth-v1` 并通过离线回退恢复，本机隔离演示态逻辑保留在 store 中但不作为登录入口。
+  - 密码可见图标按用户要求改为“状态语义”：隐藏时带斜杠眼睛（`EyeOff`），显示时睁眼（`Eye`）；`aria-label`/`title` 仍描述点击动作。
+  - 注册提交后改为 `BaseModal` 弹窗“请检查邮箱并完成验证”：展示邮箱、6 位验证码输入、10 分钟有效说明、60 秒重发冷却、错误/成功状态、返回修改邮箱与关闭后重新打开入口；输入自动过滤非数字并截断 6 位。验证/重发互斥锁定，验证进行中禁止关闭弹窗、返回与重复提交，结果使用开始时快照，避免关闭/改邮箱后发出空凭据。
+  - 已有账号注册（后端 409 `ACCOUNT_EXISTS`）时在密码栏下方显示红色小字“账号已经存在，请直接登录。”，仅此时在表单下方出现“已经有账号？返回登录”；点击返回登录保留邮箱并聚焦密码。编辑邮箱或密码会同步清除错误与登录入口，保持“仅此时显示”。邮箱/密码改为独立 `label for`，错误用 `aria-describedby`/`aria-invalid` 关联，不再污染输入框可访问名称。
+  - 未验证邮箱登录（Supabase `Email not confirmed`）在密码栏下方提示，并提供“验证邮箱并登录”：打开验证弹窗、自动向后端请求新验证码；验证成功后前端用注册/登录时快照的邮箱密码调用 `signInWithPassword`，自动进入 redirect 目标或 `/questions`。重复打开同一未验证邮箱在冷却期内不重置冷却或重复发码；429 时按后端“请 N 秒后再试”设置冷却。
+  - 注册/登录请求期间禁用邮箱、密码、同意框、视图切换与提交，并在发起前快照邮箱/密码；慢注册超时后再次提交同邮箱命中 `ACCOUNT_EXISTS` 时提示“上次注册可能已创建账号并发送验证码”，不误报为全新冲突。注册/重发/验证等待上限提高到 35 秒以覆盖客户端 30 秒超时与后端 15 秒 SMTP 超时。
+  - 修复离线回退竞态：Supabase 在本地降级后发出 `INITIAL_SESSION(null)` 会把已预置的离线演示用户清空；store 在 `mode==='demo'` 且事件为 `INITIAL_SESSION` 且无 session 时忽略；`getSession` 失败时也注册监听器，收到真实 session 后可升级为真实登录态。
+  - 修复 `requestPasswordReset` 丢弃 Supabase 返回 `{error}` 导致限流/断网仍显示重置邮件已发送的问题；移除本地演示密码重置分支。新增 `publicApi`（不带 Authorization）供认证接口使用；错误映射区分账号存在、未验证、限流（按 login/forgot 与验证上下文区分）、验证码错误/过期/上限、SMTP 未配置/发送失败、弱密码/字节超限、无效邮箱、`VALIDATION_ERROR` 与网络错误；邮箱/密码加 `maxlength=254/72`。隐私政策同步说明验证码与 SMTP 数据边界。
+- 后端与数据库：
+  - 新增 `backend/app/services/email_verification.py`、`backend/app/api/v1/auth.py`、`backend/app/core/problems.py`：`POST /api/v1/auth/register`、`/resend-verification`、`/verify-email`；使用 `SMTP_*`（stdlib `smtplib`，465 SSL 或 587 STARTTLS）真实发信，未配置 SMTP 返回 503 `EMAIL_NOT_CONFIGURED`，不创建半成品用户。
+  - 用户仍由 Supabase Auth 管理：注册调用 Admin `create_user(email_confirm=false)`，发送/落库失败回滚删除新用户；验证码为 6 位随机数字，仅保存绑定 `purpose/user_id` 的 HMAC-SHA256 哈希（pepper 由 Supabase secret 派生），10 分钟有效、最多 5 次尝试（单条原子条件 UPDATE，防并发绕过）、60 秒重发冷却与每小时 5 次上限；重发以事务 + `pg_advisory_xact_lock` 串行化；验证可匹配仍在有效期内的旧码/多活动码，成功调用 Admin `update_user_by_id(email_confirm=true)` 并消费全部活动码；已确认账号重复验证幂等返回。错误响应与日志不输出邮箱、密码、验证码或 SMTP 密码。
+  - SMTP 安全：使用 `ssl.create_default_context()` 校验证书与主机名（修正 Python 3.11 `SMTP_SSL`/`starttls` 默认不验证的问题）；生产环境拒绝同时关闭 SSL 与 STARTTLS 的配置。
+  - 认证接口限流：按客户端 IP 哈希写入 Redis（注册 10 次/10 分钟、重发 15 次/10 分钟、验证 40 次/10 分钟）；默认不信任 `X-Forwarded-For`，生产可信代理下用 `TRUST_PROXY_HEADERS=true` 启用；生产 Redis 不可用返回 503 `RATE_LIMIT_UNAVAILABLE`，开发环境降级放行并记录告警。密码按 UTF-8 字节数校验 ≤72，避免中文长密码到 Supabase 才报误导性弱密码错误。
+  - 新增 migration `supabase/migrations/0008_email_verification_codes.sql` 并应用到真实 Supabase：`public.email_verification_codes` 启用 RLS、无策略、撤销 anon/authenticated 权限；`verify_rls.py` 复查 16 表拒绝直读/写入、public SECURITY DEFINER=0。
+  - `main.py` 问题响应支持异常携带的稳定 `code`（如 `ACCOUNT_EXISTS`、`VERIFICATION_INVALID`）；前端 422 校验仍返回 `VALIDATION_ERROR`。`backend/.env.example` 与本地 `backend/.env` 增加空白 `SMTP_*` 占位（未写入任何真实凭据）；`docs/api-contract.md`、`docs/deploy.md`、`docs/security-checklist.md`、`README.md` 同步接口、迁移、限流、TLS 与变量。
+- 冲突/取舍记录：
+  - PRD AUTH-1 原写“Supabase 邮箱验证”；实测 Supabase 内置 SMTP 项目级约 2 封/小时、默认发件域 `mail.app.supabase.io` 被 QQ 拦截，且默认确认重定向指向 `localhost:3000`。按用户授权“验证码或点击验证由你决定”，改为“Supabase Auth 管理账号 + 后端真实 SMTP 6 位验证码 + Admin 确认 + 自动登录”，PRD §4.1、§5.1、§13.5 与 v2.54 已更新。这样 163/QQ 授权码只需填在项目 `backend/.env`，无需改 Supabase 控制台 SMTP/模板；代价是 `/login` 的“忘记密码”仍走 Supabase 默认邮件，已列为后续项。
+  - 登录页不再提供本地演示入口，但保留 store 内离线回退与离线单文件演示态（不显示为登录入口），并继续以“本地演示”标签区分；不改其他真实/演示分区。
+  - Node.js v26.15.0 + Vitest 5.1.2 默认 threads/forks 在当前环境出现 `Cannot read properties of undefined (reading 'config')`（最小空用例也复现），在 `vite.config.ts` 设 `test.pool='vmThreads'` 后 87 项全部通过；不升级/降级依赖。
+- 验证：
+  - 后端 `uv run pytest -q` **91 passed**（新增 `backend/tests/test_email_verification.py` 37 项，覆盖原子尝试上限、重发事务/多码、SMTP SSL 与 STARTTLS 证书校验、IP 限流与代理头、字节超限、回滚与错误映射、路由 problem code）；前端 `npm run test` **87 passed**（15 文件，新增 13 项）；`npm run build` 通过（单文件 1,302.08 kB / gzip 355.87 kB）。
+  - Playwright `auth-ux.spec.ts` **7 passed**：无本地演示入口/密码图标/已有账号内联报错与返回登录/编辑清除/可访问名称；新注册弹窗、错误码、自动登录、真实会话刷新保持；未验证登录自动重发、验证、redirect 回跳；SMTP 未配置/发送失败不弹假验证框；延迟确认/错误密码分支；冷却为 0 时重发；慢注册锁定输入、快照密码、验证中禁关闭。
+  - 离线与演示回归 `batch2.spec.ts` + `device-guard.spec.ts` **13 passed**；此前真实登录相关的 `final-ui`/`history`/`multi-item` 等未重跑（临时凭据账号可能已清理），本次改动不触及这些页面链路。
+  - 真实端到端（零外部邮件）：真实 Supabase + 本机 FastAPI（`SMTP_*` 指向本机 2525 捕获服务，`REDIS_URL` 指向不可用端口以验证开发降级）+ Playwright 两条链路均通过——① 新注册→捕获邮件主题/发件人/6 位码→输入错误码提示→输入正确码→Supabase 确认→自动登录→题库真实加载；② 真实 Admin 创建未确认账号→注册页内联“账号已经存在”→返回登录→未验证提示→重发新码→验证→自动登录。两条链路测试账号与验证码行均已删除（`user_left=0`、`codes_left=0`，数据库恢复 5 个既有用户、0 条验证码）；未向任何外部邮箱投递，未使用真实用户邮箱。
+  - 独立审查工作流（后端/前端/测试 3 个视角）发现的并发尝试上限、SMTP 证书验证、无 IP 限流、重发/关闭竞态、密码快照、`requestPasswordReset` 吞错、可访问名称与测试缺口均已修复并补测。
+  - `python scripts/verify_rls.py` 16 表通过；`python scripts/security_scan.py` 通过。
+- 遗留/下一步：
+  - 真实外部 SMTP 投递待用户在 `backend/.env` 填写 163/QQ/其他 SMTP 授权码后重启后端并验收（本地 SMTP 捕获不能替代外部送达）；正式上线建议自有域名 SPF/DKIM。
+  - 用户已有的未确认账号（截图中的 QQ 邮箱）未做任何手动确认或数据修改；填写 SMTP 后可按“登录→验证邮箱并登录→输入新验证码”完成验证，或注册页会先提示“账号已经存在”。
+  - “忘记密码”仍调用 Supabase `resetPasswordForEmail`，外部投递同样可能被 QQ 拦截；下一步可复用现有验证码基础设施迁移为 6 位重置码。
+  - 公开部署前补充：过期验证码/未验证账号定时清理；SMTP 发信期间释放数据库连接（当前请求级连接持续到发信结束，已由 IP 限流降风险）；如部署在可信反向代理后设置 `TRUST_PROXY_HEADERS=true` 并复核限流键。

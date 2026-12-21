@@ -16,10 +16,13 @@ test('real history uses reports while demo history stays clearly separated', asy
   await expect(page.locator('.open-compare')).toHaveCount(0)
 
   await page.evaluate(() => localStorage.clear())
-  await page.reload()
-  await page.goto('/#/login')
-  await page.getByRole('button', { name: '使用本地演示账号' }).click()
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"offline"}' }))
+  await page.addInitScript(() => {
+    localStorage.setItem('aispeak-auth-v1', JSON.stringify({ isLoggedIn: true, user: { nickname: '林同学', email: 'demo@aispeak.cn' } }))
+  })
   await page.goto('/#/history')
+  await page.reload()
+  await expect(page).toHaveURL(/#\/history/)
   await expect(page.getByText('演示记录 · 本地数据')).toBeVisible()
   await expect(page.getByText('Describe a skill you learned from someone').first()).toBeVisible()
 })

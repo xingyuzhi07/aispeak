@@ -1,6 +1,7 @@
 import { createWebHashHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { usePracticeStore } from '../stores/practice'
+import { sanitizeRedirect } from '../lib/auth'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -20,7 +21,7 @@ const router = createRouter({
 })
 
 function redirectTarget(value: unknown) {
-  return typeof value === 'string' && value.startsWith('/') ? value : '/questions'
+  return sanitizeRedirect(value)
 }
 
 router.beforeEach(async (to) => {

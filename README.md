@@ -41,7 +41,7 @@ AISpeak 把“练一次口语”做成可验证的闭环：**设备检测 → �
 ## 功能一览
 
 - **公开官网**：暖色品牌视觉、九段内容、IELTS/TOEFL 题型说明、公开示例报告与隐私入口；桌面与 375/390 移动宽度无横向溢出。
-- **登录与账号**：Supabase 邮箱登录/注册；真实配置下不预填凭据、不伪造“记住我”；真实服务可用时支持密码重置邮件；服务不可用时明确回退本地演示并提示。
+- **登录与账号**：Supabase 邮箱密码登录；注册时由后端经真实 SMTP 发送 6 位验证码（10 分钟有效、5 次尝试、60 秒重发冷却），验证通过后自动登录并进入工作区；已有账号注册在密码栏下方内联提示“账号已经存在”，仅此时显示“返回登录”；未验证账号登录可直接重发验证码；登录页不提供本地演示入口。
 - **题库**：后端只返回 `published/current` 题目，前端逐页消费 `next_cursor` 并按 ID 去重；支持搜索、筛选、收藏、题目详情、练习模式选择与深链 `?question=`。
 - **设备检测**：检测安全上下文、麦克风真实峰值 dBFS、语音合成能力、在线与 MediaRecorder 格式；支持 5 秒试录回放；权限拒绝/静音/设备占用有明确分类提示。
 - **练习状态机**：引导模式与 strict 模式；多子题逐项准备/作答/回放/重录/上传；服务器规则快照计时；零准备时间题目等待显式点击；刷新与退出区分 `cancelled` / `interrupted`。
@@ -51,7 +51,7 @@ AISpeak 把“练一次口语”做成可验证的闭环：**设备检测 → �
 - **历史与复练**：真实报告 cursor 分页、筛选、空/错态、行级录音删除；`针对复练` 标识与 `retry_of_session_id`；演示数据与真实记录明确分区。
 - **个人中心**：真实文本导出（全部报告题目、转写、反馈、引用，不含他人信息）；真实账号删除（输入 `DELETE_MY_ACCOUNT` 二次确认、失败可重试、保留删除审计）；按邮箱隔离的头像/收藏/反馈/活动/设置与旧键迁移；真实账号热力图不使用演示数据填充。
 - **健壮性与可访问性**：统一设计令牌与 44px 触摸目标；`BaseModal` 焦点陷阱/Esc/焦点返回/滚动锁定；`StateNotice` 状态提示；全局错误与路由错误可重试兜底；API 30 秒超时与友好网络错误；离线提示条。
-- **离线单文件**：`vite-plugin-singlefile` 把 JS/CSS 内联到 `dist/index.html`，可用 Edge `file://` 打开并走 hash 深链、本地演示登录、示例报告、个人中心与无 WebGL 回退。
+- **离线单文件**：`vite-plugin-singlefile` 把 JS/CSS 内联到 `dist/index.html`，可用 Edge `file://` 打开并走 hash 深链、公开页、示例报告、个人中心与无 WebGL 回退；登录页不提供本地演示按钮，离线本机演示态仅作为既有本地存储回退。
 
 ## 技术栈
 
@@ -97,7 +97,7 @@ flowchart LR
 
 | 能力 | 真实服务模式（Supabase + API 已连接） | 离线单文件 / 本地演示模式 | 当前证据 |
 |---|---|---|---|
-| 登录注册 | Supabase 邮箱密码登录、会话持久化、退出清理；密码重置发邮件 | “使用本地演示账号”按钮；不发送邮件、不冒充云端登录 | 真实 UI 登录、密码错误映射与 E2E；真实邮件确认未验收 |
+| 登录注册 | Supabase 邮箱密码登录、会话持久化、退出清理；注册由后端 SMTP 发送 6 位真实验证码，验证后自动登录；密码重置仍发 Supabase 邮件 | 无本地演示入口；离线本机回退态不发送邮件、不冒充云端登录 | 真实 Supabase + 本机 FastAPI + 本地 SMTP 捕获跑通“注册→验证码→自动登录”与“已有未验证账号→重发→验证→登录”；外部 163/QQ 实际投递待填授权码 |
 | 题库 | `GET /api/v1/questions` 分页读取 10 套已授权题目 | 请求失败或离线时回退明确标注的本地演示题库 | 真实返回 10 套；分页/错误重试 Vitest 与 E2E |
 | 设备检测 | 真实麦克风采样峰值 dBFS、四项检测、5 秒试录回放 | 同一套本地检测；不上传音频 | 真实验收峰值 -3 dBFS、四项通过；Playwright 覆盖拒绝与回退 |
 | 练习与上传 | 服务端创建会话与规则计时、私有 signed upload、幂等提交 | 只可浏览、设备检测、查看示例报告与个人中心；**不提供离线练习/上传分支** | 4 题 Interview guided 真实上传、分析、复练闭环 |
@@ -116,7 +116,8 @@ flowchart LR
 - Node.js 20+（本机验证 Node.js v26.15.0）与 npm
 - Python 3.11 + [uv](https://docs.astral.sh/uv/)
 - Redis 7+（实时 ticket 使用 `GETDEL`，Redis 5 不支持；本机验收使用 WSL 便携 Redis 7.0.15）
-- 一个 Supabase 项目，按顺序执行 `supabase/migrations/0001`–`0007`，配置私有 `recordings` 桶与公开 `question-prompts` 桶
+- 一个 Supabase 项目，按顺序执行 `supabase/migrations/0001`–`0008`，配置私有 `recordings` 桶与公开 `question-prompts` 桶
+- 一个可发信的 SMTP 账号用于注册验证码：163/QQ 邮箱开启 SMTP 后获取“授权码”（不是登录密码），或使用 Resend/Brevo 等 SMTP 服务
 - 可选：FFmpeg（音频处理/测试转码）；Docker 仅用于容器部署（当前项目未在容器内构建验收）
 
 ### 1. 配置环境变量（只列变量名，不含任何值）
@@ -133,9 +134,20 @@ MOSS_API_KEY=
 DEEPSEEK_API_KEY=
 EMBEDDING_API_KEY=
 EMBEDDING_BASE_URL=
+# 注册验证码 SMTP（163 示例：smtp.163.com / 465 / SSL；QQ：smtp.qq.com）
+SMTP_HOST=
+SMTP_PORT=465
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM_EMAIL=
+SMTP_FROM_NAME=AISpeak 爱说
+SMTP_USE_SSL=true
+SMTP_STARTTLS=true
 # 可选：ENVIRONMENT / MOSS_WS_URL / MOSS_MODEL / DEEPSEEK_BASE_URL / DEEPSEEK_MODEL /
-# EMBEDDING_MODEL / EMBEDDING_DIM / WHISPER_MODEL_PATH / CORS_ORIGINS
+# EMBEDDING_MODEL / EMBEDDING_DIM / WHISPER_MODEL_PATH / CORS_ORIGINS / TRUST_PROXY_HEADERS
 ```
+
+> 注册验证码走 `backend/.env` 的 `SMTP_*`，不依赖 Supabase 内置邮件（默认每小时仅 2 封，QQ 等邮箱容易拦截）。`SMTP_PASSWORD` 填邮箱授权码；未配置时注册会明确返回“邮箱验证服务尚未配置”，不会伪装发送成功。`/login` 的“忘记密码”目前仍走 Supabase 默认邮件，迁移到同一 SMTP 留作后续项。
 
 前端在 `frontend/.env`：
 
@@ -145,7 +157,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=
 VITE_API_URL=http://127.0.0.1:8000
 ```
 
-> 变量留空时前端自动进入明确标注的本地演示模式；后端缺少必需变量会在启动时报错。可用 `python scripts/check_env.py` 只检查设置状态，不会输出变量值。
+> 后端缺少必需变量会在启动时报错；前端未配置 Supabase 时登录页会提示服务未配置，不再提供本地演示登录入口。`SMTP_*` 未配置时其他功能仍可运行，但注册无法发送验证码。可用 `python scripts/check_env.py` 只检查已有设置状态，不会输出变量值。
 
 ### 2. 启动本机服务
 
@@ -185,7 +197,7 @@ npm run build
 # 用 Edge 直接打开 frontend/dist/index.html（file://）
 ```
 
-离线包内联全部 JS/CSS（约 1.29 MB，gzip 约 352 kB），支持 hash 路由深链、本地演示登录、题库浏览、设备检测、示例报告、个人中心与无 WebGL 静态考官回退；不会访问 Supabase / FastAPI，也不会展示“Supabase 已连接”。
+离线包内联全部 JS/CSS（约 1.30 MB，gzip 约 355 kB），支持 hash 路由深链、公开官网、登录页、示例报告、个人中心与无 WebGL 静态考官回退；不会访问 Supabase / FastAPI，也不会展示“Supabase 已连接”。登录页不提供“使用本地演示账号”按钮；离线回归通过预置本机演示存储验证隔离回退。
 
 ### 4. 测试与检查
 
@@ -204,16 +216,18 @@ cd frontend && npm run test:e2e:local
 python scripts/security_scan.py
 ```
 
-最近一次基线（2026-12-19，提交见 `git log`）：
+最近一次基线（2026-12-21，v2.54；提交见 `git log`）：
 
 | 检查 | 结果 |
 |---|---|
-| 后端 `uv run pytest` | **54 passed** |
-| 前端 `npm run test`（Vitest） | **74 passed**（14 个测试文件） |
-| 前端 `npm run build` | 通过，`dist/index.html` 1,290.53 kB（gzip 352.49 kB） |
-| 本机 Edge `npm run test:e2e:local` | **22 passed**（22 tests，约 5.4 分钟；见 `docs/final-release-notes.md`） |
+| 后端 `uv run pytest` | **91 passed**（20 个测试文件） |
+| 前端 `npm run test`（Vitest） | **87 passed**（15 个测试文件） |
+| 前端 `npm run build` | 通过，`dist/index.html` 1,302.08 kB（gzip 355.87 kB） |
+| 认证 UX Playwright | **7 passed**（移除本地演示入口、密码图标语义、已有账号内联报错、注册弹窗/重发/错误码/自动登录、未验证登录重发验证码） |
+| 离线/演示 E2E 回归 | **13 passed**（离线深链、响应式、热力图、设备守卫、麦克风拒绝、题库降级等） |
+| 真实邮箱验证端到端 | 真实 Supabase + 本机 FastAPI + 本地 SMTP 捕获跑通“新注册→验证码→自动登录”和“已有未验证账号→重发→验证→登录”；**未向外部邮箱实际投递** |
 | `python scripts/security_scan.py` | 未发现常见密钥、数据库密码或私钥形状 |
-| 真实服务受控付费调用 | DeepSeek `deepseek-flash` 2 次分析（4,349 tokens，无修复调用）；BGE-M3 2 次检索嵌入；MOSS 3 个会话（≤60 秒/个），详见发布说明 |
+| 真实服务受控付费调用 | 沿用 2026-12-19 记录：DeepSeek `deepseek-flash` 2 次分析（4,349 tokens）、BGE-M3 2 次检索嵌入、MOSS 3 个会话（≤60 秒/个），本轮零付费调用 |
 
 ## 目录结构
 
@@ -226,31 +240,31 @@ project-AISpeak/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py               # FastAPI 入口、错误映射、安全响应头
-│   │   ├── api/v1/               # health / me / questions / sessions / uploads / reports / realtime
-│   │   ├── core/                 # 配置、JWKS 鉴权、Supabase admin、ticket、限流
+│   │   ├── api/v1/               # health / auth / me / questions / sessions / uploads / reports / realtime
+│   │   ├── core/                 # 配置、JWKS 鉴权、Supabase admin、problem 错误、ticket、限流
 │   │   ├── integrations/         # DeepSeek、MOSS-Live 适配
 │   │   ├── models/               # Pydantic 报告/练习模型
 │   │   ├── rubrics/              # 评分规则快照
-│   │   ├── services/             # 音频质检、ASR、RAG、评分、额度、埋点
+│   │   ├── services/             # SMTP 验证码、音频质检、ASR、RAG、评分、额度、埋点
 │   │   └── workers/analysis.py   # arq 分析、补偿、过期清理
-│   ├── tests/                    # 17 个测试文件，54 项 pytest
+│   ├── tests/                    # 20 个测试文件，91 项 pytest
 │   ├── Dockerfile / pyproject.toml / uv.lock
 ├── frontend/
 │   ├── src/
 │   │   ├── api/                  # 统一 client（30s 超时/problem/401）与业务 API
 │   │   ├── audio/                # realtime、PcmPlayer、startCapture
 │   │   ├── components/           # BaseModal、StateNotice、AvatarScene、PracticeHeatmap 等
-│   │   ├── lib/                  # localActor、evidence、recordings、exportText、supabase
+│   │   ├── lib/                  # localActor、auth helpers、evidence、recordings、exportText、supabase
 │   │   ├── router/ stores/ types.ts
 │   │   ├── views/                # Landing/Login/Questions/DeviceCheck/Practice/Analysis/Report/History/Profile
-│   │   └── tests/                # 14 个 Vitest 文件，74 项
-│   ├── e2e/                      # Playwright：batch2、multi-item、guided-rerecord、device-guard、history、final-ui
+│   │   └── tests/                # 15 个 Vitest 文件，87 项
+│   ├── e2e/                      # Playwright：auth-ux、batch2、multi-item、guided-rerecord、device-guard、history、final-ui
 │   ├── public/audio/pcm-capture.worklet.js
 │   ├── dist/index.html           # 构建产物（git 忽略）
 ├── data/ · knowledge/            # 题库 seed/schema、检索金标、授权知识文档
 ├── scripts/                      # 迁移/题库/知识/安全/成本/备份/部署前检脚本
 ├── spikes/                       # M0 与真实联调 smoke（付费脚本默认不运行）
-├── supabase/migrations/          # 0001–0007（RLS、Storage、埋点、账号删除审计）
+├── supabase/migrations/          # 0001–0008（RLS、Storage、埋点、账号删除审计、邮箱验证码）
 └── docs/
     ├── screenshots/              # 真实界面截图
     ├── final-release-notes.md    # 最终发布说明、真实调用清单与验收清单
@@ -264,7 +278,8 @@ project-AISpeak/
 ## 安全与隐私
 
 - **密钥边界**：密钥只放 `backend/.env`、`frontend/.env` 或本机设置；前端只读三个 `VITE_*` 公开变量；仓库与文档不含密钥、token、ticket、signed URL 或完整转写/音频。`python scripts/security_scan.py` 只输出扫描结论。
-- **数据隔离**：15 张业务表启用 RLS 并撤销 anon/authenticated 直接权限；API 始终按已验证的 `user_id` 查询，跨用户返回 404；私有 `recordings` 桶使用本人目录策略与短期 signed upload。
+- **数据隔离**：业务表（16 张，含 v2.54 的 `email_verification_codes`）启用 RLS 并撤销 anon/authenticated 直接权限；API 始终按已验证的 `user_id` 查询，跨用户返回 404；私有 `recordings` 桶使用本人目录策略与短期 signed upload。
+- **邮箱验证码**：6 位数字验证码只保存绑定 `purpose/user_id` 的 HMAC-SHA256 哈希，10 分钟有效、最多 5 次尝试（原子计数）、60 秒重发冷却（事务 + advisory lock 串行化）与每小时上限；按客户端 IP 做 Redis 限流（生产 Redis 不可用报 503，开发降级告警）；SMTP 使用系统 CA 校验证书（生产拒绝无 TLS）；不写日志、不在错误中回显；验证成功后由后端调用 Supabase Admin 确认邮箱，前端再自动登录。
 - **实时安全**：MOSS API Key 只在服务端握手 Authorization；浏览器使用 30 秒一次性 ticket，Redis `GETDEL` 单次消费；每用户 active 锁与限流；日志脱敏 ticket/token。
 - **账号与数据删除**：录音可提前删除（Storage 对象删除 + DB `deleted` + 访问链接失效，文本报告保留）；账号删除要求输入 `DELETE_MY_ACCOUNT`，先写删除审计再删录音与 Auth 用户，保留 `{"status":"deleted"}` 审计记录，已删除账号旧 token 由 `get_current_user` 返回 401。
 - **隐私边界**：本地收藏/反馈/活动/头像/设置按规范化邮箱隔离且不云同步；登录页提供未登录可读的隐私政策与数据处理说明（草案）；离线演示与真实服务状态在 UI 中明确区分，不用演示数据冒充真实结果。
@@ -275,7 +290,7 @@ project-AISpeak/
 - **真实 MOSS**：3 次会话额度内实测了连接、实时字幕、考官音频、断线重连复用 provider session、21 次 `playback.chunk.completed` 回执；**未真实复现**用户打断（`response.interrupted` / `audio.stop`）与 `playback.stopped`；第 3 次会话未收到 `playback.completed`，已在 `c558b63` 修复 `PcmPlayer.markDone` 键错位兜底，因 MOSS 额度用尽尚未完成真实复测。第 2/3 次会话的 `session.closed` usage 未入库问题已在同提交修复（跳过中间态事件、复用数据库连接、排空 10 秒），尚未再跑真实会话验证。
 - **真实分析样本量**：仅 2 次 DeepSeek 分析（同一 4 子题、重复 TTS 答案的 TOEFL Interview 样本，含一次针对复练与一次校验修复未触发）；两报告各 0 维度分、音素未评估、6 条引用、2 个优先改进。样本量小，不代表全题型评分质量，也不构成 200 份人工校准。
 - **题库规模**：当前 10 套（五族各 2 套），目标 50 套中的剩余 40 套尚未生成与审核。
-- **未真实验证项**：真实硬件麦克风（本轮以 Edge WAV 采集设备验证）、Android/iOS 实机、真实邮件确认、真实备份恢复、Docker 构建、生产部署、50 条实时 30 分钟负载、真实费率/预算/告警、人工校准（每考试 200 份、两名评分者）。
+- **未真实验证项**：真实硬件麦克风（本轮以 Edge WAV 采集设备验证）、Android/iOS 实机、真实外部邮箱 SMTP 投递（本轮用本机 SMTP 捕获完成端到端，163/QQ 真实收件待填授权码验收）、真实备份恢复、Docker 构建、生产部署、50 条实时 30 分钟负载、真实费率/预算/告警、人工校准（每考试 200 份、两名评分者）。`/login` 的“忘记密码”仍走 Supabase 默认邮件，尚未迁移到后端 SMTP；过期验证码/未验证账号的定时清理与 SMTP 发信期间释放数据库连接留待公开部署前 hardening。
 - **UI 截图**：均为真实本机界面，但使用无头 Edge 与一次性测试账号，非额外视觉稿像素级验收。
 - **License**：待项目所有者确认（仓库暂未创建 `LICENSE` 文件）。
 

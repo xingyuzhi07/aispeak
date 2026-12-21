@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from app.api.v1 import health, me, questions, sessions, uploads, reports, realtime
+from app.api.v1 import auth, health, me, questions, sessions, uploads, reports, realtime
 from arq import ArqRedis
 from app.core.config import get_settings
 
@@ -36,6 +36,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
 app.include_router(health.router, prefix="/api/v1")
+app.include_router(auth.router, prefix="/api/v1")
 app.include_router(me.router, prefix="/api/v1")
 app.include_router(questions.router, prefix="/api/v1")
 app.include_router(sessions.router, prefix="/api/v1")
@@ -67,7 +68,7 @@ ERROR_CODES = {
 
 @app.exception_handler(HTTPException)
 async def http_problem(request: Request, exc: HTTPException) -> JSONResponse:
-    code = ERROR_CODES.get(exc.status_code, "HTTP_ERROR")
+    code = getattr(exc, "code", None) or ERROR_CODES.get(exc.status_code, "HTTP_ERROR")
     return JSONResponse(
         status_code=exc.status_code,
         media_type="application/problem+json",

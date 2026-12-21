@@ -23,11 +23,30 @@ class Settings(BaseSettings):
     embedding_dim: int = 1024
     whisper_model_path: str = "small"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000", "http://127.0.0.1:8000"]
+    smtp_host: str | None = None
+    smtp_port: int = 465
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_from_name: str = "AISpeak 爱说"
+    smtp_use_ssl: bool = True
+    smtp_starttls: bool = True
+    trust_proxy_headers: bool = False
+    email_code_ttl_seconds: int = 600
+    email_code_resend_cooldown_seconds: int = 60
+    email_code_max_attempts: int = 5
+    email_code_hourly_limit: int = 5
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_username and self.smtp_password and (self.smtp_from_email or self.smtp_username))
 
     @model_validator(mode="after")
     def reject_local_cors_in_production(self):
         if self.environment == "production" and any("localhost" in origin or "127.0.0.1" in origin for origin in self.cors_origins):
             raise ValueError("Production CORS_ORIGINS must not include localhost or 127.0.0.1")
+        if self.environment == "production" and self.smtp_configured and not (self.smtp_use_ssl or self.smtp_starttls):
+            raise ValueError("Production SMTP must use SSL or STARTTLS")
         return self
 
     @property

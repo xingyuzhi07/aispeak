@@ -5,8 +5,11 @@ import { resolve } from 'node:path'
 const distFile = pathToFileURL(resolve(process.cwd(), 'dist/index.html')).href
 
 async function demoLogin(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('aispeak-auth-v1', JSON.stringify({ isLoggedIn: true, user: { nickname: '林同学', email: 'demo@aispeak.cn' } }))
+  })
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"offline"}' }))
   await page.goto('/#/login')
-  await page.getByRole('button', { name: '使用本地演示账号' }).click()
   await expect(page).toHaveURL(/#\/questions/)
 }
 
@@ -24,7 +27,12 @@ test('offline dist supports deep links, demo navigation and report', async ({ pa
   await page.goto(`${distFile}#/`)
   await page.getByRole('link', { name: '免费开始' }).first().click()
   await expect(page).toHaveURL(/#\/login/)
-  await page.getByRole('button', { name: '使用本地演示账号' }).click()
+  await expect(page.getByRole('button', { name: '使用本地演示账号' })).toHaveCount(0)
+  await expect(page.getByLabel('邮箱地址')).toBeVisible()
+  await page.evaluate(() => {
+    localStorage.setItem('aispeak-auth-v1', JSON.stringify({ isLoggedIn: true, user: { nickname: '林同学', email: 'demo@aispeak.cn' } }))
+  })
+  await page.reload()
   await expect(page).toHaveURL(/#\/questions/)
   await page.goto(`${distFile}#/report/demo-report`)
   await expect(page.getByText('AI 练习反馈，非官方成绩。').first()).toBeVisible()

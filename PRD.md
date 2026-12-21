@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.37
-**日期**：2026-12-18
+**版本**：v2.54
+**日期**：2026-12-21
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.54 变更记录（2026-12-21）**：重构注册/登录真实体验：移除登录页本地演示入口；修复密码可见图标语义；已有账号注册时在密码栏下方显示红色“账号已经存在”并仅此时显示“已经有账号？返回登录”；注册后弹出“请检查邮箱并完成验证”验证码弹窗（6 位码、10 分钟有效、5 次尝试、60 秒重发冷却、重发/错误提示）；后端通过可配置 SMTP（163/QQ/Resend 等）真实发送验证码，验证后由 Supabase Admin 确认邮箱并由前端自动登录进入工作区；新增 `email_verification_codes` 表与 RLS，新增认证 API 与前后端/E2E 测试。外部邮箱实际投递仍待本机填写真实 SMTP 授权码后验收，不以本地 SMTP 捕获冒充外部送达。
+>
 > **v2.37 变更记录（2026-12-18）**：完成本轮 10 个零付费代码/测试任务及最终文档同步：多子题、guided 重录、播放器释放、设备守卫、真实历史、422、分页、账号删除审计、专用过期清理均独立提交；剩余 40 套未生成。`full-project-report.md` 与 `handoff.md` 更新当前 HEAD、完成证据和剩余硬件/付费/人工/授权项。后端 51 项、前端 31 项、Edge 17 项测试与构建通过。
 >
 > **v2.36 变更记录（2026-12-17）**：过期录音集成清理验证：`cleanup_expired_recordings` 支持 only_recording_id 范围限定，真实专用过期对象完成 Storage 删除、DB deleted 和签名失效，不扫描或删除现有录音。后端 51 项、前端 30 项测试与构建通过，零付费调用。
@@ -289,7 +291,7 @@ draft → ready → preparing → recording → uploading → submitted
 
 | ID | 需求 | 验收 |
 |---|---|---|
-| AUTH-1 | Supabase 邮箱注册、验证、登录、找回密码 | 未验证邮箱不能创建练习；刷新后 session 可续期 |
+| AUTH-1 | Supabase 邮箱注册、验证、登录、找回密码；注册验证码由后端真实 SMTP 发送（6 位数字、10 分钟有效、最多 5 次尝试、60 秒重发冷却），验证后由 Supabase Admin 标记邮箱确认并自动登录 | 未验证邮箱不能创建练习；验证码只保存 HMAC 哈希、不写日志；已有账号注册返回“账号已经存在”；未配置 SMTP 时明确报错不伪装发送；按 IP 限流并强制 SMTP 证书校验；刷新后 session 可续期 |
 | AUTH-2 | 后端用 JWKS 验证非对称 JWT 的签名、issuer、audience、exp、sub | 伪造 / 过期 token 返回 401；不依赖前端角色 |
 | AUTH-3 | 保存考试、目标 band、考试日期、反馈语言 | 新题型版本与目标分正确回显 |
 | AUTH-4 | user / admin | admin 仅由受控后台授予，不能来自 user_metadata |
@@ -360,7 +362,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 
 | 页面 / 路由 | 必须包含 | 关键空 / 错状态 |
 |---|---|---|
-| 登录 / 注册 `/login` | 邮箱、密码可见切换、昵称为“林同学”的演示资料、隐私政策弹窗；`?mode=register` 默认注册；按 redirect 规则回跳；状态明确区分“Supabase 已连接 / Supabase 可用待登录 / 本地演示模式 / 服务未连接”（通过 Supabase 健康探测与真实会话判定） | 演示模式明确可见；真实模式不预填演示凭据；“忘记密码”在真实可用时调用 Supabase 重置邮件，本地演示明确说明不发送邮件；本地数据损坏可恢复，不伪装网络验证成功 |
+| 登录 / 注册 `/login` | 邮箱、密码可见切换（隐藏为带斜杠眼睛、显示为睁眼图标）、无本地演示入口；`?mode=register` 默认注册；按 redirect 规则回跳；注册提交后弹出“请检查邮箱并完成验证”弹窗（6 位验证码输入、10 分钟有效、60 秒重发冷却、错误/成功提示、验证后自动登录并进入工作区）；未验证账号登录时提示并可直接重发验证码；已有账号注册时密码栏下方显示红色小字“账号已经存在，请直接登录”，且仅此时显示“已经有账号？返回登录”；隐私政策弹窗 | 无“使用本地演示账号”按钮或本地演示状态卡片；真实模式不预填凭据；验证码错误/过期/上限/限流/未配置 SMTP/邮件发送失败均有明确反馈且不伪装成功；已登录访问 `/login` 按 redirect 回跳 |
 | 公开官网 `/` | 产品介绍、核心闭环、使用步骤、题型介绍、FAQ、隐私说明与 CTA；详见 §5.2 | 无 JS / 无 WebGL 仍可阅读；不得显示伪真实用户数据 |
 | 题库 `/questions` | 考试 / 任务 / 话题 / 难度筛选、搜索（`Ctrl/⌘+K` 聚焦）、模式说明与题目详情弹窗（`BaseModal`，焦点陷阱/Esc/焦点返回）；收藏筛选；可承载登录后的继续练习、推荐、最近闭环与额度；从收藏或深链 `?question=` 挂载后在题库加载完成时自动打开对应题目 | 无结果、内容下架；新用户无历史时给首个任务；读取失败明确标注本地演示题库并提供重试，不虚报题目数量 |
 | 设备检测 `/device-check` | 权限、真实输入音量（峰值 dBFS）、试听、5 秒试录回放、网络与格式；逐项状态与修复方法；检测/试录/回放失败可重试 | 权限拒绝、无设备、设备占用、无声/低于阈值、格式不支持均有明确提示；状态与倒计时 `aria-live`，不残留轨道或计时 |
@@ -2107,7 +2109,8 @@ router.beforeEach((to) => {
 - 点击“首页”时，当前已在 `/` 必须执行 `window.location.reload()`，以真刷新回顶部并重播动画；否则 `router.push('/')`。Logo 可回 `/`，不得让首页导航变成无反馈的重复 push。
 - 顶部动态绿色按钮与两处“免费开始”按登录态进入 `/login?mode=register&redirect=/questions` 或 `/questions`；登录 / 注册成功回站内 `redirect` 或 `/questions`，`mode=register` 默认注册，已登录访问 `/login` 也按同一规则回跳。退出仅清 `aispeak-auth-v1` 的演示登录态并回 `/`，保留头像、收藏等本机数据，但受保护页不可再访问；刷新后的状态以已校验存储为准。
 - App 入口在 `route.matched` 就绪前不创建路由过渡节点，避免公开首页和登录深链接先渲染 AppShell 空壳。头像实现分为 `data/avatars.ts`、`UserAvatar.vue`、`AvatarDialog.vue` 与 auth store：预设 SVG 仅为受信任的本地常量；自定义文件仅在浏览器内处理，auth store 统一校验并按邮箱持久化，UI 不直接散落读写 `aispeak-avatar-v1`。
-- 登录页采用浅色暖色、固定双行 slogan 与放大表单；轻量路由过渡遵守 reduced-motion。以上只是前端演示路由守卫，不替代真实鉴权。
+- 登录页采用浅色暖色、固定双行 slogan 与放大表单；轻量路由过渡遵守 reduced-motion。前端路由守卫只负责导航体验，不替代服务端鉴权。
+- 当前真实认证实现（v2.54）：账号仍由 Supabase Auth 管理，邮箱密码登录与 session 由 Supabase 客户端处理。注册先调用后端 `POST /api/v1/auth/register` 管理未确认用户，后端通过 `SMTP_HOST/SMTP_PORT/SMTP_USERNAME/SMTP_PASSWORD/SMTP_FROM_EMAIL` 真实发送 6 位验证码（`email_verification_codes` 只存 HMAC 哈希，10 分钟有效、最多 5 次尝试、60 秒重发冷却与每小时上限），验证成功后调用 Supabase Admin `email_confirm`；前端随后自动 `signInWithPassword` 并进入 `redirect` 目标。`POST /api/v1/auth/resend-verification` 处理重发，`POST /api/v1/auth/verify-email` 校验并确认。登录页不再提供本地演示账号入口；注册接口未配置 SMTP 时返回 `EMAIL_NOT_CONFIGURED`，不得伪装发送成功。三个接口按客户端 IP 做 Redis 限流（注册 10/10 分钟、重发 15/10 分钟、验证 40/10 分钟；生产环境 Redis 不可用返回 503，开发环境降级放行并告警）；SMTP 使用系统 CA 校验服务器证书，生产环境拒绝未启用 SSL/STARTTLS 的配置；`/login` 的“已经有账号？返回登录”只在已有账号注册被拒时出现。
 - 路由懒加载不是离线多文件方案：最终构建仍由 §13.8 的单文件插件内联 JS / CSS。
 
 滚动增强建议封装 composable：脚本运行前先保证内容可见，确认 `IntersectionObserver` 存在且未请求 reduced-motion 后才设置初始样式；以 `threshold: 0.12` 观察，回调中添加显现类并 `unobserve`。CSS 只过渡 `transform`、`opacity`，时长默认 550ms，同段子元素以 60–90ms 递增。监听 `prefers-reduced-motion` 的变化，切换为减少动态时立即清除待显现、位移和 delay。 observers、媒体查询监听和节点引用在组件卸载时释放。
@@ -2359,7 +2362,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.53，2026-12-19）**：M0–M5 基线、最终版 A（体验/可访问性/健壮性）、B（能力闭环与后端 4 项真实缺陷修复）与 C（脚手架清理、截图、README/发布说明）已完成并独立提交。后端 pytest 54 项、前端 Vitest 74 项、Edge Playwright 22 项与单文件生产构建（1,290.53 kB）通过；§15.4 记录了受控额度内真实调用（DeepSeek 2 次分析 4,349 tokens、Embedding 2 次、MOSS 3 个会话约 90.4 s）与真实 UI 验收（多子题报告/复练、报告与历史删除录音、真实导出、真实热力图、账号删除 UI、设备检测 -3 dBFS）。现有五个任务族各 2 套、合计 10 套 published，剩余 40 套未生成；MOSS 打断/`playback.stopped`/`playback.completed`、修复后的真实 usage 复测、真实物理麦克风/移动/邮件/备份/Docker、50 条实时 30 分钟负载、200 份校准、真实成本预算、公开部署和 20–50 人试点仍待硬件、人工或授权，P0 发布门槛整体未满足；未 push、未部署。
+**当前实施状态（v2.54，2026-12-21）**：M0–M5 基线、最终版 A（体验/可访问性/健壮性）、B（能力闭环与后端 4 项真实缺陷修复）、C（脚手架清理、截图、README/发布说明）与 v2.54 真实邮箱验证码登录体验已完成并独立提交。v2.54 移除登录页本地演示入口，注册改为后端 SMTP 6 位验证码验证并在验证后自动登录；修复密码可见图标语义、已有账号内联报错和注册验证弹窗。后端 pytest 91 项、前端 Vitest 87 项、认证 UX Playwright 7 项与离线/演示回归 13 项、单文件生产构建通过；真实注册→捕获验证码邮件→Supabase 确认→自动登录以及既有未验证账号重发→验证→登录两条链路已在真实 Supabase + 本机 FastAPI + 本地 SMTP 捕获下通过，未发送任何外部邮件。此前 §15.4 记录的真实模型调用/UI 验收继续有效；MOSS 打断/`playback.stopped`/`playback.completed`、修复后的真实 usage 复测、真实物理麦克风/移动/真实 163 或 QQ 外部邮件投递/备份/Docker、50 条实时 30 分钟负载、200 份校准、真实成本预算、公开部署和 20–50 人试点仍待硬件、人工或授权，P0 发布门槛整体未满足；未 push、未部署。`/login` 的“忘记密码”仍走 Supabase 默认邮件，迁移到同一 SMTP 列入后续项。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2457,4 +2460,4 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.51 | 2026-12-19 | 修复/实时 | 实时事件持久化：跳过中间态 `*.transcript.updated` 与瞬态音频/语音事件，复用会话级数据库连接并在退出时关闭，`drain` 上限 5s→10s，防止 `session.closed` usage 被慢连接/队列积压丢弃；`PcmPlayer.markDone` 对未知 turn 键且存在活动队列时统一收尾所有活动队列一次 | `backend/app/api/v1/realtime.py`、`backend/tests/test_realtime_contract.py`、`frontend/src/audio/PcmPlayer.ts`、`frontend/src/tests/pcmPlayer.test.ts`、`PRD.md`、`docs/progress.md` | 后端 pytest **54 passed**、前端 Vitest **74 passed**、`npm run build` 通过（1,290.53 kB）；修复依据为 2026-12-19 真实 MOSS 会话 2/3 的 usage 未落库与 `playback.completed` 为 0 的现场证据，MOSS 3 次额度已用尽故修复后未再跑真实会话 |
 | v2.52 | 2026-12-19 | 测试/验收 | 受控真实调用与真实 UI 验收：DeepSeek 2 次分析（2,233 + 2,116 tokens，修复 0 次）、Embedding 2 次（token 未落库）、MOSS 3 个会话（≤60 s/个，累计约 90.4 s）；真实 4 子题报告/复练、报告与历史删除 8 段录音、真实导出、真实热力图、账号删除 UI+审计+Storage 零残留、设备检测 -3 dBFS；新增 §15.4 样本量说明，发布门槛未勾选项保持未勾选 | `PRD.md`、`docs/final-release-notes.md`、`docs/progress.md`、`docs/screenshots/` | 后端 pytest 54、前端 Vitest 74、Edge Playwright 22、`npm run build`、`security_scan.py` 通过；真实调用清单与实测/未实测边界见发布说明 §4–§5 |
 | v2.53 | 2026-12-19 | 文档/交付 | 新增根 README（真实截图 6 张、架构、真实/演示对照、快速开始、测试数字、安全隐私、已知限制、License 待定）、发布说明、真实截图集；同步全项目报告、一页交接、进度与 §16 当前状态；仓库未添加 LICENSE、未 push/部署 | `README.md`、`docs/final-release-notes.md`、`docs/screenshots/*`、`docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | README 路径/截图存在性核对；`git status` 干净；测试与构建结果同 v2.52；未执行 push/remote/部署 |
-
+| v2.54 | 2026-12-21 | 功能/修复/安全 | 注册登录真实体验：移除登录页本地演示入口；修正密码可见图标（隐藏带斜杠/显示睁眼）；已有账号注册显示密码栏下方红色“账号已经存在”并仅此时出现“返回登录”；注册后改为“请检查邮箱并完成验证”弹窗（6 位验证码、10 分钟有效、5 次尝试、60 秒重发冷却、错误/成功状态）；后端新增 `POST /api/v1/auth/{register,resend-verification,verify-email}`、真实 SMTP 发信、HMAC 验证码存储与 RLS 表；验证后 Supabase Admin 确认邮箱并自动登录进入工作区；未验证账号登录可重发验证码；新增按 IP Redis 限流、SMTP 证书校验、验证码尝试与重发原子化；新增后端 37 项、前端 13 项与认证 UX Playwright 7 项 | `backend/app/services/email_verification.py`、`backend/app/api/v1/auth.py`、`backend/app/core/{config,problems}.py`、`backend/app/main.py`、`backend/tests/test_email_verification.py`、`supabase/migrations/0008_email_verification_codes.sql`、`frontend/src/views/LoginView.vue`、`frontend/src/stores/auth.ts`、`frontend/src/lib/auth.ts`、`frontend/src/api/{auth,client}.ts`、`frontend/src/tests/{authStatus,authHelpers,client}.test.ts`、`frontend/e2e/auth-ux.spec.ts`、`frontend/e2e/{batch2,device-guard,final-ui,history}.spec.ts`、`frontend/vite.config.ts`、`README.md`、`docs/{progress,api-contract,deploy}.md`、`PRD.md` | 后端 pytest **91 passed**；前端 Vitest **87 passed**；`npm run build` 通过；认证 UX Playwright 7 项与离线/演示回归 13 项通过；真实 Supabase + FastAPI + 本地 SMTP 捕获完成“新注册→邮件验证码→自动登录”与“已有未验证账号→重发→验证→登录”两条端到端；外部 163/QQ SMTP 实际投递待用户填写授权码后验收 |

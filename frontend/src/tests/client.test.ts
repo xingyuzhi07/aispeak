@@ -13,7 +13,7 @@ vi.mock('../lib/supabase', () => ({
   }),
 }))
 
-import { api } from '../api/client'
+import { api, publicApi } from '../api/client'
 
 describe('api client errors and timeout', () => {
   const originalFetch = globalThis.fetch
@@ -60,6 +60,17 @@ describe('api client errors and timeout', () => {
     globalThis.fetch = fetchSpy as any
     await expect(api('/questions')).rejects.toThrow('UNAUTHENTICATED')
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('publicApi skips auth even without a session and omits Authorization', async () => {
+    state.session = null
+    const fetchSpy = vi.fn(async (_input: any, init: any) => {
+      expect(init.headers.has('Authorization')).toBe(false)
+      return new Response(JSON.stringify({ status: 'verification_sent' }), { status: 202, headers: { 'Content-Type': 'application/json' } })
+    })
+    globalThis.fetch = fetchSpy as any
+    await expect(publicApi('/auth/register', { method: 'POST', body: '{}' })).resolves.toEqual({ status: 'verification_sent' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 
   it('aborts requests after the timeout', async () => {

@@ -16,7 +16,9 @@ curl http://127.0.0.1:8000/api/v1/health/live
 curl http://127.0.0.1:8000/api/v1/health/ready
 ```
 
-迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`、`0006_question_prompts.sql`、`0007_account_deletion_audit.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
+迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`、`0006_question_prompts.sql`、`0007_account_deletion_audit.sql`、`0008_email_verification_codes.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
+
+注册验证码需要真实 SMTP。以 163 邮箱为例，在 163 邮箱设置开启 POP3/SMTP/IMAP 并生成授权密码（不是登录密码），写入 `backend/.env`：`SMTP_HOST=smtp.163.com`、`SMTP_PORT=465`、`SMTP_USERNAME=发件邮箱`、`SMTP_PASSWORD=授权密码`、`SMTP_FROM_EMAIL=发件邮箱`、`SMTP_FROM_NAME=AISpeak 爱说`、`SMTP_USE_SSL=true`；587 端口 STARTTLS 时设 `SMTP_USE_SSL=false`。QQ 邮箱同理用 `smtp.qq.com` 与授权码。未配置时注册接口返回 503 `EMAIL_NOT_CONFIGURED`，不会创建半成品用户或伪装发送成功。SMTP 发信会校验服务器证书并使用 SSL/STARTTLS（生产未启用 TLS 时启动校验失败）；若 API 部署在可信反向代理后，设置 `TRUST_PROXY_HEADERS=true` 以按真实客户端 IP 限流，直连公网时必须保持 `false`。公开部署前应补充过期验证码/未验证账号清理任务并关注 SMTP 发信期间数据库连接占用。
 
 ```bash
 # 零付费 Docker/本地静态前检；不构建镜像、不输出变量值
@@ -36,8 +38,8 @@ docker compose up --build api worker redis
 ## 生产要求
 
 - API 与 worker 部署在支持长连接和 idle timeout 配置的容器平台，不用短寿命 Serverless 跑 WebSocket。
-- 设置全部 `SUPABASE_*`、`DATABASE_URL`、`REDIS_URL`、MOSS、DeepSeek、Embedding 和 `WHISPER_MODEL_PATH`。CORS 只列真实前端域名，开发使用的 localhost/127.0.0.1 不得进入生产。
-- 生产启用邮件验证、短期签名 URL、私有 bucket、RLS、限流和每日成本硬停止；安全响应头由 FastAPI middleware 输出，生产额外启用 HSTS。
+- 设置全部 `SUPABASE_*`、`DATABASE_URL`、`REDIS_URL`、MOSS、DeepSeek、Embedding、SMTP 和 `WHISPER_MODEL_PATH`。CORS 只列真实前端域名，开发使用的 localhost/127.0.0.1 不得进入生产。
+- 生产启用邮件验证、短期签名 URL、私有 bucket、RLS、限流和每日成本硬停止；安全响应头由 FastAPI middleware 输出，生产额外启用 HSTS。SMTP 建议使用带自有域名 SPF/DKIM 的邮件服务，QQ/163 免费授权码只适合本地或小规模验证；上线前把 `SMTP_PASSWORD` 等密钥只放部署平台环境变量，不写仓库。
 - 离线前端继续 `base='./'`、hash 路由与 `vite-plugin-singlefile`。`frontend/dist/index.html` 可双击，但不代表 Supabase/FastAPI/MOSS/DeepSeek 已连接。
 - 不执行公开部署、公开仓库、git push 或真实数据删除，除非用户另行明确授权。
 
