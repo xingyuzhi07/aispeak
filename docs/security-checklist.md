@@ -55,3 +55,11 @@
 - 后端 `test_email_verification.py` 共 47 项（总套件 101 项）：重置邮件内容与 `purpose=reset` 绑定、注册 409 `email_verified`、重置请求发送/未知账号/未配置 SMTP、重置成功更新密码并确认邮箱、注册码与重置码互不通用、密码字节与尝试上限校验、重置路由与账号元数据；错误响应与日志不泄露密码、验证码或邮箱。
 - 重置请求/确认按客户端 IP 限流（10 次/10 分钟、20 次/10 分钟），与注册/重发/验证共用 1.5 秒 Redis 探测超时（生产 503、开发降级告警）；显式 `ACCOUNT_NOT_FOUND`/`email_verified` 仅用于账号恢复反馈，不返回密码或其他用户数据。
 - 真实 Supabase + 本机 FastAPI + 本机 163 SMTP：向临时外部邮箱投递重置码（14.4 秒到达，主题“【AISpeak 爱说】重置密码验证码”）→ `POST /auth/password-reset/confirm` 返回 200 → 旧密码登录返回 400 拒绝、新密码登录返回 200；测试账号与验证码行已删除，数据库恢复 5 个真实用户/0 验证码；未修改真实用户既有 QQ 账号，未向真实用户邮箱测试投递。
+
+## 2026-12-21 练习链路与设备授权补充证据（v2.58）
+
+- 限流降级：`enforce_rate_limit_or_degrade` 对 `POST /sessions` 与 `/responses/{id}/upload-url` 设 1.5 秒超时；开发环境 Redis 连接失败/超时只记录异常类型并放行，生产环境返回 503 `RATE_LIMIT_UNAVAILABLE`（不返回 500）；数据库连接移到限流通过之后，429/503 不泄漏数据库连接；超额仍为 429。单元测试覆盖连接失败、Redis 缺失、慢响应超时、生产失败关闭、429 保留与读取环境配置。
+- 队列补偿：`enqueue_analysis_job` 入队超时 3 秒，异常只告警返回 `False`；`submit` 与 `retry-analysis` 在 Redis 不可用时仍返回 202 并保留 `queued` 行，由 worker 每 30 秒 reconciler 按 `job_id:attempt:N` 补偿；worker 幂等、不重复扣费；`realtime-ticket` Redis 不可用返回 503 `REALTIME_UNAVAILABLE`，不泄露 ticket/连接细节，429 保留。
+- 鉴权上游降级：JWKS HTTP 超时 4 秒、单步 5 秒、最多两次尝试；连接失败/超时/畸形 JWKS 负载返回 503 `AUTH_VERIFICATION_UNAVAILABLE`，无效令牌/未知 kid 返回 401；日志只含异常类型，不含 token、Authorization 或 JWKS 内容；签名密钥进程内缓存；测试覆盖重试恢复、两次失败 503、畸形 JWKS 负载 503、挂起请求快速超时。
+- 设备授权记忆：`aispeak-device-readiness-v1` 只保存 `passedAt`、`peakDb`、`mimeType`，按规范化邮箱隔离，不保存音频、转写、凭据或会话；存储损坏/非法记录被忽略；权限 `denied`、离线、安全上下文/`getUserMedia`/`MediaRecorder` 能力变化、录音 MIME 变化或练习麦克风失败时记忆失效。首次授权仍由用户点击“开始检测”触发浏览器弹窗；不会自动请求权限，不在页面停留时保留麦克风轨道；`startCapture` 复用练习录音流时不停止调用方轨道，自带流时负责停止；日志与 UI 不展示原始浏览器错误中的潜在敏感信息。
+- 验证：后端 pytest **123 passed**；前端 Vitest **99 passed**；`npm run build` 通过（1,316.63 kB / gzip 359.31 kB）；Playwright `auth-ux` 9、`batch2` 12、`device-guard` 2、`final-ui` 5、`history` 1 共 **29 passed**；真实 Redis 不可用端口的客户端实测 1.5 秒降级放行/生产 503 且关闭连接不阻塞；真实 Supabase + Redis 7 + arq worker 冒烟创建会话 201（4 子题 guided）、上传凭证 201、取消 200，临时账号与业务行清理后 `auth.users=5`、`sessions=79` 与测试前一致；`scripts/security_scan.py` 通过；`scripts/verify_rls.py` 16 表通过。

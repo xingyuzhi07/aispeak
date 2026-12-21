@@ -105,8 +105,19 @@ export class RealtimeReconnect {
         this.attempts = 0
         this.onStatus('')
       }
-    } catch {
+    } catch (error) {
+      if (this.isUnavailable(error)) {
+        this.stopped = true
+        this.onStatus('实时反馈服务暂不可用，已切换录音后上传分析。')
+        return
+      }
       this.handleDisconnect()
     }
+  }
+
+  private isUnavailable(error: unknown) {
+    if (!error || typeof error !== 'object') return false
+    const failure = error as { status?: number; code?: string }
+    return failure.code === 'REALTIME_UNAVAILABLE' || failure.status === 503
   }
 }

@@ -1,5 +1,9 @@
+import asyncio
+import time
+
 import pytest
 from app.api.v1.sessions import build_rules_snapshot
+from app.core.jobs import enqueue_analysis_job
 from app.services.storage import extension_for, normalize_mime
 from app.workers.analysis import reconcile_queued_jobs, cleanup_expired_recordings
 
@@ -92,3 +96,35 @@ async def test_expired_recordings_are_deleted_only_after_storage_removal(monkeyp
     await cleanup_expired_recordings({"storage": Storage(bucket)})
     assert bucket.removed == [["user/session/recording.wav"]]
     assert len(db.calls) == 2
+
+@pytest.mark.asyncio
+async def test_enqueue_analysis_job_defers_without_raising_when_redis_fails() -> None:
+    class FailingArq:
+        async def enqueue_job(self, *args, **kwargs):
+            raise ConnectionError("redis unavailable")
+
+    assert await enqueue_analysis_job(FailingArq(), "session-1", "job-1", 0) is False
+
+@pytest.mark.asyncio
+async def test_enqueue_analysis_job_times_out_quickly() -> None:
+    class SlowArq:
+        async def enqueue_job(self, *args, **kwargs):
+            await asyncio.sleep(0.5)
+
+    started = time.monotonic()
+    assert await enqueue_analysis_job(SlowArq(), "session-1", "job-1", 0, timeout_seconds=0.02) is False
+    assert time.monotonic() - started < 0.3
+
+@pytest.mark.asyncio
+async def test_enqueue_analysis_job_uses_attempt_scoped_job_id() -> None:
+    class FakeArq:
+        def __init__(self):
+            self.calls = []
+
+        async def enqueue_job(self, *args, **kwargs):
+            self.calls.append((args, kwargs))
+            return object()
+
+    arq = FakeArq()
+    assert await enqueue_analysis_job(arq, "session-1", "job-1", 2) is True
+    assert arq.calls == [(("analyze_session", "session-1"), {"_job_id": "job-1:attempt:3"})]

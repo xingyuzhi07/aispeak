@@ -7,13 +7,13 @@ from arq import ArqRedis
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse
 from app.core.config import get_settings
+from app.core.jobs import enqueue_analysis_job
 from app.core.supabase import get_admin_supabase
 from app.models.practice import UploadGrantCreate
 from app.core.security import CurrentUserDep
 from app.services.storage import extension_for, normalize_mime
-from app.core.rate_limit import enforce_rate_limit
+from app.core.rate_limit import enforce_rate_limit_or_degrade
 from app.services.analytics import anonymous_key, record_event
-from arq import ArqRedis
 
 router = APIRouter(prefix="/responses", tags=["recordings"])
 
@@ -26,12 +26,12 @@ async def create_upload_grant(response_id: UUID, payload: UploadGrantCreate, cur
         extension = extension_for(payload.mime_type)
     except ValueError:
         raise HTTPException(400, "Unsupported audio MIME") from None
-    db = await connection()
     redis = ArqRedis.from_url(get_settings().redis_url)
     try:
-        await enforce_rate_limit(redis, str(current_user.id), "upload")
+        await enforce_rate_limit_or_degrade(redis, str(current_user.id), "upload")
     finally:
         await redis.close()
+    db = await connection()
     try:
         row = await db.fetchrow(
             """select r.id,r.session_id,r.status as response_status,s.status as session_status
@@ -108,7 +108,7 @@ async def submit_response(response_id: UUID, current_user: CurrentUserDep, idemp
             settings = get_settings()
             redis = ArqRedis.from_url(settings.redis_url)
             try:
-                await redis.enqueue_job("analyze_session", str(row["session_id"]), _job_id=f"{job['id']}:attempt:{job['attempt_count'] + 1}")
+                await enqueue_analysis_job(redis, str(row["session_id"]), str(job["id"]), int(job["attempt_count"]))
             finally:
                 await redis.close()
         await record_event(db, user_id=current_user.id, event_name="practice_submitted", anonymous_user_key=anonymous_key(current_user.id), properties={})

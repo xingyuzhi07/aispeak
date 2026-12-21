@@ -1,8 +1,13 @@
-export async function startCapture(ws: WebSocket) {
-  const stream = await navigator.mediaDevices.getUserMedia({
+export async function startCapture(ws: WebSocket, existingStream?: MediaStream | null) {
+  const reusable = existingStream?.getAudioTracks().some((track) => track.readyState === 'live') ? existingStream : null
+  const stream = reusable ?? await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   })
+  const ownsStream = !reusable
   let context: AudioContext | null = null
+  const stopTracks = () => {
+    if (ownsStream) stream.getTracks().forEach((track) => track.stop())
+  }
   try {
     context = new AudioContext()
     if (context.state === 'suspended') void context.resume().catch(() => undefined)
@@ -16,7 +21,7 @@ export async function startCapture(ws: WebSocket) {
     node.connect(context.destination)
     return {
       async stop() {
-        stream.getTracks().forEach((track) => track.stop())
+        stopTracks()
         try {
           source.disconnect()
           node.disconnect()
@@ -27,7 +32,7 @@ export async function startCapture(ws: WebSocket) {
       },
     }
   } catch (error) {
-    stream.getTracks().forEach((track) => track.stop())
+    stopTracks()
     if (context && context.state !== 'closed') await context.close().catch(() => undefined)
     throw error
   }

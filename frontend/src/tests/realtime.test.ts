@@ -59,6 +59,19 @@ describe('RealtimeReconnect', () => {
     expect(connect).toHaveBeenCalledTimes(1)
   })
 
+  it('degrades immediately without retrying when realtime is unavailable', async () => {
+    const statuses: string[] = []
+    const unavailable = Object.assign(new Error('实时反馈服务暂时不可用'), { status: 503, code: 'REALTIME_UNAVAILABLE' })
+    const connect = vi.fn().mockRejectedValue(unavailable)
+    const reconnect = new RealtimeReconnect(connect, (message) => statuses.push(message), 3, () => 0)
+    await reconnect.start()
+    await flush()
+    await flush()
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(statuses.at(-1)).toContain('实时反馈服务暂不可用')
+    expect(statuses.at(-1)).toContain('上传分析')
+  })
+
   it('closes every previous PcmPlayer before replacement', async () => {
     const closed: string[] = []
     const makePlayer = (id: string) => ({ id, close: vi.fn(async () => { closed.push(id) }) }) as any

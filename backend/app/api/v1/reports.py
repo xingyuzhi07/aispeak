@@ -8,6 +8,7 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import get_settings
+from app.core.jobs import enqueue_analysis_job
 from app.core.json_values import parse_json
 from app.core.security import CurrentUserDep
 from app.core.supabase import get_admin_supabase
@@ -99,7 +100,7 @@ async def retry_analysis(session_id: UUID, current_user: CurrentUserDep) -> dict
             await db.execute("update public.practice_sessions set status='processing',failure_code=null,updated_at=now() where id=$1", session_id)
         redis = ArqRedis.from_url(get_settings().redis_url)
         try:
-            await redis.enqueue_job("analyze_session", str(session_id), _job_id=f"{job['id']}:attempt:{job['attempt_count'] + 1}")
+            await enqueue_analysis_job(redis, str(session_id), str(job["id"]), int(job["attempt_count"]))
         finally:
             await redis.close()
         return {"session_id": str(session_id), "status": "processing", "job_id": str(job["id"])}

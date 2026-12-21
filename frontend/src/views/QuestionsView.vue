@@ -10,6 +10,7 @@ import { fetchAllQuestions } from '../api/questions'
 import { usePracticeStore } from '../stores/practice'
 import { useFavoritesStore } from '../stores/favorites'
 import { useAuthStore } from '../stores/auth'
+import { isDeviceReady } from '../lib/deviceReadiness'
 import type { PracticeMode, Question } from '../types'
 
 const route = useRoute()
@@ -25,6 +26,7 @@ const difficulty = ref('全部难度')
 const search = ref('')
 const selected = ref<Question | null>(null)
 const selectedMode = ref<PracticeMode>('strict')
+const startingPractice = ref(false)
 const questions = ref<Question[]>([])
 const loading = ref(true)
 const loadError = ref('')
@@ -127,12 +129,21 @@ function closeQuestion(clearQuery = true) {
     void router.replace({ path: route.path, query })
   }
 }
-function start() {
-  if (!selected.value) return
-  practice.selectQuestion(selected.value, selectedMode.value)
-  practice.deviceReady = false
-  selected.value = null
-  void router.push('/device-check')
+async function start() {
+  if (!selected.value || startingPractice.value) return
+  const question = selected.value
+  const mode = selectedMode.value
+  startingPractice.value = true
+  practice.selectQuestion(question, mode)
+  try {
+    const ready = await isDeviceReady(auth.user?.email)
+    if (selected.value !== question) return
+    practice.deviceReady = ready
+    selected.value = null
+    await router.push(ready ? '/practice/new' : '/device-check')
+  } finally {
+    startingPractice.value = false
+  }
 }
 function resetFilters() {
   onlyFavorites.value = false
@@ -192,8 +203,8 @@ function resetFilters() {
         <div class="question-dialog__cue"><p>本题作答提示</p><ul><li v-for="cue in selected.cue" :key="cue"><Check :size="14" />{{ cue }}</li></ul></div>
         <fieldset class="mode-options"><legend>选择练习模式</legend><label v-for="mode in selected.modes" :key="mode" :class="{ 'is-selected': selectedMode === mode }"><input v-model="selectedMode" type="radio" name="practice-mode" :value="mode" /><span class="mode-radio"><i /></span><span><strong>{{ modeNames[mode] }}</strong><small>{{ modeDescriptions[mode] }}</small></span><Sparkles v-if="mode === 'guided'" :size="17" /></label></fieldset>
         <button type="button" class="button button--secondary button--wide dialog-favorite" :aria-pressed="favorites.isFavorite('question', selected.id)" :aria-label="favorites.isFavorite('question', selected.id) ? `取消收藏题目：${selected.title}` : `收藏题目：${selected.title}`" @click="toggleSelectedFavorite"><Star :size="16" :fill="favorites.isFavorite('question', selected.id) ? 'currentColor' : 'none'" />{{ favorites.isFavorite('question', selected.id) ? '已收藏题目，点击取消' : '收藏题目' }}</button>
-        <button type="button" class="button button--primary button--wide" @click="start">检查设备并开始 <ArrowRight :size="17" /></button>
-        <p class="question-dialog__privacy">{{ auth.isRealSession ? '正式开始前会检测麦克风与网络；真实练习会创建私有录音并上传分析。' : '正式开始前会检测麦克风与网络；当前为本地演示/未连接真实服务，练习不会上传录音。' }}</p>
+        <button type="button" class="button button--primary button--wide" :disabled="startingPractice" :aria-busy="startingPractice" @click="start">检查设备并开始 <ArrowRight :size="17" /></button>
+        <p class="question-dialog__privacy">{{ auth.isRealSession ? '首次开始前会检测麦克风与网络，通过后本机记住设备授权，后续题目可直接开始；真实练习会创建私有录音并上传分析。' : '首次开始前会检测麦克风与网络，通过后本机记住设备授权；当前为本地演示/未连接真实服务，练习不会上传录音。' }}</p>
       </div>
     </BaseModal>
   </div>

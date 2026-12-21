@@ -5,11 +5,14 @@ import { ArrowRight, BookOpen, FileText, MessageSquareText, Star, Trash2 } from 
 import { questions } from '../data/mock'
 import { usePracticeStore } from '../stores/practice'
 import { useFavoritesStore } from '../stores/favorites'
+import { useAuthStore } from '../stores/auth'
+import { isDeviceReady } from '../lib/deviceReadiness'
 type FavoriteFilter = 'all' | 'question' | 'report' | 'expression'
 
 const router = useRouter()
 const practice = usePracticeStore()
 const favorites = useFavoritesStore()
+const auth = useAuthStore()
 const activeType = ref<'all' | FavoriteFilter>('all')
 const tabs = [
   { value: 'all' as const, label: '全部' },
@@ -36,15 +39,19 @@ function count(type: 'all' | FavoriteFilter) {
 function setActiveType(type: FavoriteFilter) {
   activeType.value = type
 }
+async function openQuestionFromFavorite(question: (typeof questions)[number]) {
+  practice.selectQuestion(question)
+  const ready = await isDeviceReady(auth.user?.email)
+  practice.deviceReady = ready
+  await router.push(ready ? '/practice/new' : '/device-check')
+}
 function openItem(id: string) {
   const item = favorites.favorites.find((favorite) => favorite.id === id)
   if (!item) return
   if (item.type === 'question') {
     const question = questions.find((question) => question.id === item.targetId)
     if (question) {
-      practice.selectQuestion(question)
-      practice.deviceReady = false
-      router.push('/device-check')
+      void openQuestionFromFavorite(question)
       return
     }
   }

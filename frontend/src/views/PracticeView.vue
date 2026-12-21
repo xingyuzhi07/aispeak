@@ -13,6 +13,7 @@ import { createPracticeSession, getPracticeSession, submitResponse, uploadAndSub
 import { openRealtimeSession, RealtimeReconnect, replacePcmPlayer, waitForAttach } from '../audio/realtime'
 import { startCapture } from '../audio/startCapture'
 import { PcmPlayer } from '../audio/PcmPlayer'
+import { clearDeviceReadiness } from '../lib/deviceReadiness'
 
 type RealtimeState = 'off' | 'connecting' | 'connected' | 'reconnecting' | 'degraded' | 'closed'
 type ErrorKind = 'session' | 'mic' | 'upload' | 'exit'
@@ -137,6 +138,13 @@ const liveEmptyText = computed(() => {
 
 function announce(message: string) {
   announcement.value = message
+}
+function describeMicError(error: unknown) {
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') return '麦克风未授权，请在浏览器地址栏允许麦克风权限后重试，或重新检测设备。'
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return '未检测到可用的麦克风设备，请连接麦克风后重新检测设备。'
+  if (name === 'NotReadableError' || name === 'TrackStartError') return '麦克风被其他程序占用或无法读取，请关闭占用程序后重试或重新检测设备。'
+  return error instanceof Error && error.message ? error.message : '麦克风不可用，请检查权限。'
 }
 function stopTimer() {
   if (timer) clearInterval(timer)
@@ -300,7 +308,7 @@ async function beginRecording() {
   try {
     if (!componentAlive) return
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器不支持麦克风采集，请使用 Chrome 或 Edge。')
-    const nextStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+    const nextStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
     if (!componentAlive) {
       nextStream.getTracks().forEach((track) => track.stop())
       return
@@ -321,10 +329,12 @@ async function beginRecording() {
     announce(`${sessionMode.value === 'strict' ? '严格模式' : '引导模式'}开始作答，${remaining.value} 秒`)
   } catch (error) {
     stopTracks()
+    clearDeviceReadiness(auth.user?.email)
+    practice.deviceReady = false
     if (!componentAlive) return
     errorKind.value = 'mic'
     stage.value = 'error'
-    errorMessage.value = error instanceof Error && error.message ? error.message : '麦克风不可用，请检查权限。'
+    errorMessage.value = describeMicError(error)
     announce('录音未能开始，请查看错误提示')
   } finally {
     startingRecording.value = false
@@ -426,7 +436,7 @@ async function connectRealtime(generation: number) {
     await waitForAttach(socket)
     ensureActive()
     attached = true
-    captureHandle = await startCapture(socket)
+    captureHandle = await startCapture(socket, stream.value)
     ensureActive()
     capture.value = captureHandle
   } catch (error) {
@@ -587,6 +597,16 @@ function retryFinish() {
 function retryExit() {
   void exitPractice()
 }
+async function recheckDevice() {
+  clearDeviceReadiness(auth.user?.email)
+  practice.deviceReady = false
+  if (auth.isRealSession && sessionId.value && !sessionTerminal.value) {
+    await cancelPracticeSession(sessionId.value, 'exit').catch(() => undefined)
+  }
+  await stopRealtime()
+  stopTracks()
+  await router.push('/device-check')
+}
 function confirmExit() {
   if (stage.value === 'uploading' || finishing.value) return
   showExit.value = true
@@ -691,6 +711,7 @@ onUnmounted(() => {
         <div>
           <button v-if="errorKind === 'upload' && sessionId && !sessionTerminal" type="button" class="button button--lime" @click="retryFinish">重试上传</button>
           <button v-else-if="errorKind === 'mic' && sessionReady && !sessionTerminal" type="button" class="button button--lime" @click="retryFinish">重试录音</button>
+          <button v-if="errorKind === 'mic'" type="button" class="button button--secondary" @click="recheckDevice">重新检测设备</button>
           <button v-else-if="errorKind === 'session' && !sessionTerminal" type="button" class="button button--lime" @click="loadSession">重新创建会话</button>
           <button v-else-if="errorKind === 'exit'" type="button" class="button button--lime" @click="retryExit">重试退出</button>
           <RouterLink v-if="sessionTerminal || errorKind === 'exit'" class="button button--lime" to="/questions">返回题库</RouterLink>

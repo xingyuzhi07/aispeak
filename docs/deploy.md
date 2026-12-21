@@ -16,6 +16,8 @@ curl http://127.0.0.1:8000/api/v1/health/live
 curl http://127.0.0.1:8000/api/v1/health/ready
 ```
 
+启动顺序建议为 Redis 7 → API → arq worker → 前端。开发环境 Redis 未启动时，API 不会再让练习入口直接 500：会话创建与上传授权限流在 1.5 秒后告警降级放行（生产环境改为 503 `RATE_LIMIT_UNAVAILABLE`）；`realtime-ticket` 返回 503 `REALTIME_UNAVAILABLE`，前端立即切换为“录音后上传分析”；`submit`/`retry-analysis` 入队上限 3 秒，失败仍返回 202 并保留 `queued` job。**完整实时字幕与异步分析仍需 Redis 7 与 arq worker 持续运行**，缺失时 job 会停留在 `queued`，待 worker 启动后由每 30 秒的 reconciler 补偿；`/health/ready` 会如实返回 503。后端首次校验 Supabase JWT 需要能访问 `https://<project>.supabase.co/auth/v1/.well-known/jwks.json`（443），拉取超时 4 秒、单步 5 秒并重试一次，失败返回可重试 503 `AUTH_VERIFICATION_UNAVAILABLE`，成功后签名密钥进程内缓存。前端设备检测首次通过后按账号保存在浏览器本机 `aispeak-device-readiness-v1`，后续题目直接进入练习；清除站点数据或更换浏览器后会重新检测并请求一次麦克风授权，这是浏览器权限模型的正常行为。
+
 迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`、`0006_question_prompts.sql`、`0007_account_deletion_audit.sql`、`0008_email_verification_codes.sql`、`0009_password_reset_codes.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
 
 注册与找回密码验证码都需要真实 SMTP。以 163 邮箱为例，在 163 邮箱设置开启 POP3/SMTP/IMAP 并生成授权密码（不是登录密码），写入 `backend/.env`：`SMTP_HOST=smtp.163.com`、`SMTP_PORT=465`、`SMTP_USERNAME=发件邮箱`、`SMTP_PASSWORD=授权密码`、`SMTP_FROM_EMAIL=发件邮箱`、`SMTP_FROM_NAME=AISpeak 爱说`、`SMTP_USE_SSL=true`；587 端口 STARTTLS 时设 `SMTP_USE_SSL=false`。QQ 邮箱同理用 `smtp.qq.com` 与授权码。未配置时注册/重置接口返回 503 `EMAIL_NOT_CONFIGURED`，不会创建半成品用户或伪装发送成功。SMTP 发信会校验服务器证书并使用 SSL/STARTTLS（生产未启用 TLS 时启动校验失败）；若 API 部署在可信反向代理后，设置 `TRUST_PROXY_HEADERS=true` 以按真实客户端 IP 限流，直连公网时必须保持 `false`。163 等公共 SMTP 向 QQ 等收件方投递可能存在数秒至数分钟延迟或垃圾邮件误判，上线前建议配置自有域名 SPF/DKIM 或事务邮件服务；公开部署前应补充过期验证码/未验证账号清理任务并关注 SMTP 发信期间数据库连接占用。
@@ -38,6 +40,7 @@ docker compose up --build api worker redis
 ## 生产要求
 
 - API 与 worker 部署在支持长连接和 idle timeout 配置的容器平台，不用短寿命 Serverless 跑 WebSocket。
+- 生产必须保持 Redis 7 与 worker 可用：会话/上传限流在 Redis 不可用时按 503 `RATE_LIMIT_UNAVAILABLE` 失败关闭，实时 ticket 返回 503 `REALTIME_UNAVAILABLE` 由前端降级，分析 job 依赖 worker reconciler 补偿；确保 API/worker 可出站访问 Supabase Auth/JWKS、Storage 与已配置的模型/SMTP 端点，并在反向代理上设置合理的上游超时（超过 API 的 30 秒请求体/前端 30 秒超时需另行评估，不建议盲目放大）。
 - 设置全部 `SUPABASE_*`、`DATABASE_URL`、`REDIS_URL`、MOSS、DeepSeek、Embedding、SMTP 和 `WHISPER_MODEL_PATH`。CORS 只列真实前端域名，开发使用的 localhost/127.0.0.1 不得进入生产。
 - 生产启用邮件验证、短期签名 URL、私有 bucket、RLS、限流和每日成本硬停止；安全响应头由 FastAPI middleware 输出，生产额外启用 HSTS。SMTP 建议使用带自有域名 SPF/DKIM 的邮件服务，QQ/163 免费授权码只适合本地或小规模验证；上线前把 `SMTP_PASSWORD` 等密钥只放部署平台环境变量，不写仓库。
 - 离线前端继续 `base='./'`、hash 路由与 `vite-plugin-singlefile`。`frontend/dist/index.html` 可双击，但不代表 Supabase/FastAPI/MOSS/DeepSeek 已连接。

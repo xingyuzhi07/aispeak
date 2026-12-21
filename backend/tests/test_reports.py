@@ -90,3 +90,30 @@ async def test_retry_analysis_requeues_transcribed_responses_and_extends_attempt
     response_sql = next(sql for kind, sql, _ in db.statements if kind == "execute" and "public.responses" in sql)
     assert "status='submitted'" in response_sql and "status='transcribed'" in response_sql
     assert redis.enqueued == [("analyze_session", (str(session_id),), {"_job_id": "job-1:attempt:5"})]
+
+@pytest.mark.asyncio
+async def test_retry_analysis_returns_processing_when_enqueue_is_deferred(monkeypatch) -> None:
+    db = FakeRetryDB()
+
+    class FailingRedis(FakeRedis):
+        async def enqueue_job(self, *args, **kwargs):
+            raise ConnectionError("redis unavailable")
+
+    redis = FailingRedis()
+
+    async def fake_connection():
+        return db
+
+    class FakeArqRedis:
+        @classmethod
+        def from_url(cls, _url):
+            return redis
+
+    monkeypatch.setattr(reports_module, "connection", fake_connection)
+    monkeypatch.setattr(reports_module, "ArqRedis", FakeArqRedis)
+    monkeypatch.setattr(reports_module, "get_settings", lambda: SimpleNamespace(redis_url="redis://localhost:6379/0"))
+    session_id = uuid4()
+    result = await retry_analysis(session_id, current_user=SimpleNamespace(id=uuid4()))
+    assert result == {"session_id": str(session_id), "status": "processing", "job_id": "job-1"}
+    assert db.statements and db.statements[0][0] == "fetchrow"
+    assert any("set status='queued'" in sql for kind, sql, _ in db.statements if kind == "fetchrow")

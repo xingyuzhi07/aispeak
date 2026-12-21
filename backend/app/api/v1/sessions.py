@@ -5,7 +5,7 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.json_values import parse_json
-from app.core.rate_limit import enforce_rate_limit
+from app.core.rate_limit import enforce_rate_limit_or_degrade
 from app.services.quotas import assert_analysis_quota
 from app.services.analytics import anonymous_key, record_event
 import json
@@ -52,12 +52,12 @@ async def session_payload(db: asyncpg.Connection, session_id: UUID, user_id: UUI
 
 @router.post("", response_model=None, status_code=201)
 async def create_session(payload: SessionCreate, current_user: CurrentUserDep, idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=100)]) -> JSONResponse:
-    db = await connection()
     redis = ArqRedis.from_url(get_settings().redis_url)
     try:
-        await enforce_rate_limit(redis, str(current_user.id), "sessions")
+        await enforce_rate_limit_or_degrade(redis, str(current_user.id), "sessions")
     finally:
         await redis.close()
+    db = await connection()
     try:
         existing = await db.fetchval("select id from public.practice_sessions where user_id=$1 and idempotency_key=$2", current_user.id, idempotency_key)
         if existing:

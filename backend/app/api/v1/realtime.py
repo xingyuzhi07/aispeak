@@ -1,17 +1,20 @@
 import asyncio
 import json
+import logging
 from uuid import UUID
 import asyncpg
 from arq import ArqRedis
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from app.core.config import get_settings
+from app.core.problems import api_problem
 from app.core.realtime_tickets import consume_ticket, issue_ticket, release_active, refresh_active
-from app.core.rate_limit import enforce_rate_limit
+from app.core.rate_limit import RATE_LIMIT_TIMEOUT_SECONDS, enforce_rate_limit
 from app.services.quotas import assert_realtime_quota
 from app.core.security import CurrentUserDep
 from app.core.json_values import parse_json
 from app.integrations.moss_live import relay_realtime
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["realtime"])
 websocket_router = APIRouter()
 
@@ -109,12 +112,23 @@ async def create_realtime_ticket(session_id: UUID, current_user: CurrentUserDep)
         redis = ArqRedis.from_url(get_settings().redis_url)
         try:
             await assert_realtime_quota(db, current_user.id)
-            await enforce_rate_limit(redis, str(current_user.id), "realtime-ticket")
-            ticket = await issue_ticket(redis, current_user.id, session_id)
+            await asyncio.wait_for(
+                enforce_rate_limit(redis, str(current_user.id), "realtime-ticket"),
+                timeout=RATE_LIMIT_TIMEOUT_SECONDS,
+            )
+            ticket = await asyncio.wait_for(
+                issue_ticket(redis, current_user.id, session_id),
+                timeout=RATE_LIMIT_TIMEOUT_SECONDS,
+            )
         except RuntimeError as exc:
             if str(exc) == "REALTIME_CONCURRENT_LIMIT":
                 raise HTTPException(429, "A realtime connection is already active") from None
             raise
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Realtime ticket unavailable: type=%s", type(exc).__name__)
+            raise api_problem(503, "REALTIME_UNAVAILABLE", "实时反馈服务暂时不可用，录音会继续，提交后统一转写分析。") from None
         finally:
             await redis.close()
         return {"ticket": ticket, "expires_in": 30, "ws_url": f"/ws/realtime/{session_id}?ticket={ticket}"}

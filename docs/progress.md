@@ -524,3 +524,37 @@
   - 用户可用 `http://localhost:5173/#/login`（不要打开 `frontend/dist/index.html`）对既有 QQ 账号走“忘记密码 → 输入邮箱 → 收 6 位重置码 → 设置新密码 → 自动登录”。163→QQ 投递可能延迟数分钟或被归入垃圾邮件，建议同时检查垃圾邮件并等待；若持续收不到，可把 `backend/.env` 的 `SMTP_*` 切换为 QQ 邮箱 SMTP 授权码（`smtp.qq.com:465`）后重启后端（需用户自行提供授权码，不写入代码/文档）。
   - 公开部署前仍建议：过期验证码/未验证账号定时清理、SMTP 发信期间释放数据库连接、按需评估账号枚举风险与自有域名 SPF/DKIM；当前本机 Redis 未启动，认证限流在开发环境按 1.5 秒超时降级放行，练习实时功能仍需 Redis 7。
   - 后端与前端开发服务器继续保持运行，便于用户直接实测账号恢复；提交后核对 `git log`/`git show --stat`，不 push。
+
+## v2.58：练习链路 Redis/JWKS 降级与设备检测授权记忆（2026-12-21）
+
+- 现场与根因：
+  - 用户反馈“登录界面没问题，但练习阶段出现网络相关报错”，附图为对话压缩提示（未包含应用界面）；检查后端日志定位到 `POST /api/v1/sessions` 在 `sessions.py:58` 的 `enforce_rate_limit` 抛出 `redis.exceptions.ConnectionError: 127.0.0.1:6379 拒绝连接`（本机 Redis 未启动），接口直接返回 500，前端显示“服务暂时不可用（HTTP 500）/暂时无法完成真实练习”。同类未降级点还包括上传授权限流、提交与复练入队、实时 ticket。
+  - 修复 Redis 后，重启后端首次带 Bearer JWT 的请求在 `core/security.py` 拉取 Supabase JWKS 时 `_ssl.c:999 handshake timed out`（`PyJWKClient` 默认 30 秒超时，`PyJWKClientConnectionError` 未捕获）→ 500，前端 30 秒超时后显示网络错误。真实冒烟暴露该冷启动隐患，一并修复。
+  - 麦克风重复询问：`QuestionsView.start()`/`FavoriteCollection.openItem()` 每次选题都强制 `practice.deviceReady=false` 并跳 `/device-check`，每次检测又调用 `getUserMedia`；Edge 配置已对 `http://127.0.0.1:5173` 与 `http://localhost:5173` 记录 `media_stream_mic=allow`，但流程本身没有“记住首次通过”的概念，导致每道题都重复检测并再次触发授权请求；练习页 `beginRecording` 与 `startCapture` 还各自调用一次 `getUserMedia`。
+- 后端改动：
+  - `core/rate_limit.py`：新增 `enforce_rate_limit_or_degrade`，1.5 秒探测超时（`asyncio.wait_for`）；开发环境连接失败/超时/缺失只记录 `scope` 与异常类型并返回 `False`；生产环境抛 503 `RATE_LIMIT_UNAVAILABLE`；原有超额 429 原样抛出。
+  - `api/v1/sessions.py`、`api/v1/uploads.py`：会话创建与上传授权改用上述降级限流，并把数据库连接移到限流之后，429/503 不再泄漏连接；移除 uploads 重复的 `ArqRedis` 导入。
+  - 新增 `core/jobs.py`：`enqueue_analysis_job` 设 3 秒入队上限，异常只告警并返回 `False`；`uploads.py` 的 `submit_response` 与 `reports.py` 的 `retry_analysis` 改用它，Redis 不可用时仍返回 202 并保留 `queued` job 由 worker 每 30 秒 reconciler 补偿。
+  - `api/v1/realtime.py`：`create_realtime_ticket` 对限流与 ticket 写入设 1.5 秒上限，Redis 不可用/超时返回 503 `REALTIME_UNAVAILABLE`（detail“实时反馈服务暂时不可用，录音会继续，提交后统一转写分析。”），保留 429（超额/并发）与 404/409 语义。
+  - `core/security.py`：`PyJWKClient` HTTP 超时 4 秒；`_get_signing_key` 单步 `asyncio.wait_for` 5 秒、最多 2 次尝试（间隔 0.25 秒）；连接失败/超时返回 503 `AUTH_VERIFICATION_UNAVAILABLE`（可重试），无效令牌/未知 kid 仍 401；日志只记录异常类型。
+  - 测试：`test_rate_limit.py` 新增开发/生产缺失与连接失败、超时、429 保留、读取环境配置等；`test_practice.py` 新增入队失败、入队超时与 job_id 格式；`test_reports.py` 新增入队失败仍返回 processing；`test_security.py` 新增 JWKS 两次失败 503、一次失败后恢复、挂起超时快速 503；新增 `test_practice_resilience.py`（真实路由函数 + fake DB/Redis/Storage）覆盖开发降级创建会话 201、生产 503 且不碰数据库、429 不碰数据库、上传授权开发降级 201、提交入队失败仍 202、实时 ticket Redis 不可用 503 与 429 保留。
+- 前端改动：
+  - 新增 `lib/deviceReadiness.ts`：`aispeak-device-readiness-v1` 按规范化邮箱保存 `{passedAt, peakDb, mimeType}`，仅保留当前标签页内存兜底（localStorage 写失败时不丢当次状态）；`isDeviceReady(email)` 校验存储记录、安全上下文/`getUserMedia`/`MediaRecorder`/MIME 支持、`navigator.onLine` 与 `navigator.permissions.query({name:'microphone'})`（仅 `denied` 失效；`prompt` 保留记忆以避免每道题重复检测，实际录音仍由浏览器决定是否再次请求授权）；记录损坏/非法字段忽略；提供 `saveDeviceReadiness`/`clearDeviceReadiness`/`microphonePermissionState`。
+  - `views/QuestionsView.vue`、`components/FavoriteCollection.vue`：选题/收藏入口先异步 `isDeviceReady(auth.user?.email)`，有效则设 `deviceReady=true` 直接进 `/practice/new`，否则仍去 `/device-check`；题库按钮提交中禁用防重复。
+  - `views/DeviceCheckView.vue`：挂载时恢复有效记忆，显示“设备已就绪，无需重复检测（上次时间/峰值 dBFS）+ 重新检测”与“已记住”徽标，底部“进入练习”可用；首次完整检测通过后保存记忆（记录真实峰值与首支持 MIME），失败时清除；更新标题/说明/帮助（浏览器未记住授权时引导“允许/记住此决定/允许每次访问”），不自动请求权限、页面不保留轨道。
+  - `audio/startCapture.ts`：支持传入已有 `MediaStream`；已有活跃音轨时不再调用 `getUserMedia`，且 `stop()` 不停止调用方轨道；自带流仍负责停止；`PracticeView.connectRealtime` 传入录音流，`beginRecording` 约束补 `autoGainControl`；一次作答仅一次 `getUserMedia`。
+  - `views/PracticeView.vue`：麦克风错误中文化（拒绝/无设备/被占用），失败时清除设备记忆并设 `deviceReady=false`；错误态新增“重新检测设备”按钮（取消当前未终态会话后跳 `/device-check`）；实时采集复用录音流。
+  - `audio/realtime.ts`：`RealtimeReconnect` 识别 `code=REALTIME_UNAVAILABLE` 或 HTTP 503，立即停止重试并提示“实时反馈服务暂不可用，已切换录音后上传分析。”，不再空等三次重连。
+  - 测试：新增 `tests/deviceReadiness.test.ts`（按账号隔离、损坏存储、写失败内存兜底、权限 granted/prompt/denied/unknown、离线/格式/安全上下文失效、能力探测）7 项；新增 `tests/capture.test.ts`（复用录音流不再请求/不停止调用方轨道、自带流停止、已结束流回退新请求）3 项；`tests/realtime.test.ts` 新增实时 503 立即降级 1 项；`e2e/device-guard.spec.ts` 新增“设备检测通过后下一题跳过设备检测直达 `/practice/new`”E2E。
+- 验证：
+  - 后端 `uv run pytest -q` **123 passed**（21 个测试文件；新增 22 项，含畸形 JWKS 负载返回 503）。
+  - 前端 `npm run test` **99 passed**（17 个测试文件）；`npm run build` 通过（`dist/index.html` 1,316.63 kB / gzip 359.31 kB）。
+  - Playwright：`auth-ux` 9、`batch2` 12、`device-guard` 2、`final-ui` 5、`history` 1，合计 **29 passed**。
+  - 真实 Redis 客户端对不可用端口（6399）实测：开发 `enforce_rate_limit_or_degrade` 约 1.5 秒返回 `False` 并关闭客户端不阻塞；生产返回 503 `RATE_LIMIT_UNAVAILABLE`。
+  - 环境：通过 WSL 启动项目外便携 Redis 7.0.15（`127.0.0.1:6379`，`/health/ready` 返回 database/redis ready），启动 arq worker（日志显示 `analyze_session` 与两个 cron 运行）；后端 API、前端 dev server 持续运行。
+  - 真实冒烟（零付费调用）：临时 Supabase 账号 → 登录 200 → `POST /api/v1/sessions` 201（首个已发布题，guided，4 子题，JWKS 冷启动重试后成功，约 10 秒；后续请求复用缓存）→ `/responses/{id}/upload-url` 201（path/token/expires_in 均返回，不打印敏感值）→ `/sessions/{id}/cancel` 200（cancelled）→ Admin 删除临时账号；清理后无残留 session/analytics/auth 行，表计数与测试前一致（`auth.users=5`、`email_verification_codes=1`、`practice_sessions=79`），未触碰用户既有验证码行。
+  - `scripts/security_scan.py` 通过；`scripts/verify_rls.py` 16 表通过。
+- 遗留/下一步：
+  - 用户请刷新 `http://localhost:5173`（或 `http://127.0.0.1:5173`）后重新选择题目；首次需点“开始检测”完成一次真实检测，通过后同账号后续题目会直接进入练习（Edge 已记录两地址麦克风允许；清除站点数据/换浏览器/无痕窗口需重新允许一次）。若浏览器被设置为每次询问，按检测页帮助改为“允许/记住此决定”。
+  - 完整实时字幕与异步报告依赖 Redis 7 + arq worker 持续运行（当前已启动；机器重启后需重新启动）。缺少 Redis 时仅会话创建/上传授权可降级，实时立即降级，分析 job 等待 worker 恢复后补偿；生产环境限流按 503 失败关闭。
+  - 真实用户完成作答会按现有产品额度调用 MOSS/Embedding/DeepSeek（每月 3 次分析、10 分钟实时额度）；本轮冒烟未触发任何付费模型调用，未上传真实音频。未 push、未部署。
