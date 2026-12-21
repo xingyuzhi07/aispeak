@@ -11,6 +11,7 @@ import { authErrorMessage, isAccountExistsError, isEmailNotConfirmedError, isInv
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const offlineFile = typeof window !== 'undefined' && window.location.protocol === 'file:'
 const view = ref<'login' | 'register' | 'forgot'>(route.query.mode === 'register' ? 'register' : 'login')
 const email = ref('')
 const password = ref('')
@@ -375,6 +376,7 @@ async function submit() {
       <div class="login-form-wrap">
         <button v-if="view === 'forgot'" type="button" class="back-button" :disabled="submitting" @click="setView('login')"><ChevronLeft :size="16" /> 返回登录</button>
         <p class="eyebrow">{{ view === 'register' ? 'CREATE YOUR ACCOUNT' : view === 'forgot' ? 'RESET PASSWORD' : 'WELCOME BACK' }}</p><h2>{{ title }}</h2><p class="login-subtitle">{{ subtitle }}</p>
+        <p v-if="offlineFile" class="offline-file-note" role="status">当前为离线单文件页面，无法连接真实注册/登录与邮箱验证服务。请通过本地开发地址 <strong>http://localhost:5173</strong> 打开本页。</p>
 
         <div v-if="view !== 'forgot'" class="auth-tabs" role="group" aria-label="登录或注册"><button type="button" :disabled="submitting" :aria-pressed="view === 'login'" :class="{ 'is-active': view === 'login' }" @click="setView('login')">登录</button><button type="button" :disabled="submitting" :aria-pressed="view === 'register'" :class="{ 'is-active': view === 'register' }" @click="setView('register')">注册</button></div>
         <form class="login-form" @submit.prevent="submit">
@@ -482,6 +484,8 @@ async function submit() {
 .login-form-wrap > .eyebrow { color: var(--forest-light); }
 .login-form-wrap h2 { margin-top: 11px; font-size: 35px; letter-spacing: -1px; }
 .login-subtitle { margin-top: 11px; color: var(--text-soft); font-size: var(--text-md); line-height: 1.7; }
+.offline-file-note { margin-top: 14px; padding: 12px 13px; border: 1px solid var(--warning-line); border-radius: var(--radius-lg); color: var(--warning-ink); background: var(--warning-soft); font-size: var(--text-xs); line-height: 1.75; overflow-wrap: anywhere; }
+.offline-file-note strong { font-weight: 700; }
 .back-button { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 18px; padding: 0; border: 0; color: var(--muted); background: transparent; font-size: var(--text-xs); cursor: pointer; }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 30px; padding: 4px; border-radius: var(--radius-lg); background: var(--canvas); }
 .auth-tabs button { min-height: 44px; border: 0; border-radius: var(--radius-md); color: var(--muted); background: transparent; font-size: var(--text-sm); cursor: pointer; }

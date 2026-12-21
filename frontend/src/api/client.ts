@@ -4,6 +4,9 @@ const API_URL = String(import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000').
 const REQUEST_TIMEOUT_MS = 30000
 
 async function request<T>(path: string, init: RequestInit, authenticated: boolean): Promise<T> {
+  if (!authenticated && typeof window !== 'undefined' && window.location.protocol === 'file:') {
+    throw new Error('当前是离线单文件页面，无法连接注册/登录服务。请改用 http://localhost:5173 打开页面后重试。')
+  }
   const headers = new Headers(init.headers)
   if (authenticated) {
     const { data: { session }, error } = await requireSupabase().auth.getSession()

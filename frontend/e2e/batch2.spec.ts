@@ -29,6 +29,13 @@ test('offline dist supports deep links, demo navigation and report', async ({ pa
   await expect(page).toHaveURL(/#\/login/)
   await expect(page.getByRole('button', { name: '使用本地演示账号' })).toHaveCount(0)
   await expect(page.getByLabel('邮箱地址')).toBeVisible()
+  await expect(page.getByText('当前为离线单文件页面')).toBeVisible()
+  await page.getByLabel('邮箱地址').fill('offline@example.com')
+  await page.getByLabel('密码', { exact: true }).fill('12345678')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await expect(page.locator('.auth-error')).toContainText('离线单文件页面')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.evaluate(() => {
     localStorage.setItem('aispeak-auth-v1', JSON.stringify({ isLoggedIn: true, user: { nickname: '林同学', email: 'demo@aispeak.cn' } }))
   })

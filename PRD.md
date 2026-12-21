@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.55
+**版本**：v2.56
 **日期**：2026-12-21
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.56 变更记录（2026-12-21）**：修复离线单文件 `file://` 页面点击注册只报“网络连接失败”的误导问题：`publicApi` 在 `file:` 协议下直接返回“离线单文件页面无法连接注册/登录服务，请改用 http://localhost:5173”的明确错误，登录页顶部常驻提示，并补充离线 E2E；正确入口 `http://localhost:5173` 的真实注册经实测正常。
+>
 > **v2.55 变更记录（2026-12-21）**：用户在本机 `backend/.env` 填入 163 SMTP 授权码后，完成真实外部邮件投递验收：前端真实注册→163 SMTP 向临时外部邮箱发信→读取 6 位验证码→Supabase 确认→自动登录进入题库，测试账号与验证码行已清理，未向真实用户邮箱投递。另修复本地 Redis 未启动时认证限流可能阻塞的问题（1.5 秒超时；开发快速降级、生产返回 503），并隔离单测对本地 SMTP 环境变量的依赖；后端 pytest 93 项通过。
 >
 > **v2.54 变更记录（2026-12-21）**：重构注册/登录真实体验：移除登录页本地演示入口；修复密码可见图标语义；已有账号注册时在密码栏下方显示红色“账号已经存在”并仅此时显示“已经有账号？返回登录”；注册后弹出“请检查邮箱并完成验证”验证码弹窗（6 位码、10 分钟有效、5 次尝试、60 秒重发冷却、重发/错误提示）；后端通过可配置 SMTP（163/QQ/Resend 等）真实发送验证码，验证后由 Supabase Admin 确认邮箱并由前端自动登录进入工作区；新增 `email_verification_codes` 表与 RLS，新增认证 API 与前后端/E2E 测试。外部邮箱实际投递仍待本机填写真实 SMTP 授权码后验收，不以本地 SMTP 捕获冒充外部送达。
@@ -364,7 +366,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 
 | 页面 / 路由 | 必须包含 | 关键空 / 错状态 |
 |---|---|---|
-| 登录 / 注册 `/login` | 邮箱、密码可见切换（隐藏为带斜杠眼睛、显示为睁眼图标）、无本地演示入口；`?mode=register` 默认注册；按 redirect 规则回跳；注册提交后弹出“请检查邮箱并完成验证”弹窗（6 位验证码输入、10 分钟有效、60 秒重发冷却、错误/成功提示、验证后自动登录并进入工作区）；未验证账号登录时提示并可直接重发验证码；已有账号注册时密码栏下方显示红色小字“账号已经存在，请直接登录”，且仅此时显示“已经有账号？返回登录”；隐私政策弹窗 | 无“使用本地演示账号”按钮或本地演示状态卡片；真实模式不预填凭据；验证码错误/过期/上限/限流/未配置 SMTP/邮件发送失败均有明确反馈且不伪装成功；已登录访问 `/login` 按 redirect 回跳 |
+| 登录 / 注册 `/login` | 邮箱、密码可见切换（隐藏为带斜杠眼睛、显示为睁眼图标）、无本地演示入口；`?mode=register` 默认注册；按 redirect 规则回跳；注册提交后弹出“请检查邮箱并完成验证”弹窗（6 位验证码输入、10 分钟有效、60 秒重发冷却、错误/成功提示、验证后自动登录并进入工作区）；未验证账号登录时提示并可直接重发验证码；已有账号注册时密码栏下方显示红色小字“账号已经存在，请直接登录”，且仅此时显示“已经有账号？返回登录”；隐私政策弹窗 | 无“使用本地演示账号”按钮或本地演示状态卡片；真实模式不预填凭据；验证码错误/过期/上限/限流/未配置 SMTP/邮件发送失败均有明确反馈且不伪装成功；已登录访问 `/login` 按 redirect 回跳；`file://` 离线单文件登录页明确提示无法连接真实认证并引导改用 `http://localhost:5173` |
 | 公开官网 `/` | 产品介绍、核心闭环、使用步骤、题型介绍、FAQ、隐私说明与 CTA；详见 §5.2 | 无 JS / 无 WebGL 仍可阅读；不得显示伪真实用户数据 |
 | 题库 `/questions` | 考试 / 任务 / 话题 / 难度筛选、搜索（`Ctrl/⌘+K` 聚焦）、模式说明与题目详情弹窗（`BaseModal`，焦点陷阱/Esc/焦点返回）；收藏筛选；可承载登录后的继续练习、推荐、最近闭环与额度；从收藏或深链 `?question=` 挂载后在题库加载完成时自动打开对应题目 | 无结果、内容下架；新用户无历史时给首个任务；读取失败明确标注本地演示题库并提供重试，不虚报题目数量 |
 | 设备检测 `/device-check` | 权限、真实输入音量（峰值 dBFS）、试听、5 秒试录回放、网络与格式；逐项状态与修复方法；检测/试录/回放失败可重试 | 权限拒绝、无设备、设备占用、无声/低于阈值、格式不支持均有明确提示；状态与倒计时 `aria-live`，不残留轨道或计时 |
@@ -2364,7 +2366,7 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | M4 质量与商业验证 | 第 6 周 | RAG 金标、人工校准、成本看板、额度、埋点 |
 | M5 硬化与试点 | 第 7–8 周 | 浏览器 / 负载 / 安全测试、隐私、UI 验收、Edge 离线单文件包、20–50 人封闭试点 |
 
-**当前实施状态（v2.55，2026-12-21）**：M0–M5 基线、最终版 A（体验/可访问性/健壮性）、B（能力闭环与后端 4 项真实缺陷修复）、C（脚手架清理、截图、README/发布说明）与 v2.54 真实邮箱验证码登录体验已完成并独立提交。v2.54 移除登录页本地演示入口，注册改为后端 SMTP 6 位验证码验证并在验证后自动登录；修复密码可见图标语义、已有账号内联报错和注册验证弹窗。后端 pytest 93 项、前端 Vitest 87 项、认证 UX Playwright 7 项与离线/演示回归 13 项、单文件生产构建通过；真实注册→验证码邮件→Supabase 确认→自动登录以及既有未验证账号重发→验证→登录两条链路已在真实 Supabase + 本机 FastAPI 下通过；用户填写本机 163 SMTP 授权码后，已向临时外部邮箱真实投递并完成全链路，测试账号已清理，未向真实用户邮箱投递。此前 §15.4 记录的真实模型调用/UI 验收继续有效；MOSS 打断/`playback.stopped`/`playback.completed`、修复后的真实 usage 复测、真实物理麦克风/移动/真实用户 QQ 收件验收/备份/Docker、50 条实时 30 分钟负载、200 份校准、真实成本预算、公开部署和 20–50 人试点仍待硬件、人工或授权，P0 发布门槛整体未满足；未 push、未部署。`/login` 的“忘记密码”仍走 Supabase 默认邮件，迁移到同一 SMTP 列入后续项。
+**当前实施状态（v2.56，2026-12-21）**：M0–M5 基线、最终版 A（体验/可访问性/健壮性）、B（能力闭环与后端 4 项真实缺陷修复）、C（脚手架清理、截图、README/发布说明）与 v2.54 真实邮箱验证码登录体验已完成并独立提交。v2.54 移除登录页本地演示入口，注册改为后端 SMTP 6 位验证码验证并在验证后自动登录；修复密码可见图标语义、已有账号内联报错和注册验证弹窗。后端 pytest 93 项、前端 Vitest 87 项、认证 UX Playwright 7 项与离线/演示回归 13 项、单文件生产构建通过；真实注册→验证码邮件→Supabase 确认→自动登录以及既有未验证账号重发→验证→登录两条链路已在真实 Supabase + 本机 FastAPI 下通过；用户填写本机 163 SMTP 授权码后，已向临时外部邮箱真实投递并完成全链路，测试账号已清理，未向真实用户邮箱投递。此前 §15.4 记录的真实模型调用/UI 验收继续有效；MOSS 打断/`playback.stopped`/`playback.completed`、修复后的真实 usage 复测、真实物理麦克风/移动/真实用户 QQ 收件验收/备份/Docker、50 条实时 30 分钟负载、200 份校准、真实成本预算、公开部署和 20–50 人试点仍待硬件、人工或授权，P0 发布门槛整体未满足；未 push、未部署。`/login` 的“忘记密码”仍走 Supabase 默认邮件，迁移到同一 SMTP 列入后续项。
 
 完整模考、支付和专用发音评估只有在 P0 的激活、复练、成本与反馈质量达到门槛后进入下一迭代。
 
@@ -2464,3 +2466,4 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.53 | 2026-12-19 | 文档/交付 | 新增根 README（真实截图 6 张、架构、真实/演示对照、快速开始、测试数字、安全隐私、已知限制、License 待定）、发布说明、真实截图集；同步全项目报告、一页交接、进度与 §16 当前状态；仓库未添加 LICENSE、未 push/部署 | `README.md`、`docs/final-release-notes.md`、`docs/screenshots/*`、`docs/full-project-report.md`、`docs/handoff.md`、`docs/progress.md`、`PRD.md` | README 路径/截图存在性核对；`git status` 干净；测试与构建结果同 v2.52；未执行 push/remote/部署 |
 | v2.54 | 2026-12-21 | 功能/修复/安全 | 注册登录真实体验：移除登录页本地演示入口；修正密码可见图标（隐藏带斜杠/显示睁眼）；已有账号注册显示密码栏下方红色“账号已经存在”并仅此时出现“返回登录”；注册后改为“请检查邮箱并完成验证”弹窗（6 位验证码、10 分钟有效、5 次尝试、60 秒重发冷却、错误/成功状态）；后端新增 `POST /api/v1/auth/{register,resend-verification,verify-email}`、真实 SMTP 发信、HMAC 验证码存储与 RLS 表；验证后 Supabase Admin 确认邮箱并自动登录进入工作区；未验证账号登录可重发验证码；新增按 IP Redis 限流、SMTP 证书校验、验证码尝试与重发原子化；新增后端 39 项、前端 13 项与认证 UX Playwright 7 项 | `backend/app/services/email_verification.py`、`backend/app/api/v1/auth.py`、`backend/app/core/{config,problems}.py`、`backend/app/main.py`、`backend/tests/test_email_verification.py`、`supabase/migrations/0008_email_verification_codes.sql`、`frontend/src/views/LoginView.vue`、`frontend/src/stores/auth.ts`、`frontend/src/lib/auth.ts`、`frontend/src/api/{auth,client}.ts`、`frontend/src/tests/{authStatus,authHelpers,client}.test.ts`、`frontend/e2e/auth-ux.spec.ts`、`frontend/e2e/{batch2,device-guard,final-ui,history}.spec.ts`、`frontend/vite.config.ts`、`README.md`、`docs/{progress,api-contract,deploy}.md`、`PRD.md` | 后端 pytest **93 passed**；前端 Vitest **87 passed**；`npm run build` 通过；认证 UX Playwright 7 项与离线/演示回归 13 项通过；真实 Supabase + FastAPI 完成“新注册→邮件验证码→自动登录”与“已有未验证账号→重发→验证→登录”两条端到端；用户本机 163 SMTP 已向临时外部邮箱真实投递验证码并完成自动登录，测试账号已删除；真实用户邮箱/QQ 收件由用户自行验收 |
 | v2.55 | 2026-12-21 | 验收/修复/测试 | 用户填入本机 163 SMTP 后完成真实外部邮件投递验收：真实 UI 注册→163 SMTP 发信至临时外部邮箱→读取 6 位验证码→输入→Supabase 确认→自动登录→题库加载，测试账号/验证码行清理；认证限流增加 1.5 秒探测超时（本地 Redis 未启动不再长时间阻塞，开发快速降级、生产 503）；单测显式隔离本地 SMTP 环境变量 | `backend/app/api/v1/auth.py`、`backend/tests/test_email_verification.py`、`README.md`、`docs/{progress,api-contract,security-checklist}.md`、`PRD.md` | 后端 pytest **93 passed**（新增 2 项超时测试）；前端 Vitest 87 passed；真实外部 SMTP 全链路 Playwright 1 项通过；测试账号删除后数据库恢复 5 用户/0 验证码；授权码仅存本机 `.env` |
+| v2.56 | 2026-12-21 | 修复/体验 | 离线单文件 `file://` 登录页点击注册/登录明确提示无法连接真实认证并引导使用 `http://localhost:5173`，不再只显示泛化“网络连接失败”；`publicApi` 在 `file:` 协议下直接拦截；离线 E2E 覆盖提示与错误文案 | `frontend/src/api/client.ts`、`frontend/src/lib/auth.ts`、`frontend/src/views/LoginView.vue`、`frontend/src/tests/authHelpers.test.ts`、`frontend/e2e/batch2.spec.ts`、`README.md`、`docs/progress.md`、`PRD.md` | 前端 Vitest 87 passed；`npm run build` 通过（1,302.99 kB / gzip 356.15 kB）；离线单文件 Playwright 通过；真实浏览器验证 `http://localhost:5173` 注册预检 200/可提交，`file://` 明确报错 |

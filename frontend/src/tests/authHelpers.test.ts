@@ -40,6 +40,7 @@ describe('auth error helpers', () => {
     expect(authErrorMessage(Object.assign(new Error('验证码不正确，还可尝试 4 次。'), { code: 'VERIFICATION_INVALID' }), 'verify')).toBe('验证码不正确，还可尝试 4 次。')
     expect(authErrorMessage(new Error('请求超时，请检查网络后重试。'), 'login')).toBe('请求超时，请检查网络后重试。')
     expect(authErrorMessage(new Error('无法连接服务，请检查网络或稍后重试。'), 'login')).toBe('网络连接失败，请检查网络后重试。')
+    expect(authErrorMessage(new Error('当前是离线单文件页面，无法连接注册/登录服务。请改用 http://localhost:5173 打开页面后重试。'), 'register')).toContain('离线单文件页面')
     expect(authErrorMessage(new Error('Invalid login credentials'), 'login')).toBe('邮箱或密码不正确，请重新输入。')
     expect(authErrorMessage(new Error('Email not confirmed'), 'login')).toBe('邮箱尚未验证，请先完成邮件验证。')
     expect(authErrorMessage(Object.assign(new Error('密码需为 6–72 个字节（约 24 个汉字以内），请调整后重试。'), { code: 'WEAK_PASSWORD' }), 'register')).toContain('72 个字节')

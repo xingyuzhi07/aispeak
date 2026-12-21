@@ -490,3 +490,10 @@
   - 用户已有的未确认账号（截图中的 QQ 邮箱）未做任何手动确认或数据修改；填写 SMTP 后可按“登录→验证邮箱并登录→输入新验证码”完成验证，或注册页会先提示“账号已经存在”。
   - “忘记密码”仍调用 Supabase `resetPasswordForEmail`，外部投递同样可能被 QQ 拦截；下一步可复用现有验证码基础设施迁移为 6 位重置码。
   - 公开部署前补充：过期验证码/未验证账号定时清理；SMTP 发信期间释放数据库连接（当前请求级连接持续到发信结束，已由 IP 限流降风险）；如部署在可信反向代理后设置 `TRUST_PROXY_HEADERS=true` 并复核限流键。
+
+## v2.56：离线单文件登录页 CORS 引导修复（2026-12-21）
+
+- 现场：用户填完 SMTP 后从页面点注册报“网络连接失败”。后端日志 `OPTIONS /api/v1/auth/register 400`，浏览器实测 `http://localhost:5173` 注册预检 200 可提交；`file:///.../frontend/dist/index.html` 发起请求为 `TypeError: Failed to fetch`（CORS 拒绝 null origin）。判断用户打开的是离线单文件页而非本地开发地址。
+- 修复：`api/client.ts` 的 `publicApi` 在 `window.location.protocol === 'file:'` 时直接给出明确错误“当前是离线单文件页面……请改用 http://localhost:5173”；`lib/auth.ts` 透传该文案；`LoginView.vue` 在 `file://` 打开时顶部常驻提示并引导使用本地开发地址；离线 E2E 断言提示与点击注册后的明确错误且不弹假验证框。
+- 验证：前端 `npm run test` **87 passed**；`npm run build` 通过（1,302.99 kB / gzip 356.15 kB）；`batch2.spec.ts --grep "offline dist"` 通过；真实浏览器对 `http://localhost:5173` 的注册预检返回 200/422（非 CORS 失败），对 `file://` 返回明确引导错误。
+- 说明：后端与前端开发服务器保持运行；真实注册验收请使用 `http://localhost:5173/#/login?mode=register`，不要双击 `frontend/dist/index.html`。

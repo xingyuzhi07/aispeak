@@ -197,7 +197,7 @@ npm run build
 # 用 Edge 直接打开 frontend/dist/index.html（file://）
 ```
 
-离线包内联全部 JS/CSS（约 1.30 MB，gzip 约 355 kB），支持 hash 路由深链、公开官网、登录页、示例报告、个人中心与无 WebGL 静态考官回退；不会访问 Supabase / FastAPI，也不会展示“Supabase 已连接”。登录页不提供“使用本地演示账号”按钮；离线回归通过预置本机演示存储验证隔离回退。
+离线包内联全部 JS/CSS（约 1.30 MB，gzip 约 355 kB），支持 hash 路由深链、公开官网、登录页、示例报告、个人中心与无 WebGL 静态考官回退；不会访问 Supabase / FastAPI，也不会展示“Supabase 已连接”。登录页不提供“使用本地演示账号”按钮；离线单文件按设计不能连接真实注册/登录服务，页内会明确提示改用 `http://localhost:5173`，离线回归通过预置本机演示存储验证隔离回退。
 
 ### 4. 测试与检查
 
@@ -222,7 +222,7 @@ python scripts/security_scan.py
 |---|---|
 | 后端 `uv run pytest` | **93 passed**（20 个测试文件） |
 | 前端 `npm run test`（Vitest） | **87 passed**（15 个测试文件） |
-| 前端 `npm run build` | 通过，`dist/index.html` 1,302.08 kB（gzip 355.87 kB） |
+| 前端 `npm run build` | 通过，`dist/index.html` 1,302.99 kB（gzip 356.15 kB） |
 | 认证 UX Playwright | **7 passed**（移除本地演示入口、密码图标语义、已有账号内联报错、注册弹窗/重发/错误码/自动登录、未验证登录重发验证码） |
 | 离线/演示 E2E 回归 | **13 passed**（离线深链、响应式、热力图、设备守卫、麦克风拒绝、题库降级等） |
 | 真实邮箱验证端到端 | 真实 Supabase + 本机 FastAPI 跑通两条链路；用户配置本机 163 SMTP 后，已向临时外部邮箱真实投递并完成“新注册→收码→自动登录”，测试账号已删除 |

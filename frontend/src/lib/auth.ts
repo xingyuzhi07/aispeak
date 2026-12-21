@@ -68,6 +68,7 @@ export function authErrorMessage(error: unknown, context: 'login' | 'register' |
     return code === 'WEAK_PASSWORD' && message ? message : '密码需为 6–72 个字节（约 24 个汉字以内），请调整后重试。'
   }
   if (message.includes('请求超时')) return message
+  if (message.includes('离线单文件页面')) return message
   if (message.includes('无法连接服务') || /failed to fetch|networkerror|fetch failed/i.test(message)) return '网络连接失败，请检查网络后重试。'
   if (context === 'forgot') return message ? `重置邮件发送失败：${message}` : '重置邮件发送失败，请稍后重试。'
   if (message && /验证码|账号|邮箱|密码|发送/.test(message)) return message
