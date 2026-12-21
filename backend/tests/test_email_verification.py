@@ -849,7 +849,9 @@ def test_production_smtp_must_use_tls() -> None:
 
 
 def test_build_mailer_requires_complete_smtp_settings() -> None:
-    assert build_mailer(make_settings()) is None
+    unconfigured = make_settings(smtp_host=None, smtp_username=None, smtp_password=None, smtp_from_email=None)
+    assert unconfigured.smtp_configured is False
+    assert build_mailer(unconfigured) is None
     configured = make_settings(
         smtp_host="smtp.example.test",
         smtp_port=465,
