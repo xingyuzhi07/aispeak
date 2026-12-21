@@ -46,5 +46,5 @@
 ## 2026-12-21 邮箱验证码补充证据
 
 - `scripts/verify_rls.py`：16 张 RLS 表（含 `email_verification_codes`）在 anon/authenticated 下直读/写入均被拒绝；public SECURITY DEFINER=0。
-- 后端 `test_email_verification.py`：验证码哈希绑定 purpose/user_id、错误/过期/5 次原子尝试上限/重发事务锁与冷却/每小时上限/旧码与多活动码/发送失败回滚/确认失败可重试/未配置 SMTP 报错/生产 SMTP TLS 校验/SMTP 证书校验与 STARTTLS/IP 限流，共 37 项；错误响应与日志不含邮箱、密码或验证码。
-- 真实 Supabase + 本机 FastAPI + 本地 SMTP 捕获：新注册与已有未验证账号两条链路均完成“发码→验证→Admin 确认邮箱→自动登录”，测试账号与验证码行已删除；未向外部邮箱实际投递，未使用真实用户邮箱。
+- 后端 `test_email_verification.py`：验证码哈希绑定 purpose/user_id、错误/过期/5 次原子尝试上限/重发事务锁与冷却/每小时上限/旧码与多活动码/发送失败回滚/确认失败可重试/未配置 SMTP 报错/生产 SMTP TLS 校验/SMTP 证书校验与 STARTTLS/IP 限流，共 39 项；错误响应与日志不含邮箱、密码或验证码。
+- 真实 Supabase + 本机 FastAPI + 本机 SMTP 捕获：新注册与已有未验证账号两条链路均完成“发码→验证→Admin 确认邮箱→自动登录”。用户填写本机 163 SMTP 授权码后，已向临时外部邮箱真实投递并完成“注册→收码→自动登录”；测试账号与验证码行已删除，未向真实用户邮箱投递，授权码只存在本机 `backend/.env`。

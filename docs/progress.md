@@ -477,14 +477,16 @@
   - 登录页不再提供本地演示入口，但保留 store 内离线回退与离线单文件演示态（不显示为登录入口），并继续以“本地演示”标签区分；不改其他真实/演示分区。
   - Node.js v26.15.0 + Vitest 5.1.2 默认 threads/forks 在当前环境出现 `Cannot read properties of undefined (reading 'config')`（最小空用例也复现），在 `vite.config.ts` 设 `test.pool='vmThreads'` 后 87 项全部通过；不升级/降级依赖。
 - 验证：
-  - 后端 `uv run pytest -q` **91 passed**（新增 `backend/tests/test_email_verification.py` 37 项，覆盖原子尝试上限、重发事务/多码、SMTP SSL 与 STARTTLS 证书校验、IP 限流与代理头、字节超限、回滚与错误映射、路由 problem code）；前端 `npm run test` **87 passed**（15 文件，新增 13 项）；`npm run build` 通过（单文件 1,302.08 kB / gzip 355.87 kB）。
+  - 后端 `uv run pytest -q` **93 passed**（新增 `backend/tests/test_email_verification.py` 39 项，覆盖原子尝试上限、重发事务/多码、SMTP SSL 与 STARTTLS 证书校验、IP 限流/代理头/超时降级、字节超限、回滚与错误映射、路由 problem code）；前端 `npm run test` **87 passed**（15 文件，新增 13 项）；`npm run build` 通过（单文件 1,302.08 kB / gzip 355.87 kB）。
   - Playwright `auth-ux.spec.ts` **7 passed**：无本地演示入口/密码图标/已有账号内联报错与返回登录/编辑清除/可访问名称；新注册弹窗、错误码、自动登录、真实会话刷新保持；未验证登录自动重发、验证、redirect 回跳；SMTP 未配置/发送失败不弹假验证框；延迟确认/错误密码分支；冷却为 0 时重发；慢注册锁定输入、快照密码、验证中禁关闭。
   - 离线与演示回归 `batch2.spec.ts` + `device-guard.spec.ts` **13 passed**；此前真实登录相关的 `final-ui`/`history`/`multi-item` 等未重跑（临时凭据账号可能已清理），本次改动不触及这些页面链路。
-  - 真实端到端（零外部邮件）：真实 Supabase + 本机 FastAPI（`SMTP_*` 指向本机 2525 捕获服务，`REDIS_URL` 指向不可用端口以验证开发降级）+ Playwright 两条链路均通过——① 新注册→捕获邮件主题/发件人/6 位码→输入错误码提示→输入正确码→Supabase 确认→自动登录→题库真实加载；② 真实 Admin 创建未确认账号→注册页内联“账号已经存在”→返回登录→未验证提示→重发新码→验证→自动登录。两条链路测试账号与验证码行均已删除（`user_left=0`、`codes_left=0`，数据库恢复 5 个既有用户、0 条验证码）；未向任何外部邮箱投递，未使用真实用户邮箱。
+  - 真实端到端第一阶段（本机捕获）：真实 Supabase + 本机 FastAPI（`SMTP_*` 指向本机 2525 捕获服务，`REDIS_URL` 指向不可用端口验证开发降级）+ Playwright 两条链路通过——① 新注册→捕获邮件→验证码→自动登录；② 既有未确认账号→内联“账号已经存在”→登录未验证提示→重发→验证→自动登录；测试账号删除，数据库恢复 5 用户/0 验证码。
+  - 真实外部投递验收（第二阶段）：用户在本机 `backend/.env` 填入 163 SMTP 授权码后重启后端（真实 `smtp.163.com:465` SSL；本地 Redis 未启动，开发限流 1.5 秒超时降级），用临时 mail.tm 外部邮箱完成真实 UI 全链路：注册→163 SMTP 真实发信→外部收件箱收到主题“【AISpeak 爱说】邮箱验证码”、发件域 `163.com`、6 位验证码→输入→Supabase 确认→自动登录→题库真实加载。测试账号与验证码行已删除（`user_left=0`、`codes_left=0`，数据库恢复 5 用户/0 验证码）；未向真实用户邮箱投递，授权码只在本机 `.env`。
   - 独立审查工作流（后端/前端/测试 3 个视角）发现的并发尝试上限、SMTP 证书验证、无 IP 限流、重发/关闭竞态、密码快照、`requestPasswordReset` 吞错、可访问名称与测试缺口均已修复并补测。
+  - 后续小修复（提交 `b3efdcb`、`f206d89`）：认证限流探测加 1.5 秒 `asyncio.wait_for` 超时（本地 Redis 未启动不再长时间阻塞；开发快速降级、生产 503），并补超时测试；单测显式清空 SMTP 字段，避免本机 `.env` 真实配置影响“未配置 SMTP”用例。
   - `python scripts/verify_rls.py` 16 表通过；`python scripts/security_scan.py` 通过。
 - 遗留/下一步：
-  - 真实外部 SMTP 投递待用户在 `backend/.env` 填写 163/QQ/其他 SMTP 授权码后重启后端并验收（本地 SMTP 捕获不能替代外部送达）；正式上线建议自有域名 SPF/DKIM。
+  - 本机 163 SMTP 已真实投递到临时外部邮箱并完成全链路；用户截图中的 QQ 邮箱/其他真实收件箱仍需用户本人用 UI 实测（163→QQ 可能被过滤，建议同时检查垃圾邮件；正式上线建议自有域名 SPF/DKIM）。
   - 用户已有的未确认账号（截图中的 QQ 邮箱）未做任何手动确认或数据修改；填写 SMTP 后可按“登录→验证邮箱并登录→输入新验证码”完成验证，或注册页会先提示“账号已经存在”。
   - “忘记密码”仍调用 Supabase `resetPasswordForEmail`，外部投递同样可能被 QQ 拦截；下一步可复用现有验证码基础设施迁移为 6 位重置码。
   - 公开部署前补充：过期验证码/未验证账号定时清理；SMTP 发信期间释放数据库连接（当前请求级连接持续到发信结束，已由 IP 限流降风险）；如部署在可信反向代理后设置 `TRUST_PROXY_HEADERS=true` 并复核限流键。

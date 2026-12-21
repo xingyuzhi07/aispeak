@@ -26,7 +26,7 @@
 
 固定错误 code：`UNAUTHENTICATED`、`FORBIDDEN`、`RECORDING_INVALID`、`NOT_FOUND`、`SESSION_STATE_CONFLICT`、`UNSCORABLE`、`RATE_LIMITED`、`UPSTREAM_UNAVAILABLE`、`ANALYSIS_FAILED`、`VALIDATION_ERROR`；认证接口另有 `ACCOUNT_EXISTS`、`ACCOUNT_NOT_FOUND`、`ALREADY_VERIFIED`、`INVALID_EMAIL`、`WEAK_PASSWORD`、`EMAIL_NOT_CONFIGURED`、`EMAIL_DELIVERY_FAILED`、`REGISTRATION_UNAVAILABLE`、`VERIFICATION_INVALID`、`VERIFICATION_EXPIRED`、`VERIFICATION_TOO_MANY_ATTEMPTS`、`VERIFICATION_UNAVAILABLE`、`RATE_LIMIT_UNAVAILABLE`。
 
-请求参数或 body 校验失败统一返回 422 `application/problem+json`，`code=VALIDATION_ERROR`、`retryable=false`，不回显原始输入、Authorization 或敏感字段。认证验证码只保存 HMAC-SHA256 哈希（绑定 purpose、user_id 与 Supabase secret 派生的 pepper），不保存明文、不写日志、不在错误响应中回显；`email_verification_codes` 启用 RLS 且不向 anon/authenticated 授权，仅后端服务访问。三个认证接口按客户端 IP（哈希后写入 Redis，默认不信任 `X-Forwarded-For`）限流：注册 10 次/10 分钟、重发 15 次/10 分钟、验证 40 次/10 分钟；生产环境 `TRUST_PROXY_HEADERS=true` 时才读取首个转发 IP，Redis 不可用返回 503 `RATE_LIMIT_UNAVAILABLE`，开发环境降级放行并记告警。
+请求参数或 body 校验失败统一返回 422 `application/problem+json`，`code=VALIDATION_ERROR`、`retryable=false`，不回显原始输入、Authorization 或敏感字段。认证验证码只保存 HMAC-SHA256 哈希（绑定 purpose、user_id 与 Supabase secret 派生的 pepper），不保存明文、不写日志、不在错误响应中回显；`email_verification_codes` 启用 RLS 且不向 anon/authenticated 授权，仅后端服务访问。三个认证接口按客户端 IP（哈希后写入 Redis，默认不信任 `X-Forwarded-For`）限流：注册 10 次/10 分钟、重发 15 次/10 分钟、验证 40 次/10 分钟；生产环境 `TRUST_PROXY_HEADERS=true` 时才读取首个转发 IP，限流探测上限 1.5 秒；Redis 不可用返回 503 `RATE_LIMIT_UNAVAILABLE`，开发环境快速降级放行并记告警。
 
 ## 会话取消与中断
 
