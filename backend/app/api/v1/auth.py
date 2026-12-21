@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -20,6 +21,7 @@ from app.services.email_verification import (
 )
 
 logger = logging.getLogger(__name__)
+AUTH_RATE_LIMIT_TIMEOUT_SECONDS = 1.5
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
@@ -85,7 +87,10 @@ async def enforce_auth_ip_limit(request: Request, scope: str, limit: int, window
             raise api_problem(503, "RATE_LIMIT_UNAVAILABLE", "认证服务暂时不可用，请稍后重试。")
         return
     try:
-        await enforce_rate_limit(redis, _rate_limit_identity(request), f"auth-{scope}", limit=limit, window_seconds=window_seconds)
+        await asyncio.wait_for(
+            enforce_rate_limit(redis, _rate_limit_identity(request), f"auth-{scope}", limit=limit, window_seconds=window_seconds),
+            timeout=AUTH_RATE_LIMIT_TIMEOUT_SECONDS,
+        )
     except HTTPException:
         raise
     except Exception as exc:

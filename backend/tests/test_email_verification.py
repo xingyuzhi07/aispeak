@@ -792,6 +792,37 @@ async def test_auth_ip_rate_limit_fails_closed_in_production_when_redis_missing(
     assert getattr(error.value, "code", None) == "RATE_LIMIT_UNAVAILABLE"
 
 
+class SlowRedis:
+    async def incr(self, key: str) -> int:
+        import asyncio
+        await asyncio.sleep(1)
+        return 1
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        return True
+
+
+@pytest.mark.asyncio
+async def test_auth_ip_rate_limit_times_out_fast_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+    monkeypatch.setattr(auth_api, "AUTH_RATE_LIMIT_TIMEOUT_SECONDS", 0.02)
+    request = FakeRequest("203.0.113.9", redis=SlowRedis())
+    started = time.perf_counter()
+    await auth_api.enforce_auth_ip_limit(request, "register", 3, 600)
+    assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.asyncio
+async def test_auth_ip_rate_limit_times_out_closed_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(auth_api, "get_settings", lambda: make_settings(environment="production", cors_origins=[]))
+    monkeypatch.setattr(auth_api, "AUTH_RATE_LIMIT_TIMEOUT_SECONDS", 0.02)
+    request = FakeRequest("203.0.113.9", redis=SlowRedis())
+    with pytest.raises(HTTPException) as error:
+        await auth_api.enforce_auth_ip_limit(request, "register", 3, 600)
+    assert error.value.status_code == 503
+    assert getattr(error.value, "code", None) == "RATE_LIMIT_UNAVAILABLE"
+
+
 def test_production_smtp_must_use_tls() -> None:
     with pytest.raises(ValueError, match="Production SMTP must use SSL or STARTTLS"):
         make_settings(
