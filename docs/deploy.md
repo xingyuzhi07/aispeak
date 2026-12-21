@@ -16,9 +16,9 @@ curl http://127.0.0.1:8000/api/v1/health/live
 curl http://127.0.0.1:8000/api/v1/health/ready
 ```
 
-迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`、`0006_question_prompts.sql`、`0007_account_deletion_audit.sql`、`0008_email_verification_codes.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
+迁移按顺序执行：`0001_init.sql`、`0002_storage.sql`、`0003_feedback.sql`、`0004_recording_upload_state.sql`、`0005_analytics.sql`、`0006_question_prompts.sql`、`0007_account_deletion_audit.sql`、`0008_email_verification_codes.sql`、`0009_password_reset_codes.sql`。可用 `python scripts/apply_migration.py <path>` 在事务内执行；生产先备份并核对现有表。
 
-注册验证码需要真实 SMTP。以 163 邮箱为例，在 163 邮箱设置开启 POP3/SMTP/IMAP 并生成授权密码（不是登录密码），写入 `backend/.env`：`SMTP_HOST=smtp.163.com`、`SMTP_PORT=465`、`SMTP_USERNAME=发件邮箱`、`SMTP_PASSWORD=授权密码`、`SMTP_FROM_EMAIL=发件邮箱`、`SMTP_FROM_NAME=AISpeak 爱说`、`SMTP_USE_SSL=true`；587 端口 STARTTLS 时设 `SMTP_USE_SSL=false`。QQ 邮箱同理用 `smtp.qq.com` 与授权码。未配置时注册接口返回 503 `EMAIL_NOT_CONFIGURED`，不会创建半成品用户或伪装发送成功。SMTP 发信会校验服务器证书并使用 SSL/STARTTLS（生产未启用 TLS 时启动校验失败）；若 API 部署在可信反向代理后，设置 `TRUST_PROXY_HEADERS=true` 以按真实客户端 IP 限流，直连公网时必须保持 `false`。公开部署前应补充过期验证码/未验证账号清理任务并关注 SMTP 发信期间数据库连接占用。
+注册与找回密码验证码都需要真实 SMTP。以 163 邮箱为例，在 163 邮箱设置开启 POP3/SMTP/IMAP 并生成授权密码（不是登录密码），写入 `backend/.env`：`SMTP_HOST=smtp.163.com`、`SMTP_PORT=465`、`SMTP_USERNAME=发件邮箱`、`SMTP_PASSWORD=授权密码`、`SMTP_FROM_EMAIL=发件邮箱`、`SMTP_FROM_NAME=AISpeak 爱说`、`SMTP_USE_SSL=true`；587 端口 STARTTLS 时设 `SMTP_USE_SSL=false`。QQ 邮箱同理用 `smtp.qq.com` 与授权码。未配置时注册/重置接口返回 503 `EMAIL_NOT_CONFIGURED`，不会创建半成品用户或伪装发送成功。SMTP 发信会校验服务器证书并使用 SSL/STARTTLS（生产未启用 TLS 时启动校验失败）；若 API 部署在可信反向代理后，设置 `TRUST_PROXY_HEADERS=true` 以按真实客户端 IP 限流，直连公网时必须保持 `false`。163 等公共 SMTP 向 QQ 等收件方投递可能存在数秒至数分钟延迟或垃圾邮件误判，上线前建议配置自有域名 SPF/DKIM 或事务邮件服务；公开部署前应补充过期验证码/未验证账号清理任务并关注 SMTP 发信期间数据库连接占用。
 
 ```bash
 # 零付费 Docker/本地静态前检；不构建镜像、不输出变量值

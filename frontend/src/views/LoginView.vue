@@ -6,7 +6,7 @@ import BrandLogo from '../components/BrandLogo.vue'
 import BaseModal from '../components/BaseModal.vue'
 import { useAuthStore } from '../stores/auth'
 import { redirectTarget } from '../router'
-import { authErrorMessage, isAccountExistsError, isEmailNotConfirmedError, isInvalidCredentialsError, isRateLimitError } from '../lib/auth'
+import { authErrorMessage, emailVerifiedFromError, isAccountExistsError, isEmailNotConfirmedError, isInvalidCredentialsError, isRateLimitError } from '../lib/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,8 +16,6 @@ const view = ref<'login' | 'register' | 'forgot'>(route.query.mode === 'register
 const email = ref('')
 const password = ref('')
 const showPassword = ref(false)
-const resetSent = ref(false)
-const resetNotice = ref('')
 const submitting = ref(false)
 const authError = ref('')
 const authNotice = ref(route.query.notice === 'deleted' ? '账号与录音已删除，旧登录令牌已失效；本机收藏与活动数据不会自动清除。' : '')
@@ -25,10 +23,21 @@ const passwordError = ref('')
 const accountExists = ref(false)
 const unverifiedEmail = ref('')
 const unverifiedPassword = ref('')
+const loginNeedsReset = ref(false)
 const timedOutRegisterEmail = ref('')
 const privacyOpen = ref(false)
 const emailInput = ref<HTMLInputElement | null>(null)
 const passwordInput = ref<HTMLInputElement | null>(null)
+
+const resetStep = ref<'email' | 'code'>('email')
+const resetEmail = ref('')
+const resetEmailVerified = ref<boolean | null>(null)
+const resetCode = ref('')
+const resetNewPassword = ref('')
+const resetConfirmPassword = ref('')
+const resetPasswordError = ref('')
+const showResetPassword = ref(false)
+const resetCodeInput = ref<HTMLInputElement | null>(null)
 
 const verificationOpen = ref(false)
 const verificationContext = ref<'register' | 'login'>('register')
@@ -49,11 +58,16 @@ const title = computed(() => view.value === 'login' ? '欢迎回来，继续开�
 const subtitle = computed(() => {
   if (view.value === 'login') return '登录后，接着上次的进步继续。'
   if (view.value === 'register') return '注册后即可开始第一次口语练习。'
-  return '输入注册邮箱，我们会发送密码重置邮件；请同时检查垃圾邮件目录。'
+  return resetStep.value === 'email'
+    ? '输入注册邮箱，我们会发送 6 位验证码来重置密码；请同时检查垃圾邮件目录。'
+    : '输入邮件中的 6 位验证码，并设置一个新密码。'
 })
 const submitLabel = computed(() => {
-  if (submitting.value) return view.value === 'forgot' ? '正在发送重置邮件…' : (view.value === 'register' ? '正在创建账号…' : '正在验证…')
-  if (view.value === 'forgot') return '发送重置邮件'
+  if (submitting.value) {
+    if (view.value === 'forgot') return resetStep.value === 'email' ? '正在发送重置验证码…' : '正在重置密码…'
+    return view.value === 'register' ? '正在创建账号…' : '正在验证…'
+  }
+  if (view.value === 'forgot') return resetStep.value === 'email' ? '发送重置验证码' : '验证并重置密码'
   return view.value === 'login' ? '进入 AISpeak爱说' : '创建账号并开始'
 })
 const pendingRegisterVerification = computed(() => view.value === 'register' && !verificationOpen.value && verificationContext.value === 'register' && Boolean(verificationEmail.value))
@@ -83,17 +97,28 @@ function setView(next: 'login' | 'register' | 'forgot') {
   view.value = next
   authError.value = ''
   passwordError.value = ''
+  resetPasswordError.value = ''
   accountExists.value = false
   unverifiedEmail.value = ''
   unverifiedPassword.value = ''
+  loginNeedsReset.value = false
   timedOutRegisterEmail.value = ''
   authNotice.value = ''
-  resetSent.value = false
-  resetNotice.value = ''
+  if (next === 'forgot') {
+    resetStep.value = 'email'
+    resetEmail.value = email.value.trim()
+    resetEmailVerified.value = null
+    resetCode.value = ''
+    resetNewPassword.value = ''
+    resetConfirmPassword.value = ''
+    showResetPassword.value = false
+    resetCooldown()
+  }
 }
 function onEmailInput() {
   authError.value = ''
   passwordError.value = ''
+  loginNeedsReset.value = false
   accountExists.value = false
   const normalized = email.value.trim().toLowerCase()
   if (unverifiedEmail.value && unverifiedEmail.value !== normalized) {
@@ -110,11 +135,138 @@ function onEmailInput() {
 function onPasswordInput() {
   passwordError.value = ''
   authError.value = ''
+  loginNeedsReset.value = false
   accountExists.value = false
 }
 function switchToLogin() {
   setView('login')
   void nextTick(() => passwordInput.value?.focus())
+}
+function goToPasswordReset() {
+  setView('forgot')
+  void nextTick(() => emailInput.value?.focus())
+}
+function onResetCodeInput(event: Event) {
+  const input = event.target as HTMLInputElement
+  const digits = input.value.replace(/\D/g, '').slice(0, 6)
+  resetCode.value = digits
+  if (input.value !== digits) input.value = digits
+  authError.value = ''
+}
+function onResetPasswordInput() {
+  resetPasswordError.value = ''
+  authError.value = ''
+}
+function backToResetEmail() {
+  if (submitting.value) return
+  resetStep.value = 'email'
+  resetCode.value = ''
+  resetNewPassword.value = ''
+  resetConfirmPassword.value = ''
+  resetPasswordError.value = ''
+  authError.value = ''
+  authNotice.value = ''
+  resetCooldown()
+  void nextTick(() => emailInput.value?.focus())
+}
+async function sendResetCode() {
+  if (submitting.value) return
+  authError.value = ''
+  authNotice.value = ''
+  resetPasswordError.value = ''
+  const targetEmail = email.value.trim()
+  if (!targetEmail) {
+    authError.value = '请输入注册邮箱。'
+    return
+  }
+  if (!auth.isSupabaseConfigured) {
+    authError.value = '登录服务尚未配置，暂时无法发送重置验证码。'
+    return
+  }
+  submitting.value = true
+  try {
+    const result = await withTimeout(auth.requestEmailPasswordReset(targetEmail), 35000, '发送重置验证码超时，请检查网络后重试。')
+    resetEmail.value = result.email
+    resetEmailVerified.value = result.emailVerified
+    resetCode.value = ''
+    resetNewPassword.value = ''
+    resetConfirmPassword.value = ''
+    resetPasswordError.value = ''
+    resetStep.value = 'code'
+    startCooldown(result.resendCooldownSeconds || 60)
+    authNotice.value = result.emailVerified === false ? '该账号邮箱尚未验证；重置密码后会同时完成邮箱验证。' : ''
+    await nextTick(() => resetCodeInput.value?.focus())
+  } catch (error) {
+    authError.value = authErrorMessage(error, 'reset')
+  } finally {
+    submitting.value = false
+  }
+}
+async function resendResetCode() {
+  if (resending.value || submitting.value || resendWait.value > 0) return
+  authError.value = ''
+  authNotice.value = ''
+  resending.value = true
+  try {
+    const result = await withTimeout(auth.requestEmailPasswordReset(resetEmail.value), 35000, '发送重置验证码超时，请检查网络后重试。')
+    resetEmailVerified.value = result.emailVerified
+    authNotice.value = '新的重置验证码已发送，请检查收件箱和垃圾邮件。'
+    startCooldown(result.resendCooldownSeconds || 60)
+  } catch (error) {
+    authError.value = authErrorMessage(error, 'reset')
+    if (isRateLimitError(error)) {
+      const match = (error instanceof Error ? error.message : '').match(/(\d+)\s*秒后/)
+      startCooldown(match ? Math.max(1, Number(match[1])) : 60)
+    }
+  } finally {
+    resending.value = false
+  }
+}
+async function confirmResetPassword() {
+  if (submitting.value) return
+  authError.value = ''
+  authNotice.value = ''
+  resetPasswordError.value = ''
+  if (!/^\d{6}$/.test(resetCode.value)) {
+    authError.value = '请输入邮件中的 6 位数字重置验证码。'
+    return
+  }
+  const newPassword = resetNewPassword.value
+  if (newPassword.length < 6) {
+    resetPasswordError.value = '新密码至少需要 6 位字符。'
+    return
+  }
+  if (new TextEncoder().encode(newPassword).length > 72) {
+    resetPasswordError.value = '新密码需为 6–72 个字节（约 24 个汉字以内），请调整后重试。'
+    return
+  }
+  if (newPassword !== resetConfirmPassword.value) {
+    resetPasswordError.value = '两次输入的新密码不一致，请重新确认。'
+    return
+  }
+  const targetEmail = resetEmail.value
+  const redirect = redirectTarget(route.query.redirect)
+  submitting.value = true
+  try {
+    await withTimeout(auth.resetEmailPasswordWithCode(targetEmail, resetCode.value, newPassword), 35000, '重置密码请求超时，请检查网络后重试。')
+    try {
+      await withTimeout(auth.loginWithSupabase(targetEmail, newPassword), 20000, '登录请求超时，请检查网络后重试。')
+    } catch (error) {
+      email.value = targetEmail
+      password.value = newPassword
+      setView('login')
+      authNotice.value = '密码已重置成功，请使用新密码登录。'
+      authError.value = authErrorMessage(error, 'login')
+      return
+    }
+    await router.push(redirect)
+  } catch (error) {
+    const message = authErrorMessage(error, 'reset')
+    if ((error as { code?: string } | null)?.code === 'WEAK_PASSWORD') resetPasswordError.value = message
+    else authError.value = message
+  } finally {
+    submitting.value = false
+  }
 }
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -279,38 +431,21 @@ async function submitVerification() {
     verifying.value = false
   }
 }
-function showAccountExists(targetEmail: string) {
+function showAccountExists(targetEmail: string, emailVerified: boolean | null = null) {
   accountExists.value = true
   if (timedOutRegisterEmail.value && timedOutRegisterEmail.value === targetEmail.toLowerCase()) {
     passwordError.value = '上次注册可能已创建账号并发送验证码；请检查邮箱，或直接登录后重发验证码。'
+  } else if (emailVerified === false) {
+    passwordError.value = '账号已经存在，但邮箱尚未验证；可通过邮箱验证码重置密码并完成验证。'
   } else {
-    passwordError.value = '账号已经存在，请直接登录。'
+    passwordError.value = '账号已经存在，请直接登录；忘记密码可在下方用邮箱验证码重置。'
   }
 }
 async function submit() {
   if (submitting.value) return
   if (view.value === 'forgot') {
-    authError.value = ''
-    authNotice.value = ''
-    resetSent.value = false
-    if (!email.value.trim()) {
-      authError.value = '请输入注册邮箱。'
-      return
-    }
-    if (!auth.isSupabaseConfigured) {
-      authError.value = '登录服务尚未配置，暂时无法发送重置邮件。'
-      return
-    }
-    submitting.value = true
-    try {
-      await withTimeout(auth.requestPasswordReset(email.value), 20000, '重置邮件请求超时，请检查网络后重试。')
-      resetSent.value = true
-      resetNotice.value = '如果该邮箱已注册，重置邮件已发送，请检查收件箱（含垃圾邮件）。'
-    } catch (error) {
-      authError.value = authErrorMessage(error, 'forgot')
-    } finally {
-      submitting.value = false
-    }
+    if (resetStep.value === 'email') await sendResetCode()
+    else await confirmResetPassword()
     return
   }
   const submittedEmail = email.value.trim()
@@ -318,6 +453,7 @@ async function submit() {
   authError.value = ''
   passwordError.value = ''
   accountExists.value = false
+  loginNeedsReset.value = false
   if (!auth.isSupabaseConfigured) {
     authError.value = '登录服务尚未配置，暂时无法登录，请稍后重试。'
     return
@@ -327,7 +463,7 @@ async function submit() {
     if (view.value === 'register') {
       const result = await withTimeout(auth.registerEmailAccount(submittedEmail, submittedPassword), 35000, '注册请求超时，请检查网络后重试。')
       if (result.status === 'account-exists') {
-        showAccountExists(submittedEmail)
+        showAccountExists(submittedEmail, result.emailVerified)
         return
       }
       openRegisterVerification(result.email, result.resendCooldownSeconds, submittedPassword)
@@ -344,12 +480,17 @@ async function submit() {
         unverifiedPassword.value = submittedPassword
         return
       }
+      if (isInvalidCredentialsError(error)) {
+        loginNeedsReset.value = true
+        authError.value = '邮箱或密码不正确，请检查后重试，或用邮箱验证码重置密码。'
+        return
+      }
       throw error
     }
     await router.push(redirectTarget(route.query.redirect))
   } catch (error) {
     if (view.value === 'register' && isAccountExistsError(error)) {
-      showAccountExists(submittedEmail)
+      showAccountExists(submittedEmail, emailVerifiedFromError(error))
       return
     }
     if (view.value === 'register' && /超时/.test(error instanceof Error ? error.message : '')) {
@@ -380,7 +521,7 @@ async function submit() {
 
         <div v-if="view !== 'forgot'" class="auth-tabs" role="group" aria-label="登录或注册"><button type="button" :disabled="submitting" :aria-pressed="view === 'login'" :class="{ 'is-active': view === 'login' }" @click="setView('login')">登录</button><button type="button" :disabled="submitting" :aria-pressed="view === 'register'" :class="{ 'is-active': view === 'register' }" @click="setView('register')">注册</button></div>
         <form class="login-form" @submit.prevent="submit">
-          <div class="field-group">
+          <div v-if="view !== 'forgot' || resetStep === 'email'" class="field-group">
             <label for="login-email">邮箱地址</label>
             <div class="input-shell"><Mail :size="18" aria-hidden="true" /><input id="login-email" ref="emailInput" v-model="email" type="email" autocomplete="email" required maxlength="254" :disabled="submitting" placeholder="name@example.com" @input="onEmailInput" /></div>
           </div>
@@ -389,16 +530,43 @@ async function submit() {
             <div class="input-shell" :class="{ 'has-error': Boolean(passwordError) }"><LockKeyhole :size="18" aria-hidden="true" /><input id="login-password" ref="passwordInput" v-model="password" :type="showPassword ? 'text' : 'password'" :autocomplete="view === 'login' ? 'current-password' : 'new-password'" required minlength="6" maxlength="72" :disabled="submitting" :aria-invalid="Boolean(passwordError)" :aria-describedby="passwordError ? 'password-error' : undefined" placeholder="至少 6 位字符" @input="onPasswordInput" /><button type="button" class="password-toggle" :aria-label="showPassword ? '隐藏密码' : '显示密码'" :aria-pressed="showPassword" :title="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword"><Eye v-if="showPassword" :size="18" /><EyeOff v-else :size="18" /></button></div>
             <p v-if="passwordError" id="password-error" class="field-error" role="alert">{{ passwordError }}</p>
           </div>
-          <div v-if="view === 'login'" class="login-options"><button type="button" :disabled="submitting" @click="setView('forgot')">忘记密码？</button></div>
+          <template v-if="view === 'forgot' && resetStep === 'code'">
+            <div class="reset-summary">
+              <p>重置验证码已发送至 <strong>{{ resetEmail }}</strong></p>
+              <p>验证码 10 分钟内有效；没收到请检查垃圾邮件，稍后可重新发送。</p>
+              <p v-if="resetEmailVerified === false" class="reset-summary__warn">该账号邮箱尚未验证，重置成功后会自动完成邮箱验证。</p>
+            </div>
+            <div class="field-group">
+              <label for="reset-code">6 位邮箱验证码</label>
+              <input id="reset-code" ref="resetCodeInput" class="reset-code-input" :value="resetCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" placeholder="000000" :disabled="submitting || resending" @input="onResetCodeInput" />
+            </div>
+            <div class="field-group">
+              <label for="reset-new-password">新密码</label>
+              <div class="input-shell" :class="{ 'has-error': Boolean(resetPasswordError) }"><LockKeyhole :size="18" aria-hidden="true" /><input id="reset-new-password" v-model="resetNewPassword" :type="showResetPassword ? 'text' : 'password'" autocomplete="new-password" required minlength="6" maxlength="72" :disabled="submitting" :aria-invalid="Boolean(resetPasswordError)" :aria-describedby="resetPasswordError ? 'reset-password-error' : undefined" placeholder="至少 6 位字符" @input="onResetPasswordInput" /><button type="button" class="password-toggle" :aria-label="showResetPassword ? '隐藏密码' : '显示密码'" :aria-pressed="showResetPassword" @click="showResetPassword = !showResetPassword"><Eye v-if="showResetPassword" :size="18" /><EyeOff v-else :size="18" /></button></div>
+            </div>
+            <div class="field-group">
+              <label for="reset-confirm-password">确认新密码</label>
+              <div class="input-shell" :class="{ 'has-error': Boolean(resetPasswordError) }"><LockKeyhole :size="18" aria-hidden="true" /><input id="reset-confirm-password" v-model="resetConfirmPassword" :type="showResetPassword ? 'text' : 'password'" autocomplete="new-password" required minlength="6" maxlength="72" :disabled="submitting" :aria-invalid="Boolean(resetPasswordError)" :aria-describedby="resetPasswordError ? 'reset-password-error' : undefined" placeholder="再次输入新密码" @input="onResetPasswordInput" /></div>
+              <p v-if="resetPasswordError" id="reset-password-error" class="field-error" role="alert">{{ resetPasswordError }}</p>
+            </div>
+          </template>
+          <div v-if="view === 'login'" class="login-options"><button type="button" :disabled="submitting" @click="goToPasswordReset">忘记密码？</button></div>
           <label v-if="view === 'register'" class="consent"><input type="checkbox" required :disabled="submitting" /><span>我已阅读并同意服务说明与<button type="button" class="inline-link" @click.prevent="privacyOpen = true">隐私政策</button>，并了解录音将用于练习分析。</span></label>
           <button class="button button--primary button--wide login-submit" type="submit" :disabled="submitting"><LoaderCircle v-if="submitting" :size="18" class="spin" />{{ submitLabel }} <ArrowRight v-if="!submitting" :size="18" /></button>
+          <div v-if="view === 'forgot' && resetStep === 'code'" class="reset-actions">
+            <button type="button" class="button button--secondary button--wide" :disabled="resending || submitting || resendWait > 0" @click="resendResetCode"><LoaderCircle v-if="resending" :size="16" class="spin" />{{ resendLabel }}</button>
+            <button type="button" class="verify-back" :disabled="submitting" @click="backToResetEmail"><ChevronLeft :size="15" /> 返回修改邮箱</button>
+          </div>
           <button v-if="view === 'login' && unverifiedEmail" type="button" class="button button--secondary button--wide verify-entry" :disabled="submitting" @click="openLoginVerification"><MailCheck :size="17" /> 验证邮箱并登录</button>
+          <button v-if="view === 'login' && loginNeedsReset" type="button" class="button button--secondary button--wide verify-entry" :disabled="submitting" @click="goToPasswordReset"><MailCheck :size="17" /> 用邮箱验证码重置密码</button>
           <p v-if="authError" class="auth-error" role="alert">{{ authError }}</p>
           <p v-if="authNotice" class="reset-success" role="status"><Check :size="15" /> {{ authNotice }}</p>
-          <p v-if="resetSent" class="reset-success" role="status"><Check :size="15" /> {{ resetNotice }}</p>
         </form>
         <p v-if="view === 'login'" class="auth-switch">还没有账号？ <button type="button" :disabled="submitting" @click="setView('register')">免费注册</button></p>
-        <p v-else-if="view === 'register' && accountExists" class="auth-switch">已经有账号？ <button type="button" :disabled="submitting" @click="switchToLogin">返回登录</button></p>
+        <template v-else-if="view === 'register' && accountExists">
+          <p class="auth-switch">已经有账号？ <button type="button" :disabled="submitting" @click="switchToLogin">返回登录</button></p>
+          <button type="button" class="forgot-entry" :disabled="submitting" @click="goToPasswordReset">忘记密码？用邮箱验证码重置</button>
+        </template>
         <p v-else-if="view === 'forgot'" class="auth-switch">想起密码了？ <button type="button" :disabled="submitting" @click="setView('login')">返回登录</button></p>
         <button v-if="pendingRegisterVerification" type="button" class="verify-reopen" @click="reopenRegisterVerification"><MailCheck :size="16" /> 邮箱验证未完成？重新查看验证提示</button>
       </div>
@@ -444,7 +612,7 @@ async function submit() {
         <div class="privacy-block"><h3>我们处理哪些数据</h3><ul><li>账号信息：邮箱、昵称；可选备考考试、目标分与考试日期。</li><li>练习数据：你的录音、语音转写、客观指标（时长、词数、WPM）与练习报告。</li><li>反馈数据：报告评分与说明、本机帮助反馈。</li></ul></div>
         <div class="privacy-block"><h3>用途与第三方处理</h3><ul><li>录音仅用于本次练习的转写、分析与反馈，不用于捆绑营销。</li><li>使用 Supabase 进行账号认证与私有云存储；使用 MOSS 进行实时语音识别/对话；使用 DeepSeek 生成有证据依据的反馈；使用嵌入模型检索教学文档。</li><li>模型调用由后端服务端发起，API 密钥不会下发到浏览器，也不会写入日志或报告。</li></ul></div>
         <div class="privacy-block"><h3>保留期限与删除</h3><ul><li>真实录音默认保留 30 天，可在报告或练习复盘中提前删除；删除后音频与访问链接失效，文本报告保留。</li><li>个人中心提供文本导出与账号删除入口；真实账号的删除会同步清理账号与关联数据。</li></ul></div>
-        <div class="privacy-block"><h3>邮箱验证与本机数据</h3><ul><li>注册时我们会向你的邮箱发送 6 位验证码用于确认邮箱归属；验证码仅保存加盐哈希并在 10 分钟后失效。</li><li>收藏、帮助反馈与有效练习时长默认保存在当前浏览器，并按登录邮箱隔离；它们不会替代云端账号或成绩。</li><li>所有分数均为 AI 练习反馈，非官方成绩。</li></ul></div>
+        <div class="privacy-block"><h3>邮箱验证与本机数据</h3><ul><li>注册或重置密码时我们会向你的邮箱发送 6 位验证码用于确认邮箱归属；验证码仅保存加盐哈希并在 10 分钟后失效。</li><li>收藏、帮助反馈与有效练习时长默认保存在当前浏览器，并按登录邮箱隔离；它们不会替代云端账号或成绩。</li><li>所有分数均为 AI 练习反馈，非官方成绩。</li></ul></div>
         <div class="privacy-dialog__actions"><button type="button" class="button button--primary" data-autofocus @click="privacyOpen = false">我已知悉</button></div>
       </div>
     </BaseModal>
@@ -511,6 +679,20 @@ async function submit() {
 .inline-link { padding: 0; border: 0; color: var(--forest); background: transparent; font-size: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .login-submit { min-height: 50px; margin-top: 2px; font-size: var(--text-md); }
 .verify-entry { min-height: 46px; margin-top: -4px; font-size: var(--text-sm); }
+.reset-summary { padding: 14px 15px; border: 1px solid var(--mint-line); border-radius: var(--radius-lg); background: var(--mint-soft); }
+.reset-summary p { margin: 0; color: var(--text-soft); font-size: var(--text-xs); line-height: 1.75; overflow-wrap: anywhere; }
+.reset-summary p + p { margin-top: 4px; }
+.reset-summary strong { color: var(--ink); font-weight: 650; }
+.reset-summary .reset-summary__warn { color: var(--warning-ink); }
+.reset-code-input { width: 100%; height: 56px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); outline: 0; color: var(--ink); background: var(--surface-field); font-size: 26px; font-weight: 750; letter-spacing: 10px; text-align: center; font-variant-numeric: tabular-nums; }
+.reset-code-input::placeholder { color: var(--line-strong); }
+.reset-code-input:focus { border-color: var(--forest-light); box-shadow: 0 0 0 3px rgba(44, 107, 86, .12); }
+.reset-code-input:disabled { color: var(--muted); cursor: not-allowed; opacity: .78; }
+.reset-actions { display: grid; gap: 8px; margin-top: -6px; }
+.reset-actions .verify-back { margin-top: 0; }
+.forgot-entry { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin-top: 2px; padding: 0 8px; border: 0; color: var(--forest); background: transparent; font-size: var(--text-xs); font-weight: 650; cursor: pointer; }
+.forgot-entry:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.forgot-entry:disabled { opacity: .55; cursor: not-allowed; }
 .reset-success { display: flex; align-items: center; gap: 6px; padding: 13px; border-radius: var(--radius-lg); color: var(--success); background: var(--mint-soft); font-size: var(--text-xs); line-height: 1.7; }
 .auth-error { padding: 12px 13px; border-radius: var(--radius-lg); color: var(--danger); background: var(--danger-soft); font-size: var(--text-xs); line-height: 1.7; }
 .auth-switch { margin-top: 25px; color: var(--muted); font-size: var(--text-sm); text-align: center; }

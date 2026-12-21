@@ -43,6 +43,18 @@ class VerifyEmailRequest(BaseModel):
     code: str = Field(min_length=1, max_length=12)
 
 
+class PasswordResetRequestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=254)
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=254)
+    code: str = Field(min_length=1, max_length=12)
+    new_password: str = Field(min_length=6, max_length=72)
+
+
 async def get_auth_db() -> AsyncIterator[asyncpg.Connection]:
     connection = await asyncpg.connect(get_settings().database_url)
     try:
@@ -111,6 +123,14 @@ async def verify_rate_limit(request: Request) -> None:
     await enforce_auth_ip_limit(request, "verify", 40, 600)
 
 
+async def reset_request_rate_limit(request: Request) -> None:
+    await enforce_auth_ip_limit(request, "reset-request", 10, 600)
+
+
+async def reset_confirm_rate_limit(request: Request) -> None:
+    await enforce_auth_ip_limit(request, "reset-confirm", 20, 600)
+
+
 @router.post("/register", status_code=202, response_model=None, dependencies=[Depends(register_rate_limit)])
 async def register(payload: RegisterRequest, verification: EmailVerificationService = Depends(service)) -> dict:
     return await verification.register(email=payload.email, password=payload.password, nickname=payload.nickname)
@@ -124,3 +144,13 @@ async def resend_verification(payload: ResendVerificationRequest, verification: 
 @router.post("/verify-email", response_model=None, dependencies=[Depends(verify_rate_limit)])
 async def verify_email(payload: VerifyEmailRequest, verification: EmailVerificationService = Depends(service)) -> dict:
     return await verification.verify(email=payload.email, code=payload.code)
+
+
+@router.post("/password-reset/request", status_code=202, response_model=None, dependencies=[Depends(reset_request_rate_limit)])
+async def request_password_reset(payload: PasswordResetRequestBody, verification: EmailVerificationService = Depends(service)) -> dict:
+    return await verification.request_password_reset(email=payload.email)
+
+
+@router.post("/password-reset/confirm", response_model=None, dependencies=[Depends(reset_confirm_rate_limit)])
+async def confirm_password_reset(payload: PasswordResetConfirmRequest, verification: EmailVerificationService = Depends(service)) -> dict:
+    return await verification.reset_password(email=payload.email, code=payload.code, new_password=payload.new_password)

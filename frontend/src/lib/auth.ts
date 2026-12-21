@@ -38,26 +38,34 @@ export function isAlreadyVerifiedError(error: unknown): boolean {
   return code === 'ALREADY_VERIFIED' || /已完成验证/.test(message)
 }
 
+export function emailVerifiedFromError(error: unknown): boolean | null {
+  const value = error && typeof error === 'object' ? error as { email_verified?: unknown } : null
+  return typeof value?.email_verified === 'boolean' ? value.email_verified : null
+}
+
 export function sanitizeRedirect(value: unknown, fallback = '/questions'): string {
   if (typeof value !== 'string') return fallback
   if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\') || value.startsWith('/login')) return fallback
   return value
 }
 
-export function authErrorMessage(error: unknown, context: 'login' | 'register' | 'verify' | 'forgot' = 'login'): string {
+export function authErrorMessage(error: unknown, context: 'login' | 'register' | 'verify' | 'reset' | 'forgot' = 'login'): string {
   const { code, message } = fields(error)
   if (isEmailNotConfirmedError(error)) return '邮箱尚未验证，请先完成邮件验证。'
   if (isAlreadyVerifiedError(error)) return '邮箱已完成验证，请直接登录。'
   if (isAccountExistsError(error)) return '账号已经存在，请直接登录。'
+  if (code === 'ACCOUNT_NOT_FOUND') return message || '未找到该邮箱对应的账号，请先注册。'
   if (isRateLimitError(error)) {
     if (context === 'login' || context === 'forgot') return '请求过于频繁，请稍后重试。'
     if (message && /(\d+)\s*秒后/.test(message)) return message
-    return '验证码发送过于频繁，请稍后再试。'
+    return '请求过于频繁，请稍后再试。'
   }
   if (code === 'EMAIL_NOT_CONFIGURED') return message || '邮箱验证服务尚未配置，暂时无法发送验证码。'
   if (code === 'EMAIL_DELIVERY_FAILED') return message || '验证邮件发送失败，请稍后重试。'
   if (code === 'VALIDATION_ERROR') {
-    return context === 'register' ? '请检查邮箱格式和密码长度（6–72 个字符）后重试。' : '输入内容不符合要求，请检查后重试。'
+    if (context === 'register') return '请检查邮箱格式和密码长度（6–72 个字符）后重试。'
+    if (context === 'reset') return '请检查验证码和密码（6–72 个字符）后重试。'
+    return '输入内容不符合要求，请检查后重试。'
   }
   if (code === 'VERIFICATION_EXPIRED' || code === 'VERIFICATION_TOO_MANY_ATTEMPTS' || code === 'VERIFICATION_INVALID' || code === 'VERIFICATION_UNAVAILABLE') {
     return message || '验证码校验失败，请重新输入或重新发送。'

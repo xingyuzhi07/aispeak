@@ -4,7 +4,7 @@ function json(route: Route, status: number, body: unknown, contentType = 'applic
   return route.fulfill({ status, contentType, body: JSON.stringify(body) })
 }
 
-function problem(route: Route, status: number, code: string, detail: string) {
+function problem(route: Route, status: number, code: string, detail: string, extra: Record<string, unknown> = {}) {
   return json(route, status, {
     type: `https://api.aispeak.example/problems/${code.toLowerCase().replace(/_/g, '-')}`,
     title: 'Request failed',
@@ -13,6 +13,7 @@ function problem(route: Route, status: number, code: string, detail: string) {
     detail,
     request_id: 'req_test',
     retryable: status >= 500 || status === 429,
+    ...extra,
   }, 'application/problem+json')
 }
 
@@ -60,6 +61,7 @@ async function mockBaseAppRoutes(page: Page, quotaAuthorizations: string[] = [])
 
 test('login page removes local demo entry, fixes password toggle and reveals login switch only on existing account', async ({ page }) => {
   let registerAttempts = 0
+  let emailVerified = true
   await page.route('**/auth/v1/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/health')) return json(route, 200, { name: 'GoTrue' })
@@ -67,7 +69,7 @@ test('login page removes local demo entry, fixes password toggle and reveals log
   })
   await page.route('**/api/v1/auth/register', async (route) => {
     registerAttempts += 1
-    return problem(route, 409, 'ACCOUNT_EXISTS', '账号已经存在，请直接登录。')
+    return problem(route, 409, 'ACCOUNT_EXISTS', '账号已经存在，请直接登录。', { email_verified: emailVerified })
   })
   await mockBaseAppRoutes(page)
 
@@ -95,9 +97,10 @@ test('login page removes local demo entry, fixes password toggle and reveals log
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: '创建账号并开始' }).click()
 
-  await expect(page.locator('.field-error')).toHaveText('账号已经存在，请直接登录。')
+  await expect(page.locator('.field-error')).toHaveText('账号已经存在，请直接登录；忘记密码可在下方用邮箱验证码重置。')
   await expect(page.locator('.input-shell.has-error')).toBeVisible()
   await expect(page.getByText('已经有账号？')).toBeVisible()
+  await expect(page.getByRole('button', { name: '忘记密码？用邮箱验证码重置' })).toBeVisible()
   await expect(password).toHaveAttribute('aria-invalid', 'true')
   await expect(password).toHaveAttribute('aria-describedby', 'password-error')
   await expect(page.getByLabel('密码', { exact: true })).toBeVisible()
@@ -107,9 +110,12 @@ test('login page removes local demo entry, fixes password toggle and reveals log
   await password.fill('12345679')
   await expect(page.locator('.field-error')).toHaveCount(0)
   await expect(page.getByText('已经有账号？')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '忘记密码？用邮箱验证码重置' })).toHaveCount(0)
+  emailVerified = false
   await page.getByRole('button', { name: '创建账号并开始' }).click()
-  await expect(page.locator('.field-error')).toHaveText('账号已经存在，请直接登录。')
+  await expect(page.locator('.field-error')).toHaveText('账号已经存在，但邮箱尚未验证；可通过邮箱验证码重置密码并完成验证。')
   await expect(page.getByText('已经有账号？')).toBeVisible()
+  await expect(page.getByRole('button', { name: '忘记密码？用邮箱验证码重置' })).toBeVisible()
   expect(registerAttempts).toBe(2)
 
   await page.getByRole('button', { name: '返回登录' }).click()
@@ -424,4 +430,104 @@ test('slow registration locks inputs, snapshots the submitted password and block
   await expect(page).toHaveURL(/#\/questions/)
   expect(tokenBodies).toHaveLength(1)
   expect(tokenBodies[0]).toMatchObject({ email: 'new@example.com', password: 'original-password' })
+})
+
+test('existing account resets password with email code and enters the app without the old password', async ({ page }) => {
+  const requests: Array<{ path: string; body: any }> = []
+  let resetConfirmed = false
+  await page.route('**/auth/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/health')) return json(route, 200, { name: 'GoTrue' })
+    if (url.pathname.endsWith('/token')) {
+      const body = route.request().postDataJSON()
+      const grantType = url.searchParams.get('grant_type')
+      requests.push({ path: `token:${grantType}`, body })
+      if (grantType !== 'password') return authFailure(route, 'invalid_grant', 'unsupported grant')
+      if (body.email !== 'reset@example.com' || body.password !== 'new-secret-789') {
+        return authFailure(route, 'invalid_credentials', 'Invalid login credentials')
+      }
+      return json(route, 200, sessionFor(body.email, '重置同学'))
+    }
+    return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+  })
+  await page.route('**/api/v1/auth/register', (route) => problem(route, 409, 'ACCOUNT_EXISTS', '账号已经存在，请直接登录。', { email_verified: true }))
+  await page.route('**/api/v1/auth/password-reset/request', (route) => {
+    const body = route.request().postDataJSON()
+    requests.push({ path: 'reset-request', body })
+    return json(route, 202, {
+      status: 'sent',
+      email: 'reset@example.com',
+      email_verified: true,
+      expires_in_seconds: 600,
+      resend_cooldown_seconds: 60,
+    })
+  })
+  await page.route('**/api/v1/auth/password-reset/confirm', (route) => {
+    const body = route.request().postDataJSON()
+    requests.push({ path: 'reset-confirm', body })
+    if (body.code !== '135790') return problem(route, 400, 'VERIFICATION_INVALID', '验证码不正确，还可尝试 4 次。')
+    resetConfirmed = true
+    return json(route, 200, { status: 'reset', email: 'reset@example.com' })
+  })
+  await mockBaseAppRoutes(page)
+
+  await page.goto('/#/login?mode=register')
+  await page.getByLabel('邮箱地址').fill('reset@example.com')
+  await page.getByLabel('密码', { exact: true }).fill('old-password')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await expect(page.locator('.field-error')).toContainText('账号已经存在')
+  await page.getByRole('button', { name: '忘记密码？用邮箱验证码重置' }).click()
+
+  await expect(page.getByRole('heading', { name: '找回你的账号' })).toBeVisible()
+  await expect(page.getByLabel('邮箱地址')).toHaveValue('reset@example.com')
+  await page.getByRole('button', { name: '发送重置验证码' }).click()
+  await expect(page.getByText('重置验证码已发送至')).toBeVisible()
+  await expect(page.getByText('reset@example.com').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /秒后可重新发送/ })).toBeDisabled()
+
+  await page.getByLabel('6 位邮箱验证码').fill('000000')
+  await page.getByLabel('新密码', { exact: true }).fill('new-secret-789')
+  await page.getByLabel('确认新密码', { exact: true }).fill('new-secret-789')
+  await page.getByRole('button', { name: '验证并重置密码' }).click()
+  await expect(page.locator('.auth-error')).toContainText('验证码不正确')
+  expect(resetConfirmed).toBe(false)
+
+  await page.getByLabel('6 位邮箱验证码').fill('135790')
+  await page.getByLabel('确认新密码', { exact: true }).fill('different-secret')
+  await page.getByRole('button', { name: '验证并重置密码' }).click()
+  await expect(page.getByText('两次输入的新密码不一致，请重新确认。')).toBeVisible()
+  await page.getByLabel('确认新密码', { exact: true }).fill('new-secret-789')
+  await page.getByRole('button', { name: '验证并重置密码' }).click()
+  await expect(page).toHaveURL(/#\/questions/)
+  await expect(page.getByText('Supabase 已连接').first()).toBeVisible()
+  expect(resetConfirmed).toBe(true)
+
+  expect(requests.find((item) => item.path === 'reset-request')?.body).toEqual({ email: 'reset@example.com' })
+  const confirmBodies = requests.filter((item) => item.path === 'reset-confirm').map((item) => item.body)
+  expect(confirmBodies.at(-1)).toEqual({ email: 'reset@example.com', code: '135790', new_password: 'new-secret-789' })
+  expect(requests.some((item) => item.path === 'token:password' && item.body.password === 'new-secret-789')).toBe(true)
+})
+
+test('wrong password login points to the email-code reset flow with the email preserved', async ({ page }) => {
+  await page.route('**/auth/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/health')) return json(route, 200, { name: 'GoTrue' })
+    if (url.pathname.endsWith('/token')) return authFailure(route, 'invalid_credentials', 'Invalid login credentials')
+    return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+  })
+  await mockBaseAppRoutes(page)
+
+  await page.goto('/#/login')
+  await page.getByLabel('邮箱地址').fill('forgot@example.com')
+  await page.getByLabel('密码', { exact: true }).fill('wrong-password')
+  await page.getByRole('button', { name: '进入 AISpeak爱说' }).click()
+  await expect(page.locator('.auth-error')).toContainText('邮箱或密码不正确')
+  const resetEntry = page.getByRole('button', { name: '用邮箱验证码重置密码' })
+  await expect(resetEntry).toBeVisible()
+  await resetEntry.click()
+
+  await expect(page.getByRole('heading', { name: '找回你的账号' })).toBeVisible()
+  await expect(page.getByLabel('邮箱地址')).toHaveValue('forgot@example.com')
+  await expect(page.getByRole('button', { name: '发送重置验证码' })).toBeVisible()
 })

@@ -4,8 +4,14 @@ import type { Session } from '@supabase/supabase-js'
 import { fallbackAvatar, getAvatarPreset } from '../data/avatars'
 import { checkSupabaseHealth, isSupabaseConfigured, requireSupabase } from '../lib/supabase'
 import { normalizeActorEmail } from '../lib/localActor'
-import { isAccountExistsError } from '../lib/auth'
-import { registerAccount, resendVerificationCode, verifyEmailCode } from '../api/auth'
+import { emailVerifiedFromError, isAccountExistsError } from '../lib/auth'
+import {
+  registerAccount,
+  requestPasswordResetCode,
+  resendVerificationCode,
+  resetPasswordWithCode as confirmPasswordResetCode,
+  verifyEmailCode,
+} from '../api/auth'
 import type { AvatarValue } from '../types'
 
 const STORAGE_KEY = 'aispeak-auth-v1'
@@ -177,7 +183,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
   type RegisterOutcome =
     | { status: 'verification-sent'; email: string; expiresInSeconds: number; resendCooldownSeconds: number }
-    | { status: 'account-exists' }
+    | { status: 'account-exists'; emailVerified: boolean | null }
   async function registerEmailAccount(email: string, password: string, nickname?: string): Promise<RegisterOutcome> {
     try {
       const result = await registerAccount({ email: email.trim(), password, nickname })
@@ -189,7 +195,7 @@ export const useAuthStore = defineStore('auth', () => {
         resendCooldownSeconds: result.resend_cooldown_seconds,
       }
     } catch (error) {
-      if (isAccountExistsError(error)) return { status: 'account-exists' }
+      if (isAccountExistsError(error)) return { status: 'account-exists', emailVerified: emailVerifiedFromError(error) }
       throw error
     }
   }
@@ -200,13 +206,17 @@ export const useAuthStore = defineStore('auth', () => {
   async function verifyEmailWithCode(email: string, code: string) {
     return verifyEmailCode(email.trim(), code.trim())
   }
-  async function requestPasswordReset(email: string) {
-    const target = email.trim()
-    if (!target) throw new Error('请输入注册邮箱')
-    const { error } = await requireSupabase().auth.resetPasswordForEmail(target, {
-      redirectTo: `${window.location.origin}${window.location.pathname}`,
-    })
-    if (error) throw error
+  async function requestEmailPasswordReset(email: string) {
+    const result = await requestPasswordResetCode(email.trim())
+    return {
+      email: result.email,
+      emailVerified: result.email_verified,
+      expiresInSeconds: result.expires_in_seconds,
+      resendCooldownSeconds: result.resend_cooldown_seconds,
+    }
+  }
+  async function resetEmailPasswordWithCode(email: string, code: string, newPassword: string) {
+    return confirmPasswordResetCode(email.trim(), code.trim(), newPassword)
   }
   function logout() {
     const configured = isSupabaseConfigured
@@ -249,6 +259,6 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     isLoggedIn, isRealSession, isSupabaseConfigured, user, avatar, ready, mode, serviceStatus,
     initialize, login, register, loginWithSupabase, registerEmailAccount, resendEmailVerification, verifyEmailWithCode,
-    requestPasswordReset, logout, updateProfile, setAvatar, resetAvatar, removeCustomAvatar,
+    requestEmailPasswordReset, resetEmailPasswordWithCode, logout, updateProfile, setAvatar, resetAvatar, removeCustomAvatar,
   }
 })

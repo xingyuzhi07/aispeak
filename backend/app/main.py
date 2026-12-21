@@ -69,19 +69,19 @@ ERROR_CODES = {
 @app.exception_handler(HTTPException)
 async def http_problem(request: Request, exc: HTTPException) -> JSONResponse:
     code = getattr(exc, "code", None) or ERROR_CODES.get(exc.status_code, "HTTP_ERROR")
-    return JSONResponse(
-        status_code=exc.status_code,
-        media_type="application/problem+json",
-        content={
-            "type": f"https://api.aispeak.example/problems/{code.lower().replace('_', '-')}",
-            "title": "Request failed",
-            "status": exc.status_code,
-            "code": code,
-            "detail": str(exc.detail),
-            "request_id": request.headers.get("x-request-id", f"req_{uuid4().hex[:16]}"),
-            "retryable": exc.status_code >= 500 or exc.status_code == 429,
-        },
-    )
+    payload = {
+        "type": f"https://api.aispeak.example/problems/{code.lower().replace('_', '-')}",
+        "title": "Request failed",
+        "status": exc.status_code,
+        "code": code,
+        "detail": str(exc.detail),
+        "request_id": request.headers.get("x-request-id", f"req_{uuid4().hex[:16]}"),
+        "retryable": exc.status_code >= 500 or exc.status_code == 429,
+    }
+    extra = getattr(exc, "extra", None)
+    if isinstance(extra, dict):
+        payload.update(extra)
+    return JSONResponse(status_code=exc.status_code, media_type="application/problem+json", content=payload)
 
 @app.exception_handler(RequestValidationError)
 async def validation_problem(request: Request, _exc: RequestValidationError) -> JSONResponse:

@@ -8,11 +8,12 @@ const state = vi.hoisted(() => ({
   signInError: null as any,
   getSessionError: null as any,
   signOut: vi.fn(async () => ({ error: null })),
-  reset: vi.fn(async (): Promise<{ data: Record<string, unknown>; error: any }> => ({ data: {}, error: null })),
   onAuthStateChange: vi.fn(),
   registerAccount: vi.fn(),
   resendVerificationCode: vi.fn(),
   verifyEmailCode: vi.fn(),
+  requestPasswordResetCode: vi.fn(),
+  resetPasswordWithCode: vi.fn(),
 }))
 
 vi.mock('../lib/supabase', () => ({
@@ -24,7 +25,6 @@ vi.mock('../lib/supabase', () => ({
       onAuthStateChange: state.onAuthStateChange,
       signInWithPassword: async () => ({ data: { session: state.signInError ? null : state.session }, error: state.signInError }),
       signOut: state.signOut,
-      resetPasswordForEmail: state.reset,
     },
   }),
   supabase: {},
@@ -34,6 +34,8 @@ vi.mock('../api/auth', () => ({
   registerAccount: state.registerAccount,
   resendVerificationCode: state.resendVerificationCode,
   verifyEmailCode: state.verifyEmailCode,
+  requestPasswordResetCode: state.requestPasswordResetCode,
+  resetPasswordWithCode: state.resetPasswordWithCode,
 }))
 
 const storage = new Map<string, string>()
@@ -143,14 +145,29 @@ describe('auth service status and lifecycle', () => {
     expect(storage.has('aispeak-auth-v1')).toBe(false)
   })
 
-  it('delegates password reset to Supabase with a local redirect URL and surfaces reset errors', async () => {
+  it('delegates email-code password reset to the backend and maps the response', async () => {
+    state.requestPasswordResetCode.mockResolvedValue({
+      status: 'sent',
+      email: 'student@example.com',
+      email_verified: false,
+      expires_in_seconds: 600,
+      resend_cooldown_seconds: 60,
+    })
+    state.resetPasswordWithCode.mockResolvedValue({ status: 'reset', email: 'student@example.com' })
     const auth = useAuthStore()
     await auth.initialize()
-    await auth.requestPasswordReset('student@example.com')
-    expect(state.reset).toHaveBeenCalledWith('student@example.com', { redirectTo: 'http://localhost:5173/' })
-
-    state.reset.mockResolvedValueOnce({ data: {}, error: new Error('over_email_send_rate_limit') })
-    await expect(auth.requestPasswordReset('student@example.com')).rejects.toThrow('over_email_send_rate_limit')
+    await expect(auth.requestEmailPasswordReset(' student@example.com ')).resolves.toEqual({
+      email: 'student@example.com',
+      emailVerified: false,
+      expiresInSeconds: 600,
+      resendCooldownSeconds: 60,
+    })
+    expect(state.requestPasswordResetCode).toHaveBeenCalledWith('student@example.com')
+    await expect(auth.resetEmailPasswordWithCode(' student@example.com ', ' 123456 ', 'new-secret')).resolves.toEqual({
+      status: 'reset',
+      email: 'student@example.com',
+    })
+    expect(state.resetPasswordWithCode).toHaveBeenCalledWith('student@example.com', '123456', 'new-secret')
   })
 
   it('registers through the verification API and stays ready until the code is verified', async () => {
@@ -169,11 +186,13 @@ describe('auth service status and lifecycle', () => {
     expect(auth.serviceStatus).toBe('ready')
   })
 
-  it('turns an ACCOUNT_EXISTS error into an existing-account result', async () => {
-    state.registerAccount.mockRejectedValue(Object.assign(new Error('账号已经存在，请直接登录。'), { code: 'ACCOUNT_EXISTS', status: 409 }))
+  it('turns an ACCOUNT_EXISTS error into an existing-account result with verification metadata', async () => {
+    state.registerAccount.mockRejectedValueOnce(Object.assign(new Error('账号已经存在，请直接登录。'), { code: 'ACCOUNT_EXISTS', status: 409, email_verified: true }))
+    state.registerAccount.mockRejectedValueOnce(Object.assign(new Error('账号已经存在，请直接登录。'), { code: 'ACCOUNT_EXISTS', status: 409 }))
     const auth = useAuthStore()
     await auth.initialize()
-    await expect(auth.registerEmailAccount('old@example.com', 'secret123')).resolves.toEqual({ status: 'account-exists' })
+    await expect(auth.registerEmailAccount('old@example.com', 'secret123')).resolves.toEqual({ status: 'account-exists', emailVerified: true })
+    await expect(auth.registerEmailAccount('old@example.com', 'secret123')).resolves.toEqual({ status: 'account-exists', emailVerified: null })
   })
 
   it('delegates resend and verification code calls to the API', async () => {

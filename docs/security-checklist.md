@@ -18,7 +18,7 @@
 - [x] 运行 `python scripts/security_scan.py`，只输出文件路径，不输出匹配内容；发现项必须复核。
 - [x] `git status` 不含 `.env`、node_modules、dist、PCM/WAV、原始官方 PDF 或真实用户数据。
 - [x] 日志不含 Authorization、长期 JWT、ticket、signed URL、完整音频、完整转写或隐式思维链。
-- [x] 注册邮箱验证码仅保存 HMAC-SHA256 哈希（绑定 purpose/user_id），10 分钟有效、5 次尝试、60 秒重发冷却与每小时上限；明文验证码、SMTP 密码与邮箱地址不写日志、不在错误响应中回显。
+- [x] 注册/找回密码邮箱验证码仅保存 HMAC-SHA256 哈希（绑定 purpose/user_id），10 分钟有效、5 次尝试、60 秒重发冷却与每小时上限；注册码与重置码按 purpose 隔离，重置成功消费全部重置码与注册码；明文验证码、SMTP 密码、密码、邮箱地址不写日志、不在错误响应中回显。
 - [x] `SMTP_PASSWORD` 等 SMTP 密钥只写入 `backend/.env` 或部署平台环境变量；生产环境拒绝未启用 SSL/STARTTLS 的 SMTP 配置。
 
 ## 应用安全
@@ -48,3 +48,10 @@
 - `scripts/verify_rls.py`：16 张 RLS 表（含 `email_verification_codes`）在 anon/authenticated 下直读/写入均被拒绝；public SECURITY DEFINER=0。
 - 后端 `test_email_verification.py`：验证码哈希绑定 purpose/user_id、错误/过期/5 次原子尝试上限/重发事务锁与冷却/每小时上限/旧码与多活动码/发送失败回滚/确认失败可重试/未配置 SMTP 报错/生产 SMTP TLS 校验/SMTP 证书校验与 STARTTLS/IP 限流，共 39 项；错误响应与日志不含邮箱、密码或验证码。
 - 真实 Supabase + 本机 FastAPI + 本机 SMTP 捕获：新注册与已有未验证账号两条链路均完成“发码→验证→Admin 确认邮箱→自动登录”。用户填写本机 163 SMTP 授权码后，已向临时外部邮箱真实投递并完成“注册→收码→自动登录”；测试账号与验证码行已删除，未向真实用户邮箱投递，授权码只存在本机 `backend/.env`。
+
+## 2026-12-21 找回密码补充证据（v2.57）
+
+- `scripts/verify_rls.py`：16 张 RLS 表在 anon/authenticated 下直读/写入均被拒绝；public SECURITY DEFINER=0；迁移 `0009_password_reset_codes.sql` 已应用。
+- 后端 `test_email_verification.py` 共 47 项（总套件 101 项）：重置邮件内容与 `purpose=reset` 绑定、注册 409 `email_verified`、重置请求发送/未知账号/未配置 SMTP、重置成功更新密码并确认邮箱、注册码与重置码互不通用、密码字节与尝试上限校验、重置路由与账号元数据；错误响应与日志不泄露密码、验证码或邮箱。
+- 重置请求/确认按客户端 IP 限流（10 次/10 分钟、20 次/10 分钟），与注册/重发/验证共用 1.5 秒 Redis 探测超时（生产 503、开发降级告警）；显式 `ACCOUNT_NOT_FOUND`/`email_verified` 仅用于账号恢复反馈，不返回密码或其他用户数据。
+- 真实 Supabase + 本机 FastAPI + 本机 163 SMTP：向临时外部邮箱投递重置码（14.4 秒到达，主题“【AISpeak 爱说】重置密码验证码”）→ `POST /auth/password-reset/confirm` 返回 200 → 旧密码登录返回 400 拒绝、新密码登录返回 200；测试账号与验证码行已删除，数据库恢复 5 个真实用户/0 验证码；未修改真实用户既有 QQ 账号，未向真实用户邮箱测试投递。

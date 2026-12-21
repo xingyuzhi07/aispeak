@@ -497,3 +497,30 @@
 - 修复：`api/client.ts` 的 `publicApi` 在 `window.location.protocol === 'file:'` 时直接给出明确错误“当前是离线单文件页面……请改用 http://localhost:5173”；`lib/auth.ts` 透传该文案；`LoginView.vue` 在 `file://` 打开时顶部常驻提示并引导使用本地开发地址；离线 E2E 断言提示与点击注册后的明确错误且不弹假验证框。
 - 验证：前端 `npm run test` **87 passed**；`npm run build` 通过（1,302.99 kB / gzip 356.15 kB）；`batch2.spec.ts --grep "offline dist"` 通过；真实浏览器对 `http://localhost:5173` 的注册预检返回 200/422（非 CORS 失败），对 `file://` 返回明确引导错误。
 - 说明：后端与前端开发服务器保持运行；真实注册验收请使用 `http://localhost:5173/#/login?mode=register`，不要双击 `frontend/dist/index.html`。
+
+## v2.57：邮箱验证码找回密码与账号恢复闭环（2026-12-21）
+
+- 现场与根因：用户截图显示注册提示“账号已经存在，请直接登录”，随后用同一邮箱登录又提示“邮箱或密码不正确”。只读查询确认该 QQ 邮箱是 Supabase 中已确认的既有账号（2026-12-19 创建并确认，密码为 bcrypt 哈希），本机 bcrypt 校验输入密码与该哈希不匹配；账号本身正常，问题在于旧版登录页没有可用的找回密码闭环，且 `requestPasswordReset` 静默忽略 Supabase 返回错误、旧“忘记密码”仍走可能被拦截的 Supabase 默认邮件。未手动修改该真实账号任何数据。
+- 后端：
+  - `email_verification.py`：新增 `PURPOSE_RESET="reset"`，把发码逻辑收敛为 `_issue_code`（事务 + advisory lock、冷却/小时上限、插入失败回滚、成功后消费同 purpose 旧码）；新增 `request_password_reset(email)` 与 `reset_password(email, code, new_password)`；验证码匹配支持同一 purpose 下的多活动码并保留原子尝试计数；重置成功调用 Supabase Admin `update_user_by_id(user_id, {"password": new_password, "email_confirm": True})`，并消费该用户全部重置码与注册码；密码校验 6 字符起且 ≤72 UTF-8 字节；重置邮件主题“【AISpeak 爱说】重置密码验证码”，文案说明未操作则密码不变；注册 409 `ACCOUNT_EXISTS` 增加 `email_verified` 元数据；`SmtpVerificationMailer.send_code` 支持 `kind` 切换邮件模板。
+  - `api/v1/auth.py`：新增 `POST /api/v1/auth/password-reset/request`（202，含 `email_verified`、`expires_in_seconds`、`resend_cooldown_seconds`；未知邮箱 404 `ACCOUNT_NOT_FOUND`；未配置 SMTP 503 `EMAIL_NOT_CONFIGURED`）与 `POST /api/v1/auth/password-reset/confirm`（200 `{status:"reset", email}`）；新增按 IP Redis 限流 `reset_request_rate_limit` 10 次/10 分钟、`reset_confirm_rate_limit` 20 次/10 分钟。
+  - `core/problems.py`、`main.py`：`api_problem(..., extra=...)` 把附加字段合并到 `error.extra`，用于 `email_verified`。
+  - 新增 migration `supabase/migrations/0009_password_reset_codes.sql`（扩展 `purpose` check 约束为 `signup`/`reset`）并应用到真实 Supabase。
+- 前端：
+  - `api/auth.ts`、`stores/auth.ts`：新增 `requestPasswordResetCode`、`resetPasswordWithCode`；移除旧 Supabase `resetPasswordForEmail` 调用；`registerEmailAccount` 返回 `{status:'account-exists', emailVerified}`。
+  - `lib/auth.ts`：新增 `emailVerifiedFromError`；`authErrorMessage` 增加 `reset` 上下文，映射 `ACCOUNT_NOT_FOUND`、重置校验错误、限流（重置请求透传后端“N 秒后”、登录/忘记密码用通用文案）、验证码错误/过期/上限、弱密码与网络错误；保留离线 `file://` 明确提示。
+  - `views/LoginView.vue`：“忘记密码”改为两步内联流程：第一步输入邮箱发送重置码并显示脱敏摘要与冷却；第二步输入 6 位验证码、新密码、确认密码，校验两次一致与 6–72 UTF-8 字节，提交重置后立即用新密码自动登录并进入 redirect 目标；若自动登录偶发失败则切回登录并预填邮箱/新密码并提示。注册已有账号时根据 `email_verified` 显示指引（已验证/未知：“账号已经存在，请直接登录；忘记密码可在下方用邮箱验证码重置。”；未验证：“账号已经存在，但邮箱尚未验证；可通过邮箱验证码重置密码并完成验证。”），仅此时显示“忘记密码？用邮箱验证码重置”/“已经有账号？返回登录”；登录密码错误时提示“邮箱或密码不正确，请检查后重试，或用邮箱验证码重置密码。”并提供保留邮箱的“用邮箱验证码重置密码”按钮。保留密码图标语义、验证弹窗、防重复提交、关闭/返回锁定、冷却与可访问性修复。
+- 冲突/取舍记录：
+  - v2.54 记录“忘记密码仍走 Supabase 默认邮件”；按用户本次明确授权“自行彻底解决注册登录各问题、可修改 PRD”，改为后端 163/QQ 同一 SMTP 发送 6 位重置码，Supabase 仅负责最终改密与确认邮箱，PRD §4.1/§5.1/§13.5/§16 与 v2.57 已同步。
+  - 为让用户不再陷入“账号存在 vs 密码错误”死胡同，`ACCOUNT_EXISTS` 返回 `email_verified`、重置请求对未知邮箱返回 `ACCOUNT_NOT_FOUND`（二者可被用于探测账号是否存在）；这是明确的产品可用性取舍，不返回密码或其他用户数据，并受 IP 限流约束，已记录在 `docs/api-contract.md`。若未来公开部署需进一步降低枚举风险，可改为统一响应并配合邮箱验证，但不改变当前可操作恢复指引。
+  - 重置码不自动注销 Supabase 全部既有会话（Supabase Admin 改密后现有 refresh token 行为由 Supabase 管理）；当前网页端完成重置后自动登录即签发新 session。
+- 验证：
+  - 后端 `uv run pytest -q` **101 passed**（20 个测试文件；`test_email_verification.py` 47 项，新增重置邮件绑定/请求/确认/改密与确认邮箱/purpose 隔离/字节与尝试校验/路由与 `email_verified`/限流等）。
+  - 前端 `npm run test` **88 passed**（15 文件）；`npm run build` 通过（1,311.39 kB / gzip 357.75 kB）。
+  - Playwright：`auth-ux.spec.ts` **9 passed**（新增“已有账号→验证码重置→自动登录，旧密码 mock 拒绝”“密码错误→重置入口并保留邮箱”）；`batch2.spec.ts` 12 项与 `device-guard.spec.ts` 1 项合计 **13 passed**；此前 9 项 auth-ux 中注册弹窗、未验证重发、SMTP 错误、冷却重发、慢注册锁定、密码图标与无演示入口均通过。
+  - 真实外部重置验收：本机 FastAPI 使用用户已填 163 SMTP（授权码仅存本机 `.env`）；对临时 mail.tm 外部邮箱账号先确认重置邮件延迟到达，重试请求 202 后 **14.4 秒**收到主题“【AISpeak 爱说】重置密码验证码”（发件域 `163.com`）；从邮件读取 6 位码调用 `/api/v1/auth/password-reset/confirm` 返回 200 `{"status":"reset"}`；随后 Supabase 登录旧密码返回 400 拒绝、新密码返回 200 且有 session。测试账号（重置测试账号与未确认注册测试账号）已通过 Admin 删除，数据库恢复 `auth.users=5`、`email_verification_codes=0`；临时文件清理；未向真实用户邮箱投递，未修改真实用户 QQ 账号。
+  - `uv run --project backend python scripts/security_scan.py` 通过；`uv run --project backend python scripts/verify_rls.py` 16 表通过；迁移 0009 已应用。
+- 遗留/下一步：
+  - 用户可用 `http://localhost:5173/#/login`（不要打开 `frontend/dist/index.html`）对既有 QQ 账号走“忘记密码 → 输入邮箱 → 收 6 位重置码 → 设置新密码 → 自动登录”。163→QQ 投递可能延迟数分钟或被归入垃圾邮件，建议同时检查垃圾邮件并等待；若持续收不到，可把 `backend/.env` 的 `SMTP_*` 切换为 QQ 邮箱 SMTP 授权码（`smtp.qq.com:465`）后重启后端（需用户自行提供授权码，不写入代码/文档）。
+  - 公开部署前仍建议：过期验证码/未验证账号定时清理、SMTP 发信期间释放数据库连接、按需评估账号枚举风险与自有域名 SPF/DKIM；当前本机 Redis 未启动，认证限流在开发环境按 1.5 秒超时降级放行，练习实时功能仍需 Redis 7。
+  - 后端与前端开发服务器继续保持运行，便于用户直接实测账号恢复；提交后核对 `git log`/`git show --stat`，不 push。

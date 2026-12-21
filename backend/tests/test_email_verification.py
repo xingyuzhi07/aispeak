@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.main import app
 from app.services import email_verification as email_module
 from app.services.email_verification import (
+    PURPOSE_RESET,
     PURPOSE_SIGNUP,
     EmailDeliveryError,
     EmailVerificationService,
@@ -158,6 +159,7 @@ class FakeAdminApi:
         self.created: list[dict] = []
         self.confirmed: list[str] = []
         self.confirm_calls: list[tuple[str, dict]] = []
+        self.update_calls: list[tuple[str, dict]] = []
         self.deleted: list[str] = []
         self.create_error: Exception | None = None
         self.confirm_error: Exception | None = None
@@ -174,11 +176,13 @@ class FakeAdminApi:
     def update_user_by_id(self, user_id: str, attributes: dict):
         if self.confirm_error:
             raise self.confirm_error
-        self.confirmed.append(user_id)
-        self.confirm_calls.append((user_id, dict(attributes)))
-        for user in self.db.users.values():
-            if str(user["id"]) == user_id:
-                user["email_confirmed_at"] = datetime.now(timezone.utc)
+        self.update_calls.append((user_id, dict(attributes)))
+        if attributes.get("email_confirm"):
+            self.confirmed.append(user_id)
+            self.confirm_calls.append((user_id, dict(attributes)))
+            for user in self.db.users.values():
+                if str(user["id"]) == user_id:
+                    user["email_confirmed_at"] = datetime.now(timezone.utc)
         return SimpleNamespace(user=SimpleNamespace(id=user_id))
 
     def delete_user(self, user_id: str):
@@ -199,10 +203,10 @@ class FakeMailer:
         self.sent: list[dict] = []
         self.error: Exception | None = None
 
-    async def send_code(self, *, email: str, code: str, ttl_seconds: int) -> None:
+    async def send_code(self, *, email: str, code: str, ttl_seconds: int, kind: str = "signup") -> None:
         if self.error:
             raise self.error
-        self.sent.append({"email": email, "code": code, "ttl_seconds": ttl_seconds})
+        self.sent.append({"email": email, "code": code, "ttl_seconds": ttl_seconds, "kind": kind})
 
 
 class FakeSmtpClient:
@@ -266,6 +270,8 @@ def override_auth_dependencies(db: FakeDb, admin: FakeAdmin, mailer: FakeMailer 
     app.dependency_overrides[auth_api.register_rate_limit] = lambda: None
     app.dependency_overrides[auth_api.resend_rate_limit] = lambda: None
     app.dependency_overrides[auth_api.verify_rate_limit] = lambda: None
+    app.dependency_overrides[auth_api.reset_request_rate_limit] = lambda: None
+    app.dependency_overrides[auth_api.reset_confirm_rate_limit] = lambda: None
 
 
 def clear_auth_dependencies() -> None:
@@ -276,6 +282,8 @@ def clear_auth_dependencies() -> None:
         auth_api.register_rate_limit,
         auth_api.resend_rate_limit,
         auth_api.verify_rate_limit,
+        auth_api.reset_request_rate_limit,
+        auth_api.reset_confirm_rate_limit,
     ):
         app.dependency_overrides.pop(dependency, None)
 
@@ -821,6 +829,193 @@ async def test_auth_ip_rate_limit_times_out_closed_in_production(monkeypatch: py
         await auth_api.enforce_auth_ip_limit(request, "register", 3, 600)
     assert error.value.status_code == 503
     assert getattr(error.value, "code", None) == "RATE_LIMIT_UNAVAILABLE"
+
+
+def test_reset_email_content_and_code_binding() -> None:
+    message = build_verification_email(
+        from_email="noreply@example.com",
+        from_name="AISpeak 爱说",
+        to_email="student@example.com",
+        code="778899",
+        ttl_seconds=600,
+        kind=PURPOSE_RESET,
+    )
+    assert "重置密码验证码" in message["Subject"]
+    plain = message.get_body(preferencelist=("plain",)).get_content()
+    html_body = message.get_body(preferencelist=("html",)).get_content()
+    assert "778899" in plain and "778899" in html_body
+    assert "密码不会被修改" in plain
+    settings = make_settings()
+    pepper = code_pepper(settings)
+    user_id = uuid4()
+    digest = hash_verification_code(pepper, user_id, PURPOSE_RESET, "778899")
+    assert code_matches(pepper, user_id, PURPOSE_RESET, "778899", digest)
+    assert not code_matches(pepper, user_id, PURPOSE_SIGNUP, "778899", digest)
+
+
+@pytest.mark.asyncio
+async def test_register_existing_account_reports_verified_flag() -> None:
+    user_id = uuid4()
+    db = FakeDb({"confirmed@example.com": {"id": user_id, "email_confirmed_at": datetime.now(timezone.utc)}})
+    service = make_service(db, FakeAdmin(db), FakeMailer())
+    with pytest.raises(HTTPException) as error:
+        await service.register(email="confirmed@example.com", password="secret123")
+    assert error.value.status_code == 409
+    assert getattr(error.value, "extra", None) == {"email_verified": True}
+
+    db.users["pending@example.com"] = {"id": uuid4(), "email_confirmed_at": None}
+    with pytest.raises(HTTPException) as pending_error:
+        await service.register(email="pending@example.com", password="secret123")
+    assert getattr(pending_error.value, "extra", None) == {"email_verified": False}
+
+
+@pytest.mark.asyncio
+async def test_request_password_reset_sends_reset_code_and_reports_status() -> None:
+    user_id = uuid4()
+    db = FakeDb({"confirmed@example.com": {"id": user_id, "email_confirmed_at": datetime.now(timezone.utc)}})
+    admin = FakeAdmin(db)
+    mailer = FakeMailer()
+    service = make_service(db, admin, mailer)
+    result = await service.request_password_reset(email=" Confirmed@Example.com ")
+    assert result["status"] == "sent"
+    assert result["email"] == "confirmed@example.com"
+    assert result["email_verified"] is True
+    assert result["resend_cooldown_seconds"] == 60
+    assert len(mailer.sent) == 1
+    assert mailer.sent[0]["kind"] == PURPOSE_RESET
+    assert db.codes[0]["purpose"] == PURPOSE_RESET
+    assert code_matches(
+        code_pepper(make_settings()),
+        user_id,
+        PURPOSE_RESET,
+        mailer.sent[0]["code"],
+        db.codes[0]["code_hash"],
+    )
+    with pytest.raises(HTTPException) as cooldown:
+        await service.request_password_reset(email="confirmed@example.com")
+    assert cooldown.value.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_request_password_reset_rejects_unknown_account_and_missing_mailer() -> None:
+    db = FakeDb()
+    service = make_service(db, FakeAdmin(db), FakeMailer())
+    with pytest.raises(HTTPException) as missing:
+        await service.request_password_reset(email="missing@example.com")
+    assert missing.value.status_code == 404
+    assert getattr(missing.value, "code", None) == "ACCOUNT_NOT_FOUND"
+
+    db.users["pending@example.com"] = {"id": uuid4(), "email_confirmed_at": None}
+    no_mailer = make_service(db, FakeAdmin(db), None)
+    with pytest.raises(HTTPException) as unconfigured:
+        await no_mailer.request_password_reset(email="pending@example.com")
+    assert unconfigured.value.status_code == 503
+    assert getattr(unconfigured.value, "code", None) == "EMAIL_NOT_CONFIGURED"
+
+
+@pytest.mark.asyncio
+async def test_reset_password_updates_password_confirms_email_and_consumes_code() -> None:
+    db = FakeDb()
+    admin, mailer = FakeAdmin(db), FakeMailer()
+    service = make_service(db, admin, mailer)
+    await service.register(email="student@example.com", password="original123")
+    reset_result = await service.request_password_reset(email="student@example.com")
+    assert reset_result["email_verified"] is False
+    reset_code = [item for item in mailer.sent if item["kind"] == PURPOSE_RESET][-1]["code"]
+    user_id = next(iter(db.users.values()))["id"]
+    result = await service.reset_password(email="student@example.com", code=reset_code, new_password="new-secret-456")
+    assert result == {"status": "reset", "email": "student@example.com"}
+    assert admin.admin.update_calls[-1] == (str(user_id), {"password": "new-secret-456", "email_confirm": True})
+    assert db.users["student@example.com"]["email_confirmed_at"] is not None
+    assert all(row["consumed_at"] is not None for row in db.codes)
+
+
+@pytest.mark.asyncio
+async def test_reset_codes_and_signup_codes_are_not_interchangeable() -> None:
+    db = FakeDb()
+    admin, mailer = FakeAdmin(db), FakeMailer()
+    service = make_service(db, admin, mailer)
+    await service.register(email="student@example.com", password="original123")
+    signup_code = mailer.sent[0]["code"]
+    with pytest.raises(HTTPException) as wrong_purpose:
+        await service.reset_password(email="student@example.com", code=signup_code, new_password="new-secret-456")
+    assert getattr(wrong_purpose.value, "code", None) == "VERIFICATION_INVALID"
+    assert admin.admin.update_calls == []
+
+    await service.request_password_reset(email="student@example.com")
+    reset_code = mailer.sent[-1]["code"]
+    with pytest.raises(HTTPException) as verify_wrong_purpose:
+        await service.verify(email="student@example.com", code=reset_code)
+    assert getattr(verify_wrong_purpose.value, "code", None) == "VERIFICATION_INVALID"
+    assert admin.admin.confirmed == []
+
+
+@pytest.mark.asyncio
+async def test_reset_password_validates_password_and_attempt_limit() -> None:
+    db = FakeDb({"confirmed@example.com": {"id": uuid4(), "email_confirmed_at": datetime.now(timezone.utc)}})
+    admin, mailer = FakeAdmin(db), FakeMailer()
+    service = make_service(db, admin, mailer)
+    await service.request_password_reset(email="confirmed@example.com")
+    code = mailer.sent[0]["code"]
+    with pytest.raises(HTTPException) as too_long:
+        await service.reset_password(email="confirmed@example.com", code=code, new_password="密" * 25)
+    assert getattr(too_long.value, "code", None) == "WEAK_PASSWORD"
+    with pytest.raises(HTTPException) as short:
+        await service.reset_password(email="confirmed@example.com", code=code, new_password="123")
+    assert getattr(short.value, "code", None) == "WEAK_PASSWORD"
+
+    wrong = "000000" if code != "000000" else "111111"
+    for attempt in range(1, 5):
+        with pytest.raises(HTTPException) as error:
+            await service.reset_password(email="confirmed@example.com", code=wrong, new_password="new-secret-456")
+        assert error.value.status_code == 400
+        assert f"还可尝试 {5 - attempt} 次" in error.value.detail
+    with pytest.raises(HTTPException) as locked:
+        await service.reset_password(email="confirmed@example.com", code=wrong, new_password="new-secret-456")
+    assert getattr(locked.value, "code", None) == "VERIFICATION_TOO_MANY_ATTEMPTS"
+    assert admin.admin.update_calls == []
+
+
+def test_password_reset_routes_and_account_exists_metadata() -> None:
+    db = FakeDb()
+    admin, mailer = FakeAdmin(db), FakeMailer()
+    override_auth_dependencies(db, admin, mailer)
+    client = TestClient(app)
+    try:
+        created = client.post("/api/v1/auth/register", json={"email": "student@example.com", "password": "original123"})
+        assert created.status_code == 202
+        signup_code = mailer.sent[0]["code"]
+
+        duplicate = client.post("/api/v1/auth/register", json={"email": "student@example.com", "password": "original123"})
+        assert duplicate.status_code == 409
+        assert duplicate.json()["code"] == "ACCOUNT_EXISTS"
+        assert duplicate.json()["email_verified"] is False
+
+        unknown = client.post("/api/v1/auth/password-reset/request", json={"email": "missing@example.com"})
+        assert unknown.status_code == 404
+        assert unknown.json()["code"] == "ACCOUNT_NOT_FOUND"
+
+        requested = client.post("/api/v1/auth/password-reset/request", json={"email": "student@example.com"})
+        assert requested.status_code == 202
+        assert requested.json()["email_verified"] is False
+        assert requested.json()["resend_cooldown_seconds"] == 60
+        reset_code = mailer.sent[-1]["code"]
+        assert mailer.sent[-1]["kind"] == PURPOSE_RESET
+
+        wrong = client.post("/api/v1/auth/password-reset/confirm", json={"email": "student@example.com", "code": signup_code, "new_password": "new-secret-456"})
+        assert wrong.status_code == 400
+        assert wrong.json()["code"] == "VERIFICATION_INVALID"
+
+        reset = client.post("/api/v1/auth/password-reset/confirm", json={"email": "student@example.com", "code": reset_code, "new_password": "new-secret-456"})
+        assert reset.status_code == 200
+        assert reset.json() == {"status": "reset", "email": "student@example.com"}
+        assert admin.admin.update_calls[-1][1] == {"password": "new-secret-456", "email_confirm": True}
+
+        duplicate_after = client.post("/api/v1/auth/register", json={"email": "student@example.com", "password": "original123"})
+        assert duplicate_after.status_code == 409
+        assert duplicate_after.json()["email_verified"] is True
+    finally:
+        clear_auth_dependencies()
 
 
 def test_production_smtp_must_use_tls() -> None:
