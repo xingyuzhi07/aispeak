@@ -1128,3 +1128,36 @@ def test_auth_routes_return_problem_codes_without_leaking_secrets() -> None:
         assert extra.json()["code"] == "VALIDATION_ERROR"
     finally:
         clear_auth_dependencies()
+
+
+@pytest.mark.asyncio
+async def test_smtp_delivery_releases_database_connection() -> None:
+    db = FakeDb()
+    admin = FakeAdmin(db)
+    state = {"connected": True, "released_during_send": False, "acquired_after": False}
+
+    class ReleasableDb(FakeDb):
+        async def release(self):
+            state["connected"] = False
+
+        async def acquire(self):
+            if state["connected"] is False and state.get("sent"):
+                state["acquired_after"] = True
+            state["connected"] = True
+
+    releasable = ReleasableDb({"pending@example.com": {"id": uuid4(), "email_confirmed_at": None}})
+    admin = FakeAdmin(releasable)
+
+    class InspectingMailer(FakeMailer):
+        async def send_code(self, **kwargs):
+            state["released_during_send"] = state["connected"] is False
+            state["sent"] = True
+            await super().send_code(**kwargs)
+
+    mailer = InspectingMailer()
+    service = EmailVerificationService(db=releasable, admin=admin, mailer=mailer, settings=make_settings())
+    await service.resend(email="pending@example.com")
+    assert state["released_during_send"] is True
+    assert state["connected"] is True
+    assert state["acquired_after"] is True
+    assert len(mailer.sent) == 1

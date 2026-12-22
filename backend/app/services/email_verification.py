@@ -186,6 +186,16 @@ class EmailVerificationService:
         self.max_attempts = settings.email_code_max_attempts
         self.hourly_limit = settings.email_code_hourly_limit
 
+    async def _release_db(self) -> None:
+        release = getattr(self.db, "release", None)
+        if callable(release):
+            await release()
+
+    async def _acquire_db(self) -> None:
+        acquire = getattr(self.db, "acquire", None)
+        if callable(acquire):
+            await acquire()
+
     async def _existing_user(self, email: str) -> dict[str, Any] | None:
         row = await self.db.fetchrow(
             "select id, email_confirmed_at from auth.users where lower(email)=$1 and deleted_at is null order by created_at asc limit 1",
@@ -283,10 +293,12 @@ class EmailVerificationService:
             await self._cleanup_failed_registration(user_id, -1)
             raise api_problem(503, "REGISTRATION_UNAVAILABLE", "注册服务暂时不可用，请稍后重试。") from None
 
+        await self._release_db()
         try:
             await mailer.send_code(email=normalized, code=code, ttl_seconds=self.ttl_seconds, kind=PURPOSE_SIGNUP)
         except Exception as exc:
             logger.warning("Verification email delivery failed: type=%s", type(exc).__name__)
+            await self._acquire_db()
             await self._cleanup_failed_registration(user_id, code_row_id)
             raise self._delivery_problem() from None
 
@@ -335,16 +347,19 @@ class EmailVerificationService:
                 expires_at,
             )
 
+        await self._release_db()
         try:
             await mailer.send_code(email=email, code=code, ttl_seconds=self.ttl_seconds, kind=kind)
         except Exception as exc:
             logger.warning("Verification email delivery failed: type=%s", type(exc).__name__)
+            await self._acquire_db()
             try:
                 await self.db.execute("delete from public.email_verification_codes where id=$1", code_row_id)
             except Exception as cleanup_exc:
                 logger.warning("Failed to remove unsent verification code: type=%s", type(cleanup_exc).__name__)
             raise self._delivery_problem() from None
 
+        await self._acquire_db()
         await self.db.execute(
             "update public.email_verification_codes set consumed_at=now() where user_id=$1 and purpose=$2 and consumed_at is null and id<>$3",
             user_id,

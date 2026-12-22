@@ -55,12 +55,50 @@ class PasswordResetConfirmRequest(BaseModel):
     new_password: str = Field(min_length=6, max_length=72)
 
 
-async def get_auth_db() -> AsyncIterator[asyncpg.Connection]:
-    connection = await asyncpg.connect(get_settings().database_url)
+class AuthDb:
+    """Lazy auth database handle that can release its connection during slow SMTP I/O."""
+
+    def __init__(self) -> None:
+        self._connection: asyncpg.Connection | None = None
+
+    async def acquire(self) -> asyncpg.Connection:
+        if self._connection is None:
+            self._connection = await asyncpg.connect(get_settings().database_url)
+        return self._connection
+
+    async def release(self) -> None:
+        connection, self._connection = self._connection, None
+        if connection is not None:
+            await connection.close()
+
+    async def close(self) -> None:
+        await self.release()
+
+    async def fetchrow(self, query: str, *args):
+        return await (await self.acquire()).fetchrow(query, *args)
+
+    async def fetchval(self, query: str, *args):
+        return await (await self.acquire()).fetchval(query, *args)
+
+    async def fetch(self, query: str, *args):
+        return await (await self.acquire()).fetch(query, *args)
+
+    async def execute(self, query: str, *args):
+        return await (await self.acquire()).execute(query, *args)
+
+    def transaction(self):
+        connection = self._connection
+        if connection is None:
+            raise RuntimeError("AuthDb connection is not acquired")
+        return connection.transaction()
+
+
+async def get_auth_db() -> AsyncIterator[AuthDb]:
+    db = AuthDb()
     try:
-        yield connection
+        yield db
     finally:
-        await connection.close()
+        await db.close()
 
 
 def get_auth_admin() -> Any:
@@ -72,7 +110,7 @@ def get_verification_mailer() -> VerificationMailer | None:
 
 
 def service(
-    db: asyncpg.Connection = Depends(get_auth_db),
+    db: AuthDb = Depends(get_auth_db),
     admin: Any = Depends(get_auth_admin),
     mailer: VerificationMailer | None = Depends(get_verification_mailer),
 ) -> EmailVerificationService:

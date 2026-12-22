@@ -11,6 +11,7 @@ from app.integrations.deepseek import DeepSeekAnalyzer, RetryableUpstreamError
 from app.services.audio import inspect_audio
 from app.services.rag import EmbeddingClient, RagService, build_retrieval_query
 from app.services.scoring import ielts_practice_estimate, objective_metrics, validate_candidate
+from app.services.quotas import analysis_daily_limit_reached, daily_analysis_usage
 from app.services.transcription import FasterWhisperAsrAdapter
 from app.services.analytics import anonymous_key, record_event
 
@@ -80,6 +81,10 @@ async def analyze_session(ctx, session_id: str) -> None:
                     metrics_items.append(metrics)
                     await db.execute("update public.responses set transcript=$1,transcript_source=$2,metrics=$3::jsonb,status='transcribed' where id=$4", transcript, "moss" if response["transcript"] else "faster_whisper", json.dumps(metrics), response["id"])
                     await db.execute("update public.recordings set duration_ms=$1 where id=$2", quality.duration_ms, recording["id"])
+                if analysis_daily_limit_reached(await daily_analysis_usage(db)):
+                    await db.execute("update public.practice_sessions set status='failed',failure_code='daily_budget_exceeded',updated_at=now() where id=$1", session_id)
+                    await db.execute("update public.analysis_jobs set status='dead',last_error_code='daily_budget_exceeded',updated_at=now() where id=$1", job["id"])
+                    return
                 final_transcript = "\n".join(transcripts)
                 total_duration = sum(item["duration_ms"] for item in metrics_items)
                 metrics = objective_metrics(total_duration, final_transcript)
@@ -173,9 +178,45 @@ async def cleanup_expired_recordings(ctx, only_recording_id: str | None = None) 
     finally:
         await db.close()
 
+async def cleanup_verification_data(ctx) -> None:
+    settings = get_settings()
+    db = await asyncpg.connect(settings.database_url)
+    try:
+        await db.execute(
+            "delete from public.email_verification_codes where expires_at < now() - interval '1 day' or consumed_at < now() - interval '1 day'"
+        )
+        days = int(settings.unverified_account_cleanup_days or 0)
+        if days <= 0:
+            return
+        rows = await db.fetch(
+            """select u.id from auth.users u
+               where u.email_confirmed_at is null
+                 and u.deleted_at is null
+                 and u.created_at < now() - make_interval(days => $1)
+                 and not exists (select 1 from public.practice_sessions s where s.user_id = u.id)
+                 and not exists (
+                   select 1 from public.email_verification_codes c
+                   where c.user_id = u.id and c.created_at > now() - interval '1 day'
+                 )
+               order by u.created_at asc
+               limit 25""",
+            days,
+        )
+        admin = ctx.get("admin")
+        if admin is None:
+            return
+        for row in rows:
+            try:
+                await asyncio.to_thread(admin.auth.admin.delete_user, str(row["id"]))
+            except Exception as exc:
+                print(f"Unverified account cleanup deferred: {type(exc).__name__}")
+    finally:
+        await db.close()
+
 async def startup(ctx) -> None:
     settings = get_settings()
-    ctx["storage"] = get_admin_supabase().storage
+    ctx["admin"] = get_admin_supabase()
+    ctx["storage"] = ctx["admin"].storage
     ctx["transcripts"] = FasterWhisperAsrAdapter(settings.whisper_model_path)
     ctx["deepseek"] = DeepSeekAnalyzer(settings.deepseek_api_key, settings.deepseek_base_url, settings.deepseek_model)
     ctx["rag"] = RagService(None, EmbeddingClient(settings.embedding_api_key, settings.embedding_base_url, settings.embedding_model, settings.embedding_dim))
@@ -188,7 +229,7 @@ async def shutdown(ctx) -> None:
 
 class WorkerSettings:
     functions = [analyze_session]
-    cron_jobs = [cron(reconcile_queued_jobs, second={0, 30}), cron(cleanup_expired_recordings, hour=3, minute=17)]
+    cron_jobs = [cron(reconcile_queued_jobs, second={0, 30}), cron(cleanup_expired_recordings, hour=3, minute=17), cron(cleanup_verification_data, minute=7)]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

@@ -576,3 +576,12 @@
 - 后端：`core/realtime_tickets.py` active 锁改为 `session_id:lease`；同会话重签 ticket 不再 429，`consume_ticket` 消费时替换 lease；`release_active/refresh_active` 按 lease 比较，旧连接不会删除新连接锁；未消费的重连 ticket 不替换在线 lease。`api/v1/realtime.py` 关闭流程先按 lease 释放锁再 drain，异常关闭仅记录类型。`integrations/moss_live.py`：上游 `ping_interval=20`、`ping_timeout=30`、`close_timeout=5`；新增 `MOSS_VOICE_NAME`（默认 `6c3152b1-1d4f-4e49-ade3-09f447712fec` 女声“暖暖”，与前端女性 Emma 形象一致），`session.updated` 后发送 `change_voice`，等待 `voice_changed` 最多 3 秒，拒绝或超时仅告警不中断会话。
 - 前端：`audio/realtime.ts` 重连提示改为“语音连接中断，正在恢复 i/3”，最终降级“语音实时连接暂时不可用，已重连 3 次并切换为录音后上传分析。”；`REALTIME_UNAVAILABLE`/503/429 直接降级“实时语音暂不可用，已切换录音后上传分析。”；新增 429 降级单测。`backend/.env.example` 增加 `MOSS_VOICE_NAME`。
 - 验证：后端 `uv run pytest -q` **127 passed**（新增同会话 lease 替换、旧 lease 不释放新锁、未消费重连 ticket 不夺锁、429 降级等测试）；前端 `npm run test` **100 passed**。真实 MOSS 会话需付费额度，本轮未实测；RealtimeReconnect 的 3 次上限与降级策略未变。
+
+
+## v2.61：公开部署前硬化（2026-12-22）
+
+- 按此前 `docs/progress.md` / `docs/deploy.md` 记录的公开部署前待办执行：
+  1. SMTP 发信期间释放数据库连接：`api/v1/auth.py` 用可释放的 `AuthDb` 取代请求级长连接（`acquire/release/close` + 查询代理）；`services/email_verification.py` 在 `register` 与 `_issue_code` 发送邮件前 `release()`，异常清理/发送后更新前 `acquire()`；`FakeDb` 测试无这些方法时保持兼容。
+  2. 过期验证码与未验证账号清理：worker 新增 `cleanup_verification_data` 每小时 cron（`minute=7`），删除过期或消费超过 1 天的验证码；`UNVERIFIED_ACCOUNT_CLEANUP_DAYS`（默认 7 天，0 关闭）清理超期未确认、无练习会话、近 1 天无新发码的账号（单次 25 个，Supabase Admin，失败只记录异常类型）；`startup` 保存 `ctx["admin"]`。未对真实数据库执行清理。
+  3. 每日成本硬停止：`services/quotas.py` 增加 `daily_analysis_usage`/`daily_realtime_usage_ms` 与上限判断；`DAILY_ANALYSIS_LIMIT`（默认 100 次/日）在创建会话与 worker 调用 DeepSeek 前检查，超限返回 429 或标记 `failed/daily_budget_exceeded`；`DAILY_REALTIME_MS_LIMIT`（默认 3,600,000 ms/日）在 realtime ticket 前检查返回 429；0 表示关闭；`AnalysisView` 增加 `daily_budget_exceeded` 文案。真实货币预算/告警联系人仍待用户提供。
+- 验证：后端 `uv run pytest -q` **131 passed**（新增 SMTP 释放连接、清理任务、每日硬停止 3 项）；前端 `npm run test` **100 passed**、`npm run build` 通过。未调用付费模型、未删除真实数据。

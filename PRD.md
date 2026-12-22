@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.60
+**版本**：v2.61
 **日期**：2026-12-22
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.61 变更记录（2026-12-22）**：完成公开部署前的真实用户硬化：① 认证发信期间释放数据库连接（`AuthDb` 惰性连接/释放，`register` 与 `_issue_code` 在 SMTP 发送前 `release()`、发送后失败清理/更新前 `acquire()`），避免慢 SMTP 长时间占用连接；② worker 新增每小时 `cleanup_verification_data`：清理过期/已消费超过 1 天的 `email_verification_codes`，并按 `UNVERIFIED_ACCOUNT_CLEANUP_DAYS`（默认 7 天，0 关闭）删除无练习记录、超期未确认且近 1 天无新发码的未验证账号（单次最多 25 个，Supabase Admin 删除，失败记录类型不打印邮箱/ID）；③ 每日全局成本硬停止：`DAILY_ANALYSIS_LIMIT`（默认 100 次/日）在创建会话与 worker 调用 DeepSeek 前检查，`DAILY_REALTIME_MS_LIMIT`（默认 3,600,000 ms/日）在签发实时 ticket 前检查，超限返回 429 或把会话标记 `failed/daily_budget_exceeded`（前端文案“今日分析额度已用完，请明天再试。”），0 表示关闭；④ 补充对应单元测试。后端 pytest 128→131 项通过。
+>
 > **v2.60 变更记录（2026-12-22）**：定位并修复实时连接频繁中断的真实代码原因：同会话重连 ticket 与旧连接 `realtime_active` 并发锁冲突返回 429，且旧连接关闭时要等 10 秒事件队列 drain 后才释放锁，前端 0.5/1/1.5 秒三次重连全部撞 429 后降级。改为 active 锁值 `session_id:lease`：同会话可签发新 lease 的重连 ticket，消费时原子替换 lease；旧连接只能按自身 lease 比较后释放/续期，未消费的重连 ticket 不会夺走在线连接锁；不同会话仍 429；关闭流程先按 lease 释放再 drain，异常关闭记录类型不泄露内容。MOSS 上游握手 `ping_timeout` 20→30 秒、`close_timeout=5`；新增 `MOSS_VOICE_NAME`（默认文档女声“暖暖”UUID，与前端女性考官形象一致），`session.updated` 后发送 `change_voice` 并容忍回执超时/拒绝，不因换声失败中断会话；前端重连提示改为“语音连接中断，正在恢复 i/3”“语音实时暂不可用，已切换录音后上传分析”，429 立即降级不再空刷。后端 pytest 128 项、前端 Vitest 100 项通过。
 >
 > **v2.59 变更记录（2026-12-22）**：面向真实用户界面收敛：隐藏桌面侧栏改为悬浮按钮（悬停展开、点击固定、Esc/路由切换收起），移除顶栏“Supabase 已连接/真实服务/本地演示”等开发状态、重复中英文标题与“AISpeak爱说 /”面包屑；练习页改为动态极光+深层考官背景与玻璃卡片，上传页只保留“正在安全提交”与加载指示；报告页移除报告编号、时间戳与冗余版本块，反馈区与个人中心精简“本机/演示”说明并保留反馈入口；登录页左侧信息减负；官网去除重复英文小标题并重排信息密度。虚拟考官由程序化卡通人物替换为 AI 生成的写实风外国人像（女性 Emma / 男性 Daniel，图片为项目内联 WebP，不涉及真实人物肖像），背后保留 Three.js 粒子环境层；后端 MOSS 固定女声考官音色以与默认女性形象一致。删除 `AvatarScene.vue`。前端 Vitest 100 项、`npm run build` 通过；Playwright 认证 9 项、离线/演示回归 23 项、final-ui 5 项与 history 1 项通过。
@@ -2234,7 +2236,7 @@ OpenTelemetry trace 贯穿 `request_id → session_id → job_id → upstream_ca
 - job 等待 / 执行时间、重试率、dead-letter、报告失败率；
 - Storage 容量与到期删除失败、每用户 / 每日预算使用率。
 
-缓存只用于静态 rubric、检索结果和预录题目音频；不跨用户缓存个人评分。DeepSeek prompt 将稳定 rubric 放前、动态转写放后，以利缓存，但不得假设一定有缓存命中。每日成本达到阈值时限流或停止非必要免费实时功能，并告警。
+缓存只用于静态 rubric、检索结果和预录题目音频；不跨用户缓存个人评分。DeepSeek prompt 将稳定 rubric 放前、动态转写放后，以利缓存，但不得假设一定有缓存命中。每日成本达到阈值时限流或停止非必要免费实时功能，并告警：v2.61 已实现单位口径的全局每日硬停止 `DAILY_ANALYSIS_LIMIT` 与 `DAILY_REALTIME_MS_LIMIT`（按 `usage_events` 当日计数/毫秒汇总，0 关闭；超限返回 429，worker 侧把会话标记 `failed/daily_budget_exceeded` 并阻止 DeepSeek 调用），真实货币单价/账单与告警联系人仍待运营确认。
 
 成本脚本按 session 输出真实 DeepSeek 输入/输出 token、MOSS 毫秒和其他 usage；只有 provider/event/unit 的单价、币种、来源与确认人均填写时才计算组成成本，未确认时不输出金额或毛利。校准指标只接受两名评分者、人工仲裁与模型估计齐全的样本；每考试至少 200 份且至少两名评分者才可进入 §6.7 判定，空样本和人数不足只能用于调试。`docker_preflight.py` 静态校验 Dockerfile、Compose、`.dockerignore`、变量名与 lockfile，不把静态检查冒充镜像构建。
 
@@ -2252,6 +2254,10 @@ OpenTelemetry trace 贯穿 `request_id → session_id → job_id → upstream_ca
 | `EMBEDDING_API_KEY` / `EMBEDDING_BASE_URL` | worker / ingestion | 独立 Embedding 服务 |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | worker / ingestion | 默认 BGE-M3 / 1024 |
 | `CORS_ORIGINS` / `ENVIRONMENT` | API | 环境隔离 |
+| `TRUST_PROXY_HEADERS` | API | 位于可信反向代理后设为 `true` 以按真实客户端 IP 限流；直连公网保持 `false` |
+| `MOSS_VOICE_NAME` | API | 考官音色 UUID（默认女声“暖暖”，留空用 MOSS 默认音色） |
+| `DAILY_ANALYSIS_LIMIT` / `DAILY_REALTIME_MS_LIMIT` | API / worker | 每日全局成本硬停止的单位上限；0 表示关闭 |
+| `UNVERIFIED_ACCOUNT_CLEANUP_DAYS` | worker | 未验证账号自动清理天数（默认 7，0 关闭） |
 | `SENTRY_DSN` / `OTEL_EXPORTER_OTLP_ENDPOINT` | 后端 | 可选监控 |
 
 不再默认需要 `SUPABASE_JWT_SECRET`。所有依赖锁文件提交；开发、预发、生产使用独立 Supabase 项目与独立模型预算。
@@ -2482,3 +2488,4 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.58 | 2026-12-21 | 修复/体验/安全 | 练习阶段网络报错与麦克风重复授权：Redis 未运行时 `POST /sessions` 与上传授权限流直接 500 → 统一 1.5 秒探测（开发告警放行、生产 503 `RATE_LIMIT_UNAVAILABLE`），数据库连接移至限流后；分析入队 3 秒上限、失败保留 queued job 并仍返回 202 由 reconciler 补偿；`realtime-ticket` 返回 503 `REALTIME_UNAVAILABLE`、前端立即降级；JWKS 拉取 4 秒超时+一次重试，失败可重试 503 `AUTH_VERIFICATION_UNAVAILABLE`（原 30 秒超时后 500）；首次设备检测通过按账号记住（`aispeak-device-readiness-v1`），后续题目跳过重复检测/授权，检测页可重新检测，权限拒绝/离线/能力或格式变化/麦克风失败自动失效；练习录音与实时采集复用同一音频流，麦克风失败中文化并提供“重新检测设备” | `backend/app/core/{rate_limit,jobs,security}.py`、`backend/app/api/v1/{sessions,uploads,realtime,reports}.py`、`backend/tests/{test_rate_limit,test_practice,test_reports,test_security,test_practice_resilience}.py`、`frontend/src/lib/deviceReadiness.ts`、`frontend/src/audio/{startCapture,realtime}.ts`、`frontend/src/views/{DeviceCheckView,QuestionsView,PracticeView}.vue`、`frontend/src/components/FavoriteCollection.vue`、`frontend/src/tests/{deviceReadiness,capture,realtime}.test.ts`、`frontend/e2e/device-guard.spec.ts`、`README.md`、`docs/{api-contract,deploy,security-checklist,progress}.md`、`PRD.md` | 后端 pytest **123 passed**；前端 Vitest **99 passed**；`npm run build` 通过（1,316.63 kB / gzip 359.31 kB）；Playwright `auth-ux` 9、`batch2` 12、`device-guard` 2、`final-ui` 5、`history` 1 共 **29 passed**；真实 Supabase + Redis 7 + arq worker 冒烟：临时账号登录 200→创建会话 201（4 子题 guided）→上传凭证 201→取消 200→临时账号删除，清理后 `auth.users=5`、`sessions=79` 与测试前一致；`security_scan.py` 与 `verify_rls.py`（16 表）通过 |
 | v2.59 | 2026-12-22 | 功能/体验 | 真实用户界面收敛与考官形象升级：悬浮可展开侧栏、去技术文案/重复中英文标题/时间戳、练习动态极光背景与“正在安全提交”极简上传态、官网/登录/个人中心/报告/历史精简；写实 AI 考官肖像（性别匹配 MOSS 女声）+ Three.js 粒子层替换卡通 `AvatarScene` | `frontend/src/components/{AppShell,ExaminerAvatar,AvatarDialog,FavoriteCollection,FeedbackItem,PracticeHeatmap}.vue`、`frontend/src/views/{LandingView,LoginView,QuestionsView,DeviceCheckView,PracticeView,AnalysisView,ReportView,HistoryView,ProfileView}.vue`、`frontend/src/assets/examiners/*.webp`、`frontend/src/App.vue`、`frontend/index.html`、`frontend/e2e/*.spec.ts`、`PRD.md`、`docs/progress.md` | 前端 Vitest 100 项、`npm run build`（1.38 MB / gzip 413 kB）、Playwright 认证 9、离线/演示 23、final-ui 5、history 1 通过；真实 MOSS 音色未调用付费会话验证 |
 | v2.60 | 2026-12-22 | 修复/实时 | 修复同会话重连撞 active 并发锁 429 的根因：lease 化 active 锁、同会话重连可替换 lease、未消费 ticket 不夺锁、旧连接 cannot 删除新锁；关闭流程先释放再 drain；MOSS ping/close 超时调整并固定女声 `change_voice`；前端 429 立即降级与更友好重连文案 | `backend/app/core/realtime_tickets.py`、`backend/app/api/v1/realtime.py`、`backend/app/integrations/moss_live.py`、`backend/app/core/config.py`、`backend/.env.example`、`backend/tests/test_realtime_tickets.py`、`frontend/src/audio/realtime.ts`、`frontend/src/tests/realtime.test.ts`、`docs/api-contract.md`、`PRD.md`、`docs/progress.md` | 后端 pytest 127→128 项、前端 Vitest 100 项；单元测试覆盖同会话重连替换 lease、旧 lease 释放无效、未消费 ticket 不夺锁、429 立即降级；真实 MOSS 会话额度未获新授权，本轮未做付费实测 |
+| v2.61 | 2026-12-22 | 安全/部署前硬化 | 认证 SMTP 发送期间释放数据库连接；worker 每小时清理过期验证码并按可配置天数清理超期未验证账号；新增每日全局分析次数/实时毫秒硬停止与 429/失败码闭环 | `backend/app/api/v1/auth.py`、`backend/app/services/email_verification.py`、`backend/app/workers/analysis.py`、`backend/app/services/quotas.py`、`backend/app/core/config.py`、`backend/.env.example`、`backend/tests/{test_email_verification,test_practice,test_quotas}.py`、`frontend/src/views/AnalysisView.vue`、`docs/{deploy,security-checklist,progress}.md`、`PRD.md` | 后端 pytest 131 项通过（新增 SMTP 释放连接、清理任务、每日硬停止测试）；前端 Vitest 100 项与构建通过；未删除现有真实数据 |

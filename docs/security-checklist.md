@@ -63,3 +63,11 @@
 - 鉴权上游降级：JWKS HTTP 超时 4 秒、单步 5 秒、最多两次尝试；连接失败/超时/畸形 JWKS 负载返回 503 `AUTH_VERIFICATION_UNAVAILABLE`，无效令牌/未知 kid 返回 401；日志只含异常类型，不含 token、Authorization 或 JWKS 内容；签名密钥进程内缓存；测试覆盖重试恢复、两次失败 503、畸形 JWKS 负载 503、挂起请求快速超时。
 - 设备授权记忆：`aispeak-device-readiness-v1` 只保存 `passedAt`、`peakDb`、`mimeType`，按规范化邮箱隔离，不保存音频、转写、凭据或会话；存储损坏/非法记录被忽略；权限 `denied`、离线、安全上下文/`getUserMedia`/`MediaRecorder` 能力变化、录音 MIME 变化或练习麦克风失败时记忆失效。首次授权仍由用户点击“开始检测”触发浏览器弹窗；不会自动请求权限，不在页面停留时保留麦克风轨道；`startCapture` 复用练习录音流时不停止调用方轨道，自带流时负责停止；日志与 UI 不展示原始浏览器错误中的潜在敏感信息。
 - 验证：后端 pytest **123 passed**；前端 Vitest **99 passed**；`npm run build` 通过（1,316.63 kB / gzip 359.31 kB）；Playwright `auth-ux` 9、`batch2` 12、`device-guard` 2、`final-ui` 5、`history` 1 共 **29 passed**；真实 Redis 不可用端口的客户端实测 1.5 秒降级放行/生产 503 且关闭连接不阻塞；真实 Supabase + Redis 7 + arq worker 冒烟创建会话 201（4 子题 guided）、上传凭证 201、取消 200，临时账号与业务行清理后 `auth.users=5`、`sessions=79` 与测试前一致；`scripts/security_scan.py` 通过；`scripts/verify_rls.py` 16 表通过。
+
+
+## 2026-12-22 部署前硬化补充证据（v2.61）
+
+- 认证 SMTP 连接释放：`AuthDb` 惰性连接并在 `register`、`_issue_code` 调用 SMTP 前 `release()`，发送失败清理或发送成功后更新验证码前 `acquire()`；`test_smtp_delivery_releases_database_connection` 断言发信时数据库连接处于已释放状态且随后恢复，错误路径不跳过恢复。
+- 验证码/未验证账号清理：worker 新增每小时 cron `cleanup_verification_data`，删除过期或已消费超过 1 天的 `email_verification_codes`；`UNVERIFIED_ACCOUNT_CLEANUP_DAYS`（默认 7，0 关闭）仅处理 `email_confirmed_at IS NULL`、无 `practice_sessions`、近 1 天无新发码且超期的账号，单次最多 25 个，经 Supabase Admin 删除，失败只输出异常类型；`test_verification_cleanup_expires_codes_and_unverified_accounts` 覆盖查询参数与删除调用。本轮未在真实库执行清理。
+- 每日成本硬停止：`DAILY_ANALYSIS_LIMIT`（默认 100/日）在创建会话和 worker 调用 DeepSeek 前检查，超限 API 返回 429、worker 标记 `failed/daily_budget_exceeded` 且不调用模型；`DAILY_REALTIME_MS_LIMIT`（默认 3,600,000 ms/日）在 realtime ticket 前检查并返回 429；`test_daily_hard_stop_blocks_new_analysis_and_realtime` 覆盖边界，0 表示关闭；真实货币单价、账单与告警联系人仍待运营提供。
+- 实时重连：`realtime_active` 锁改为 `session_id:lease`，同会话重连可换 lease，旧连接不能释放新锁；上游 ping/close 超时放宽；`MOSS_VOICE_NAME` 固定女声考官音色（失败仅告警不中断）。相关单测见 `test_realtime_tickets.py` 与 `test_realtime_contract.py`。

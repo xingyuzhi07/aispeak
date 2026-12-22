@@ -128,3 +128,43 @@ async def test_enqueue_analysis_job_uses_attempt_scoped_job_id() -> None:
     arq = FakeArq()
     assert await enqueue_analysis_job(arq, "session-1", "job-1", 2) is True
     assert arq.calls == [(("analyze_session", "session-1"), {"_job_id": "job-1:attempt:3"})]
+
+
+@pytest.mark.asyncio
+async def test_verification_cleanup_expires_codes_and_unverified_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from app.workers.analysis import cleanup_verification_data
+
+    class FakeDb:
+        def __init__(self):
+            self.executed = []
+            self.fetched = []
+
+        async def execute(self, query, *args):
+            self.executed.append(query)
+
+        async def fetch(self, query, *args):
+            self.fetched.append((query, args))
+            return [{"id": "old-user-1"}]
+
+        async def close(self):
+            return None
+
+    db = FakeDb()
+    deleted = []
+
+    class AdminApi:
+        def delete_user(self, user_id):
+            deleted.append(user_id)
+
+    admin = SimpleNamespace(auth=SimpleNamespace(admin=AdminApi()))
+
+    async def fake_connect(_url):
+        return db
+
+    monkeypatch.setattr("app.workers.analysis.asyncpg.connect", fake_connect)
+    monkeypatch.setattr("app.workers.analysis.asyncio.to_thread", lambda fn, *args: asyncio.sleep(0, result=fn(*args)))
+    await cleanup_verification_data({"admin": admin})
+    assert any("delete from public.email_verification_codes" in query for query in db.executed)
+    assert len(db.fetched) == 1 and db.fetched[0][1] == (7,)
+    assert deleted == ["old-user-1"]
