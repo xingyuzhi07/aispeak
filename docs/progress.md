@@ -596,3 +596,11 @@
 - 验证：公网前端 200、公网 `/api/v1/health/ready` 200（database/redis ready）、API CORS 返回前端 Origin；公网 Playwright（真实 HTTPS，`isSecureContext=true`）使用一次性测试凭据完成真实账号登录→`/api/v1/me/quota` 200→真实题库 10 套（修正 `titleZh` 重复后卡片无重复话题）→题目弹窗→`检查设备并开始`→设备检测全部通过，全程 `pageerror=[]`；真实登录后侧栏、个人中心与额度渲染正常。未启动 MOSS/DeepSeek 付费调用，未创建练习会话，未删除真实数据。
 - 附带修复：`api/questions.ts` 远端题目不再把英文 `topic` 当作中文副标题重复显示；`QuestionCard`/`QuestionsView`/`DeviceCheckView` 对空白副标题隐藏；`.gitignore` 忽略 `.vscode/`；提交 `8fc91b4`。
 - 遗留/限制：Tunnelmole 免费隧道可能约 1 小时到期、域名变化后需重新构建前端并更新 CORS；本机需保持开机在线；这不是永久生产托管（无云平台账号/凭据，未创建/绑定任何托管服务）。永久上线需用户提供托管平台账号（前端静态托管 + 支持 WebSocket 的后端/worker + 托管 Redis）或服务器，按 `docs/deploy.md` 配置自有域名与 HTTPS；真实物理麦克风/移动端/真实 MOSS 付费链路/200 份校准等既有未验收项保持未验收。未执行 git push。
+
+
+## v2.63：GitHub 推送与路演临时预览一键重启（2026-12-22）
+
+- 登录页：移除左侧与顶部 BrandLogo 重复的“AISpeak 爱说”大标题，保留标语与品牌图标（提交 `19c078c`）。
+- GitHub：按用户明确指令创建私有仓库 `https://github.com/xingyuzhi07/aispeak` 并推送 `main`（`origin` 已设置）；推送前 `git ls-files` 确认无 `.env`、`node_modules`、`dist/`、`test-results`、音频，`scripts/security_scan.py` 通过；未改为公开仓库。用户 Vercel 登录选择 GitHub 时收不到验证码，Vercel 部署暂缓，未创建任何托管服务。
+- 临时预览一键脚本：项目外 `C:\Users\45441\Desktop\aispeak-live\start_preview.py`（后端 venv Python 运行）依次清理旧预览进程（4173/8000/worker/tunnelmole）→确认 WSL Redis 7→启动静态服务 4173→创建前端 Tunnelmole 隧道→生成带当前前端域名的 `run_api.py`/`run_worker.py` 并以生产模式启动 FastAPI/arq worker→创建 API Tunnelmole 隧道→以新 API 地址 `VITE_API_URL` 重建前端→验收本地/公网前端、公网 `health/ready` 与 CORS。调试中修正：PowerShell 子进程调用改为不占用父管道（`stdout/stderr=DEVNULL`），`npm run build` 输出按 UTF-8 容错解码。
+- 实测：脚本运行输出 `PREVIEW_READY`，新地址前端 `https://pbf9jt-ip-39-170-26-199.tunnelmole.net`、API `https://jyjvrm-ip-39-170-26-199.tunnelmole.net`；公网 Playwright 真实账号登录→`/api/v1/questions` 10 套加载成功、`isSecureContext=true`、`pageerror=[]`；worker 日志显示 reconciler cron 正常运行。URL 与重启步骤记录在 `urls.json` 与本地助手记忆，路演时用户发送约定暗号即可重新开启。
