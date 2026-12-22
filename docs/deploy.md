@@ -54,3 +54,18 @@ docker compose up --build api worker redis
 - `python scripts/backup_restore_preflight.py restore --dump <path> --target aispeak_restore_<name>` 只检查转储格式/目录与隔离目标，不创建数据库、不恢复数据；正式恢复必须另行授权。
 - `/api/v1/health/live` 与 `/api/v1/health/ready` 均 200，后者只检查 Postgres/Redis，不调用付费模型。
 - Edge 双击 `frontend/dist/index.html` 验证静态/本地演示；真实登录、上传和分析必须在已配置服务的开发或 HTTPS 环境验证。
+
+
+## 临时公网预览（2026-12-22）
+
+> 注意：这是**临时预览隧道**，依赖本机持续开机在线；Tunnelmole 免费隧道可能有约 1 小时超时，重启后域名会变化，需要重新构建前端并更新 `CORS_ORIGINS`。永久上线请使用下方 Docker/Cloud 方案并绑定自有域名。
+
+当前已启动的本机栈（日志与启动器位于项目外 `C:\Users\45441\Desktop\aispeak-live\`，不进入仓库）：
+
+- Redis 7.0.15（WSL 便携版，127.0.0.1:6379，支持 GETDEL）。
+- FastAPI：`127.0.0.1:8000`，`ENVIRONMENT=production`、`CORS_ORIGINS=["https://wrtqaf-ip-39-170-26-199.tunnelmole.net"]`、`TRUST_PROXY_HEADERS=false`。
+- arq worker：`app.workers.analysis.WorkerSettings`（分析任务、reconciler、过期录音清理、每小时验证码/未验证账号清理）。
+- 前端：使用 `VITE_API_URL="https://bh8uit-ip-39-170-26-199.tunnelmole.net"` 构建的 `frontend/dist/index.html`，由 `python -m http.server 4173 --bind 127.0.0.1 --directory frontend/dist` 提供。
+- 公网隧道：Tunnelmole 前端 `https://wrtqaf-ip-39-170-26-199.tunnelmole.net`、API `https://bh8uit-ip-39-170-26-199.tunnelmole.net`（Cloudflare quick tunnel 在本机出口被 429 限流，localhost.run 免费带宽约 1.4KB/s 不可用）。
+- 验证：公网前端 200、`/api/v1/health/ready` 200、API CORS 允许前端 Origin、Playwright 公网 HTTPS 真实账号登录→题库 10 套→设备检测全部通过且 `isSecureContext=true`、无 pageerror；`security_scan.py` 通过；前端包内无后端密钥；无付费调用与真实数据删除。
+- 重启方法：Redis（见本地开发启动命令）→ 启动 API/worker（设置上述环境变量）→ `cd frontend && VITE_API_URL=<API 公网地址> npm run build` → 启动静态服务 → 重新建立两条 HTTPS 隧道并更新 `CORS_ORIGINS` 后重启 API。永久部署时请按下方 Docker Compose 或容器平台配置真实域名与 HTTPS，CORS 仅列该域名。

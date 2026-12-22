@@ -585,3 +585,14 @@
   2. 过期验证码与未验证账号清理：worker 新增 `cleanup_verification_data` 每小时 cron（`minute=7`），删除过期或消费超过 1 天的验证码；`UNVERIFIED_ACCOUNT_CLEANUP_DAYS`（默认 7 天，0 关闭）清理超期未确认、无练习会话、近 1 天无新发码的账号（单次 25 个，Supabase Admin，失败只记录异常类型）；`startup` 保存 `ctx["admin"]`。未对真实数据库执行清理。
   3. 每日成本硬停止：`services/quotas.py` 增加 `daily_analysis_usage`/`daily_realtime_usage_ms` 与上限判断；`DAILY_ANALYSIS_LIMIT`（默认 100 次/日）在创建会话与 worker 调用 DeepSeek 前检查，超限返回 429 或标记 `failed/daily_budget_exceeded`；`DAILY_REALTIME_MS_LIMIT`（默认 3,600,000 ms/日）在 realtime ticket 前检查返回 429；0 表示关闭；`AnalysisView` 增加 `daily_budget_exceeded` 文案。真实货币预算/告警联系人仍待用户提供。
 - 验证：后端 `uv run pytest -q` **128 passed**（在 v2.60 的 128 项中含本次新增的 SMTP 释放连接、清理任务、每日硬停止 3 项；计入 ticket 测试调整后的实际套件总数）；前端 `npm run test` **100 passed**、`npm run build` 通过。未调用付费模型、未删除真实数据。
+
+
+## v2.62：临时公网预览部署与真实用户冒烟（2026-12-22）
+
+- 发布前检查：`python scripts/security_scan.py` 通过；`git ls-files` 无 `.env`/`node_modules`/`dist/`/`test-results`/音频；前端构建包逐项比对后端 `.env`：`SUPABASE_SECRET_KEY`/`DATABASE_URL`/`MOSS_API_KEY`/`DEEPSEEK_API_KEY`/`EMBEDDING_API_KEY`/`SMTP_PASSWORD` 全部 absent，仅含允许公开的 `VITE_SUPABASE_URL`/`VITE_SUPABASE_PUBLISHABLE_KEY`/`VITE_API_URL`。
+- 隧道方案：本机出口 IP 的 Cloudflare quick tunnel 返回 429（多次重试）；localhost.run 可连通但免费带宽约 1.4KB/s（1.38MB 单文件 60s 仅下 85KB）不可用；最终使用 Tunnelmole 无账号 HTTPS/WSS 隧道（约 220KB/s，1.38MB 前端约 4–6 秒）。隧道二进制/日志/启动脚本放在项目外 `C:\Users\45441\Desktop\aispeak-live\`。
+- 运行栈：WSL 便携 Redis 7.0.15（127.0.0.1:6379，GETDEL 验证通过）；FastAPI 生产模式（127.0.0.1:8000，`ENVIRONMENT=production`、`CORS_ORIGINS=["https://wrtqaf-ip-39-170-26-199.tunnelmole.net"]`、`TRUST_PROXY_HEADERS=false`）；arq worker（4 functions：analyze_session + reconciler + 过期录音清理 + 验证码/未验证账号清理，日志显示 Redis 7.0.15 正常）；`frontend/dist/index.html` 用 `VITE_API_URL=https://bh8uit-ip-39-170-26-199.tunnelmole.net` 重新构建，由 `python -m http.server 4173 --bind 127.0.0.1 --directory frontend/dist` 提供。
+- 公网地址（临时预览，非永久生产托管）：前端 `https://wrtqaf-ip-39-170-26-199.tunnelmole.net`、API `https://bh8uit-ip-39-170-26-199.tunnelmole.net`。
+- 验证：公网前端 200、公网 `/api/v1/health/ready` 200（database/redis ready）、API CORS 返回前端 Origin；公网 Playwright（真实 HTTPS，`isSecureContext=true`）使用一次性测试凭据完成真实账号登录→`/api/v1/me/quota` 200→真实题库 10 套（修正 `titleZh` 重复后卡片无重复话题）→题目弹窗→`检查设备并开始`→设备检测全部通过，全程 `pageerror=[]`；真实登录后侧栏、个人中心与额度渲染正常。未启动 MOSS/DeepSeek 付费调用，未创建练习会话，未删除真实数据。
+- 附带修复：`api/questions.ts` 远端题目不再把英文 `topic` 当作中文副标题重复显示；`QuestionCard`/`QuestionsView`/`DeviceCheckView` 对空白副标题隐藏；`.gitignore` 忽略 `.vscode/`；提交 `8fc91b4`。
+- 遗留/限制：Tunnelmole 免费隧道可能约 1 小时到期、域名变化后需重新构建前端并更新 CORS；本机需保持开机在线；这不是永久生产托管（无云平台账号/凭据，未创建/绑定任何托管服务）。永久上线需用户提供托管平台账号（前端静态托管 + 支持 WebSocket 的后端/worker + 托管 Redis）或服务器，按 `docs/deploy.md` 配置自有域名与 HTTPS；真实物理麦克风/移动端/真实 MOSS 付费链路/200 份校准等既有未验收项保持未验收。未执行 git push。

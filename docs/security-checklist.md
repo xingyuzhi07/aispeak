@@ -71,3 +71,12 @@
 - 验证码/未验证账号清理：worker 新增每小时 cron `cleanup_verification_data`，删除过期或已消费超过 1 天的 `email_verification_codes`；`UNVERIFIED_ACCOUNT_CLEANUP_DAYS`（默认 7，0 关闭）仅处理 `email_confirmed_at IS NULL`、无 `practice_sessions`、近 1 天无新发码且超期的账号，单次最多 25 个，经 Supabase Admin 删除，失败只输出异常类型；`test_verification_cleanup_expires_codes_and_unverified_accounts` 覆盖查询参数与删除调用。本轮未在真实库执行清理。
 - 每日成本硬停止：`DAILY_ANALYSIS_LIMIT`（默认 100/日）在创建会话和 worker 调用 DeepSeek 前检查，超限 API 返回 429、worker 标记 `failed/daily_budget_exceeded` 且不调用模型；`DAILY_REALTIME_MS_LIMIT`（默认 3,600,000 ms/日）在 realtime ticket 前检查并返回 429；`test_daily_hard_stop_blocks_new_analysis_and_realtime` 覆盖边界，0 表示关闭；真实货币单价、账单与告警联系人仍待运营提供。
 - 实时重连：`realtime_active` 锁改为 `session_id:lease`，同会话重连可换 lease，旧连接不能释放新锁；上游 ping/close 超时放宽；`MOSS_VOICE_NAME` 固定女声考官音色（失败仅告警不中断）。相关单测见 `test_realtime_tickets.py` 与 `test_realtime_contract.py`。
+
+
+## 2026-12-22 临时公网预览部署检查（v2.62）
+
+- `scripts/security_scan.py`：未发现常见密钥、数据库密码或私钥形状。
+- 前端构建包（`frontend/dist/index.html`）逐项比对后端 `.env`：`SUPABASE_SECRET_KEY`、`DATABASE_URL`、`MOSS_API_KEY`、`DEEPSEEK_API_KEY`、`EMBEDDING_API_KEY`、`SMTP_PASSWORD` 均不存在；仅包含允许公开的 `VITE_SUPABASE_URL`、`VITE_SUPABASE_PUBLISHABLE_KEY` 与公网 `VITE_API_URL`。
+- `git ls-files` 不含 `.env`、`node_modules`、`dist/`、`test-results`、`*.wav`、`*.pcm`；`.env` 与构建产物均被 `.gitignore` 忽略；启动日志与隧道日志位于项目外临时目录。
+- API 以 `ENVIRONMENT=production` 运行，CORS 仅允许临时前端 Origin；健康检查 `/api/v1/health/ready` 通过公网返回 200；`TRUST_PROXY_HEADERS=false` 避免客户端伪造 X-Forwarded-For 绕过限流（因此所有隧道用户共享本地代理 IP 的限流桶，仅适合小规模体验）。
+- 公网 HTTPS 页面 `window.isSecureContext=true`，麦克风检测可用；公网真实账号登录→题库→设备检测通过，零付费调用、零真实数据删除。
