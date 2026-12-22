@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, CircleAlert, Clock3, Headphones, LoaderCircle, Mic2, ShieldCheck, Square, X } from '@lucide/vue'
+import { ArrowRight, CircleAlert, Clock3, Headphones, Keyboard, LoaderCircle, Mic2, ShieldCheck, Square, X } from '@lucide/vue'
 import ExaminerAvatar from '../components/ExaminerAvatar.vue'
 import BaseModal from '../components/BaseModal.vue'
 import StateNotice from '../components/StateNotice.vue'
@@ -9,7 +9,7 @@ import examinerPhoto from '../assets/examiners/emma.webp'
 import { usePracticeStore } from '../stores/practice'
 import { useActivityStore } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
-import { createPracticeSession, getPracticeSession, submitResponse, uploadAndSubmit, cancelPracticeSession, type PracticeRules, type PracticeSession, type UploadStage } from '../api/practice'
+import { createPracticeSession, getPracticeSession, submitResponse, submitTextResponse, uploadAndSubmit, cancelPracticeSession, type PracticeRules, type PracticeSession, type UploadStage } from '../api/practice'
 import { openRealtimeSession, RealtimeReconnect, replacePcmPlayer, waitForAttach } from '../audio/realtime'
 import { startCapture } from '../audio/startCapture'
 import { PcmPlayer } from '../audio/PcmPlayer'
@@ -23,7 +23,7 @@ const router = useRouter()
 const practice = usePracticeStore()
 const activity = useActivityStore()
 const auth = useAuthStore()
-const stage = ref<'preparing' | 'recording' | 'review' | 'uploading' | 'error'>('preparing')
+const stage = ref<'preparing' | 'recording' | 'typing' | 'review' | 'uploading' | 'error'>('preparing')
 const remaining = ref(practice.selectedQuestion.prepSeconds || 3)
 const elapsed = ref(0)
 const showExit = ref(false)
@@ -61,6 +61,10 @@ const promptPlayed = ref(false)
 const promptPlaying = ref(false)
 const promptError = ref('')
 const promptAudio = ref<HTMLAudioElement | null>(null)
+const textAnswer = ref('')
+const textSubmitting = ref(false)
+const textError = ref('')
+const textInput = ref<HTMLTextAreaElement | null>(null)
 let timer: ReturnType<typeof setInterval> | undefined
 let realtimeGeneration = 0
 let loadGeneration = 0
@@ -93,14 +97,16 @@ const sessionTask = computed(() => {
 })
 const sessionCues = computed(() => questionMeta.value?.scoring_points ?? practice.selectedQuestion.cue)
 const stageLabel = computed(() => {
-  if (stage.value === 'preparing') return rules.value?.task_type === 'listen_and_repeat' ? 'LISTEN & PREPARE' : 'READ & PREPARE'
-  return 'YOUR RESPONSE'
+  if (stage.value === 'preparing') return rules.value?.task_type === 'listen_and_repeat' ? '聆听与准备' : '准备题目'
+  if (stage.value === 'typing') return '文字作答'
+  return '你的回答'
 })
 const subtitleLines = computed(() => [subtitleUser.value, subtitleExaminer.value].map((line) => line.trim()).filter(Boolean))
 const coachSpeaking = computed(() => stage.value === 'recording' && realtimeState.value === 'connected' && coachState.value === '考官说话中')
 const coachStatus = computed(() => {
   if (stage.value === 'uploading') return '正在整理作答'
   if (stage.value === 'review') return '等待确认'
+  if (stage.value === 'typing') return '正在阅读回答'
   if (stage.value === 'preparing') return sessionReady.value ? '准备题目' : '准备中'
   if (stage.value === 'error') return '遇到问题'
   if (realtimeState.value === 'connected') return coachState.value
@@ -230,6 +236,9 @@ async function loadSession() {
   errorKind.value = 'session'
   stage.value = 'preparing'
   errorMessage.value = ''
+  textAnswer.value = ''
+  textSubmitting.value = false
+  textError.value = ''
   sessionTerminal.value = false
   sessionReady.value = false
   resetRealtimeUi()
@@ -486,6 +495,9 @@ function stopRecorder(): Promise<Blob> {
 }
 function advanceToNextItem() {
   currentItemIndex.value += 1
+  textAnswer.value = ''
+  textSubmitting.value = false
+  textError.value = ''
   clearRecording()
   recordingAttempt.value = 1
   promptPlayed.value = false
@@ -499,6 +511,65 @@ function advanceToNextItem() {
   elapsed.value = 0
   announce(`进入第 ${currentItemIndex.value + 1} / ${totalItems.value} 题准备阶段`)
   startTimer()
+}
+async function switchToTyping() {
+  if ((stage.value !== 'preparing' && stage.value !== 'recording') || finishing.value || startingRecording.value) return
+  stopTimer()
+  stopPromptAudio()
+  if (stage.value === 'recording') {
+    if (recorder.value) {
+      recorder.value.ondataavailable = null
+      recorder.value.onstop = null
+      if (recorder.value.state !== 'inactive') {
+        try { recorder.value.stop() } catch { /* ignore */ }
+      }
+    }
+    await stopRealtime()
+    stopTracks()
+    chunks.value = []
+  }
+  stage.value = 'typing'
+  textError.value = ''
+  announce('已切换到文字作答')
+  await nextTick()
+  textInput.value?.focus()
+}
+function switchToVoice() {
+  if (stage.value !== 'typing' || textSubmitting.value) return
+  textError.value = ''
+  stage.value = 'preparing'
+  remaining.value = currentRule.value?.prep_seconds ?? practice.selectedQuestion.prepSeconds
+  elapsed.value = 0
+  resetRealtimeUi()
+  if (remaining.value > 0) startTimer()
+  announce('已切换回语音作答')
+}
+async function submitTextAnswer() {
+  if (textSubmitting.value || finishing.value || stage.value !== 'typing') return
+  const clean = textAnswer.value.trim()
+  if (clean.length < 2) {
+    textError.value = '请输入完整的英文回答后再提交。'
+    return
+  }
+  textError.value = ''
+  textSubmitting.value = true
+  announce(`第 ${currentItemIndex.value + 1} 题正在安全提交`)
+  try {
+    await submitTextResponse(responseId.value, clean)
+    sessionResponses.value[currentItemIndex.value].status = 'submitted'
+    textAnswer.value = ''
+    if (currentItemIndex.value + 1 < totalItems.value) {
+      advanceToNextItem()
+      return
+    }
+    activity.completePractice(sessionId.value)
+    await router.push(`/analysis/${sessionId.value}`)
+  } catch (error) {
+    textError.value = error instanceof Error && error.message ? error.message : '文字提交失败，请重试。'
+    announce('提交未完成，请查看错误提示并重试')
+  } finally {
+    textSubmitting.value = false
+  }
 }
 async function finishPractice() {
   if (finishing.value) return
@@ -660,6 +731,7 @@ onUnmounted(() => {
         <button v-if="promptAudioUrl" type="button" class="button button--secondary" :disabled="promptPlaying || (rules?.task_type === 'listen_and_repeat' && promptPlayed)" @click="playPromptAudio"><Headphones :size="17" />{{ promptPlaying ? '正在播放题目音频' : rules?.task_type === 'listen_and_repeat' && promptPlayed ? '题目音频已播放一次' : '播放题目音频' }}</button>
         <StateNotice v-if="promptError" class="prompt-error" tone="danger" inline role="alert" :message="promptError" />
         <button type="button" class="button button--lime button--large" :disabled="finishing || startingRecording" @click="beginRecording"><Mic2 :size="18" /> 我准备好了，开始作答 <ArrowRight :size="17" /></button>
+        <button type="button" class="text-mode-switch" :disabled="finishing || startingRecording" @click="switchToTyping"><Keyboard :size="15" /> 改用文字作答</button>
       </section>
 
       <section v-else-if="stage === 'recording'" class="record-stage recording-stage">
@@ -678,6 +750,21 @@ onUnmounted(() => {
         </div>
         <button type="button" class="finish-button" :disabled="finishing" @click="finishPractice"><LoaderCircle v-if="finishing" :size="16" class="spin" /><Square v-else :size="16" fill="currentColor" /> {{ finishing ? '正在结束作答…' : '结束作答并提交' }}</button>
         <p class="strict-note"><ShieldCheck :size="13" />{{ sessionMode === 'strict' ? (strictMonologue ? '严格独白模式：考官不会插入追问；不可暂停或重录，计时结束会自动提交已录内容' : '严格模式不可暂停或重录，计时结束会自动提交已录内容') : '引导模式作答后可回放重录，确认后上传并生成反馈' }}</p>
+        <button type="button" class="text-mode-switch" :disabled="finishing" @click="switchToTyping"><Keyboard :size="15" /> 改用文字作答</button>
+      </section>
+
+      <section v-else-if="stage === 'typing'" class="record-stage typing-stage">
+        <div class="typing-card">
+          <div class="typing-heading"><span><Keyboard :size="16" /> 文字作答</span><small>与语音作答进入同一分析、证据校验与报告流程；不记录时长与语速</small></div>
+          <label class="sr-only" for="typed-answer">文字作答输入</label>
+          <textarea id="typed-answer" ref="textInput" v-model="textAnswer" rows="6" maxlength="8000" placeholder="Type your answer in English here…" :disabled="textSubmitting" @keydown.meta.enter.prevent="submitTextAnswer" @keydown.ctrl.enter.prevent="submitTextAnswer" />
+          <div class="typing-meta"><span>{{ textAnswer.trim() ? textAnswer.trim().split(/\s+/).length : 0 }} 词 · Ctrl / ⌘ + Enter 提交</span><span>{{ textAnswer.length }} / 8000</span></div>
+          <StateNotice v-if="textError" tone="danger" inline role="alert" :message="textError" />
+          <div class="typing-actions">
+            <button type="button" class="button button--secondary" :disabled="textSubmitting" @click="switchToVoice"><Mic2 :size="16" /> 返回语音作答</button>
+            <button type="button" class="button button--lime" :disabled="textSubmitting || textAnswer.trim().length < 2" @click="submitTextAnswer"><LoaderCircle v-if="textSubmitting" :size="16" class="spin" /><ArrowRight v-else :size="16" /> {{ textSubmitting ? '正在安全提交' : '以文字提交' }}</button>
+          </div>
+        </div>
       </section>
 
       <section v-else-if="stage === 'preparing' && !sessionReady" class="upload-stage"><span class="upload-icon"><LoaderCircle :size="32" class="spin" /></span><h1>正在准备练习</h1><p>请稍候…</p></section>
@@ -712,7 +799,7 @@ onUnmounted(() => {
       <div class="exit-dialog">
         <span class="exit-dialog__icon"><CircleAlert :size="24" /></span>
         <h2 id="exit-title">确定退出这次练习？</h2>
-        <p id="exit-desc">{{ sessionMode === 'strict' ? '严格模式下，中途退出不会生成报告，不能接着当前计时继续。' : '中途退出不会上传当前录音或生成报告。' }}</p>
+        <p id="exit-desc">{{ sessionMode === 'strict' ? '严格模式下，中途退出不会生成报告，不能接着当前计时继续。' : '中途退出不会提交当前作答，也不会生成报告。' }}</p>
         <div class="exit-dialog__actions"><button type="button" class="button button--secondary" data-autofocus @click="showExit = false">继续练习</button><button type="button" class="button button--danger-solid" @click="exitPractice">确认退出</button></div>
       </div>
     </BaseModal>
@@ -778,6 +865,21 @@ onUnmounted(() => {
 .finish-button:hover:not(:disabled) { background: var(--practice-accent-hover); transform: translateY(-1px); }
 .finish-button:disabled { opacity: .6; cursor: wait; }
 .strict-note { display: flex; align-items: flex-start; gap: 5px; margin-top: 12px; color: var(--practice-faint); font-size: var(--text-2xs); max-width: 480px; text-align: center; line-height: 1.6; }
+.text-mode-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 12px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .16); border-radius: var(--radius-pill); color: #cfe0d6; background: rgba(255, 255, 255, .05); font-size: var(--text-xs); cursor: pointer; transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast); }
+.text-mode-switch:hover:not(:disabled) { color: var(--lime); border-color: rgba(221, 246, 111, .4); background: rgba(255, 255, 255, .08); }
+.text-mode-switch:disabled { opacity: .5; cursor: wait; }
+.typing-stage { margin-top: 18px; }
+.typing-card { width: min(100%, 720px); padding: 20px; border: 1px solid rgba(255, 255, 255, .13); border-radius: var(--radius-xl); background: rgba(255, 255, 255, .055); box-shadow: 0 20px 50px rgba(3, 15, 11, .26); backdrop-filter: blur(18px); text-align: left; }
+.typing-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 12px; color: #fff; font-size: var(--text-sm); font-weight: 650; }
+.typing-heading > span { display: inline-flex; align-items: center; gap: 6px; color: var(--lime); }
+.typing-heading small { color: #93ad9f; font-size: var(--text-2xs); font-weight: 400; }
+.typing-card textarea { width: 100%; min-height: 156px; padding: 14px 16px; border: 1px solid rgba(255, 255, 255, .16); border-radius: var(--radius-lg); outline: none; color: #f4faf6; background: rgba(7, 24, 19, .42); font-family: var(--font-editorial); font-size: var(--text-md); line-height: 1.7; resize: vertical; }
+.typing-card textarea::placeholder { color: #8aa597; }
+.typing-card textarea:focus-visible { border-color: rgba(221, 246, 111, .55); box-shadow: 0 0 0 3px rgba(221, 246, 111, .12); }
+.typing-meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; color: #8fa99c; font-size: var(--text-2xs); }
+.typing-card :deep(.notice) { margin-top: 12px; color: var(--practice-accent-text); border-color: rgba(240, 138, 109, .35); background: rgba(240, 138, 109, .12); }
+.typing-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.typing-actions .button--secondary { color: var(--practice-text); border-color: rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .07); }
 .upload-stage { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .upload-icon { display: inline-flex; padding: 20px; border: 1px solid rgba(221, 246, 111, .2); border-radius: 50%; color: var(--lime); background: rgba(221, 246, 111, .08); box-shadow: 0 0 50px rgba(221, 246, 111, .12); }
 .upload-stage h1 { margin-top: 24px; color: var(--practice-text); font-size: 26px; }

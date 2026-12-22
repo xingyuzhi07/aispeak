@@ -151,7 +151,9 @@ const items = computed<Improvement[]>(() => {
 })
 const durationLabel = computed(() => {
   if (!report.value) return '1:46'
-  const seconds = Math.max(0, Math.round((report.value.metrics?.duration_ms ?? 0) / 1000))
+  const duration = report.value.metrics?.duration_ms ?? 0
+  if (duration <= 0) return '文字作答'
+  const seconds = Math.max(0, Math.round(duration / 1000))
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
 const wordCount = computed(() => report.value ? report.value.metrics?.word_count ?? 0 : 214)

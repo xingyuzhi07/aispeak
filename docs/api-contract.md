@@ -18,6 +18,7 @@
 | POST | `/sessions/{id}/cancel` | `{reason: "exit" \| "refresh"}` | 200；严格模式为 interrupted，其他为 cancelled | 是 | owner；重复取消幂等；终态冲突 409 |
 | POST | `/sessions/{id}/realtime-ticket` | 无 | 201，30 秒单次 ticket；Redis 不可用 503 `REALTIME_UNAVAILABLE`（前端立即降级为录音上传分析） | 是 | owner、状态、额度、并发校验；按用户限流 30 次/60 秒；同一会话可重签 ticket（消费时替换 lease，支持断线重连），不同会话仍 429 |
 | POST | `/responses/{id}/upload-url` | 白名单 mime_type | 201，path/token/expires_in | 是 | owner；路径由服务端生成；按用户 Redis 限流 30 次/60 秒（同 `/sessions` 探测与降级策略） |
+| POST | `/responses/{id}/text` | `{text}`（1–8000 字符，去空白后至少 2 字符） | 202；非最后子题 recording，最后子题 processing；Redis 入队失败仍返回 202 并保留 `queued` job | 是 | owner、状态校验；写入 `transcript`/`transcript_source='text'`/metrics 并删除未提交 recording 占位；重复提交幂等返回当前状态；与语音共用同一分析、证据校验和报告流程 |
 | POST | `/responses/{id}/submit` | 已上传对象；`Idempotency-Key` | 202；非最后子题 recording，最后子题 processing；Redis 入队失败仍返回 202 并保留 `queued` job | 是 | 事务校验对象/状态/归属；只有全部 responses submitted 才创建唯一 job，不重复扣费；worker reconciler 每 30 秒补偿未入队 job |
 | POST | `/sessions/{id}/retry-analysis` | 失败会话 | 202 | 是 | owner；重新入队不重复扣费；入队失败仍返回 202，由 reconciler 补偿 |
 | POST | `/sessions/{id}/retry` | 可选 focus dimension | 201 | 是 | 新 session 与新幂等键；保留旧报告 |

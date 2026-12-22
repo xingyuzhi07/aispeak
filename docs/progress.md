@@ -604,3 +604,13 @@
 - GitHub：按用户明确指令创建私有仓库 `https://github.com/xingyuzhi07/aispeak` 并推送 `main`（`origin` 已设置）；推送前 `git ls-files` 确认无 `.env`、`node_modules`、`dist/`、`test-results`、音频，`scripts/security_scan.py` 通过；未改为公开仓库。用户 Vercel 登录选择 GitHub 时收不到验证码，Vercel 部署暂缓，未创建任何托管服务。
 - 临时预览一键脚本：项目外 `C:\Users\45441\Desktop\aispeak-live\start_preview.py`（后端 venv Python 运行）依次清理旧预览进程（4173/8000/worker/tunnelmole）→确认 WSL Redis 7→启动静态服务 4173→创建前端 Tunnelmole 隧道→生成带当前前端域名的 `run_api.py`/`run_worker.py` 并以生产模式启动 FastAPI/arq worker→创建 API Tunnelmole 隧道→以新 API 地址 `VITE_API_URL` 重建前端→验收本地/公网前端、公网 `health/ready` 与 CORS。调试中修正：PowerShell 子进程调用改为不占用父管道（`stdout/stderr=DEVNULL`），`npm run build` 输出按 UTF-8 容错解码。
 - 实测：脚本运行输出 `PREVIEW_READY`，新地址前端 `https://pbf9jt-ip-39-170-26-199.tunnelmole.net`、API `https://jyjvrm-ip-39-170-26-199.tunnelmole.net`；公网 Playwright 真实账号登录→`/api/v1/questions` 10 套加载成功、`isSecureContext=true`、`pageerror=[]`；worker 日志显示 reconciler cron 正常运行。URL 与重启步骤记录在 `urls.json` 与本地助手记忆，路演时用户发送约定暗号即可重新开启。
+
+
+## v2.64：补齐文字作答与维度分报告（2026-12-22）
+
+- 对照赛题（托福雅思口语陪练版）发现两处需要补齐：① “提供语音和文字两种输入方式”；② 报告需包含各维度得分（此前真实报告 `dimensions=[]`，因 DeepSeek 提示词对维度数组约束不足）。
+- 文字作答：后端 `POST /api/v1/responses/{id}/text` 接收 1–8000 字符文本（去空白至少 2 字符），校验 owner/会话与 response 状态，幂等处理已提交 response，删除未提交的 recording 占位并写入 `transcript`/`transcript_source='text'`/metrics（`duration_ms=0`、`wpm=null`），最后子题创建唯一 `analysis_jobs` 并经 `enqueue_analysis_job` 入队（Redis 异常保留 queued 由 reconciler 补偿）；worker 对无录音但有文本的 response 跳过下载/ffprobe/ASR，直接进入同一 RAG + DeepSeek + 证据校验 + 报告链路。前端 `PracticeView` 准备/作答阶段提供“改用文字作答”，停止计时/录音/实时连接并丢弃未提交录音，文字卡片显示词数/字数、错误提示与 Ctrl/⌘+Enter 提交，可返回语音作答；提交后进入分析/报告；`ReportView` 时长为 0 显示“文字作答”，`HistoryView` 同样显示并隐藏 0 WPM；新增 `test_text_answer.py` 4 项（最后子题入队、非最后子题保持 recording、越权/过短拒绝、已提交幂等）。
+- 维度分修复：`integrations/deepseek.py` 的 `required_shape` 明确 `dimensions` 必须为四项数组（`fluency_coherence`/`lexical_resource`/`grammatical_range_accuracy` 为 0–9 或 0–5 半档数值，`pronunciation` 为 null）且词表 `unassessed_dimensions` 含 `pronunciation`、`phoneme_accuracy`；真实 DeepSeek 直接调用验证返回 `[6.5, 6.5, 6.5, None]`、1 亮点 + 3 改进（1010 输入 + 761 输出 tokens）。因 pronunciation 无文本分，IELTS 四项齐全才计算的 raw_score 保持 null，不伪造总评分。
+- 端到端真实验收：重启预览后，用新建演示账号 `roadshow-demo@aispeak.cn`（凭据保存在项目外 `Desktop/aispeak-live/demo-account.txt`）经公网 HTTPS 完成 IELTS Part 1 文字作答 → `/analysis` → `/report`，47 秒生成真实报告（DeepSeek 1572 输入 + 739 输出 tokens，Embedding 检索 6 条引用，`pageerror=[]`）；但该次为修复提示词前，报告 `dimensions=[]`，修复后的带维度报告待重建验证。演示账号当前 analysis 剩余 2/3、realtime 剩余 10 分钟。
+- README：新增“赛题提交材料索引（对应赛题第六章第 1–3 项）”，明确源代码、本地知识库、工程过程材料路径；更新技术栈（Three.js 环境粒子层 + 写实 AI 考官）与“语音与文字两种作答”功能说明。
+- 验证：后端 pytest 132 项、前端 Vitest 100 项、`tsc`/build 通过；预览脚本已重启并 `PREVIEW_READY`。未删除真实用户数据；演示账号为本次新建测试账号。

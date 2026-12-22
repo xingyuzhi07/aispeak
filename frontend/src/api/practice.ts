@@ -86,6 +86,9 @@ export type UploadStage = 'grant' | 'uploading' | 'submitting'
 export function submitResponse(responseId: string) {
   return api<{ session_id: string; status: string; job_id: string | null }>(`/responses/${responseId}/submit`, { method: 'POST', headers: { 'Idempotency-Key': responseId } })
 }
+export function submitTextResponse(responseId: string, text: string) {
+  return api<{ session_id: string; status: string; job_id: string | null }>(`/responses/${responseId}/text`, { method: 'POST', body: JSON.stringify({ text }) })
+}
 export async function uploadAndSubmit(responseId: string, recording: Blob, onStage?: (stage: UploadStage) => void) {
   onStage?.('grant')
   const grant = await api<{ path: string; token: string }>(`/responses/${responseId}/upload-url`, { method: 'POST', body: JSON.stringify({ mime_type: recording.type }) })

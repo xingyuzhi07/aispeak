@@ -38,6 +38,7 @@ const dimensionNames: Record<string, string> = { fluency_coherence: '流利度�
 const taskOptions = computed(() => ['全部题型', ...new Set(['Part 1', 'Part 2', 'Part 3', 'Listen and Repeat', 'Take an Interview', ...items.value.map((item) => item.task)])])
 
 function formatDuration(milliseconds: number) {
+  if (milliseconds <= 0) return '文字作答'
   const seconds = Math.max(0, Math.round(milliseconds / 1000))
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
@@ -268,7 +269,7 @@ onMounted(async () => {
           <tbody>
             <tr v-for="item in filtered" :key="item.id">
               <td><div class="history-title"><span :class="{ 'is-toefl': item.exam === 'TOEFL' }">{{ item.exam }}</span><div><strong>{{ item.title }}</strong><p>{{ item.task }} · {{ item.date }} {{ item.time }} <i v-if="item.retry">针对复练</i> <i v-if="item.recordingDeleted" class="is-deleted">录音已删除</i></p></div></div></td>
-              <td><strong class="cell-regular">{{ item.mode === 'strict' ? '严格模式' : item.mode === 'guided' ? '引导模式' : '自由对话' }}</strong><p>{{ item.duration }} · {{ item.wpm }} WPM</p></td>
+              <td><strong class="cell-regular">{{ item.mode === 'strict' ? '严格模式' : item.mode === 'guided' ? '引导模式' : '自由对话' }}</strong><p>{{ item.duration }}<template v-if="item.wpm"> · {{ item.wpm }} WPM</template></p></td>
               <td><span class="focus-tag">{{ item.focus }}</span></td>
               <td><strong class="score-cell">{{ item.score }}</strong></td>
               <td><span class="status-cell"><i />{{ item.status }}</span></td>

@@ -29,3 +29,8 @@ async def test_deepseek_uses_json_and_disabled_thinking() -> None:
     assert kwargs["extra_body"] == {"thinking": {"type": "disabled"}}
     assert kwargs["temperature"] == 0
     assert kwargs["max_tokens"] == 4000
+    user_payload = json.loads(kwargs["messages"][1]["content"])
+    entries = user_payload["required_shape"]["dimensions"]
+    assert [entry["id"] for entry in entries] == ["fluency_coherence", "lexical_resource", "grammatical_range_accuracy", "pronunciation"]
+    assert entries[-1]["score"] is None
+    assert "required dimension entries" in kwargs["messages"][0]["content"]

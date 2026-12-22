@@ -45,7 +45,8 @@ AISpeak 把“练一次口语”做成可验证的闭环：**设备检测 → �
 - **题库**：后端只返回 `published/current` 题目，前端逐页消费 `next_cursor` 并按 ID 去重；支持搜索、筛选、收藏、题目详情、练习模式选择与深链 `?question=`。
 - **设备检测**：检测安全上下文、麦克风真实峰值 dBFS、语音合成能力、在线与 MediaRecorder 格式；支持 5 秒试录回放；权限拒绝/静音/设备占用有明确分类提示。**首次通过后按账号记住设备检测结果**（`aispeak-device-readiness-v1`），后续题目与收藏入口直接进入练习，不再重复检测或反复请求麦克风授权；检测页保留“重新检测”，权限被拒绝、离线、能力/录音格式变化或练习麦克风失败时自动失效。练习录音与实时采集复用同一条已获授权的音频流。
 - **练习状态机**：引导模式与 strict 模式；多子题逐项准备/作答/回放/重录/上传；服务器规则快照计时；零准备时间题目等待显式点击；刷新与退出区分 `cancelled` / `interrupted`。
-- **实时语音（MOSS-Live）**：后端 WebSocket 代理与一次性 ticket；`session_attached` 握手、三次重连、失败降级录音上传；实时字幕按角色替换；48 kHz PCM 播放器支持 chunk/final/stopped 回执与打断清理。
+- **实时语音（MOSS-Live）**：后端 WebSocket 代理与一次性 ticket；`session_attached` 握手、三次重连、失败降级录音上传；实时字幕按角色替换；48 kHz PCM 播放器支持 chunk/final/stopped 回执与打断清理；后端固定女声考官音色（`MOSS_VOICE_NAME`）。
+- **语音与文字两种作答**：练习页支持麦克风实时/录音作答，也可点击“改用文字作答”输入英文答案；文字答案经 `POST /responses/{id}/text` 进入同一分析、证据校验与报告流程，报告中时长显示“文字作答”，不记录语速。
 - **上传与分析**：私有 Storage signed upload（SHA-256、25 MiB 上限、MIME 白名单）；FasterWhisper 本地转写；BGE-M3 1024 维混合检索；DeepSeek `deepseek-flash` JSON 输出与一次校验修复；arq 条件抢占、幂等、退避与死信；分析页区分读取失败与任务失败。
 - **报告**：1 个亮点 + 1–3 个优先改进，证据连续子串校验与引用白名单；无维度分/学科限制时显示空态与“未评估”，不伪造分数；转写证据高亮（普通文本 `<mark>`，不用 `v-html`）；支持复练、收藏、评分反馈、录音删除与错误重试。
 - **历史与复练**：真实报告 cursor 分页、筛选、空/错态、行级录音删除；`针对复练` 标识与 `retry_of_session_id`；演示数据与真实记录明确分区。
@@ -57,7 +58,7 @@ AISpeak 把“练一次口语”做成可验证的闭环：**设备检测 → �
 
 | 层 | 技术 |
 |---|---|
-| 前端 | Vue 3 + TypeScript + Vite + Pinia + Vue Router（hash history）+ Three.js 程序化虚拟考官 + `vite-plugin-singlefile` + Lucide 图标 |
+| 前端 | Vue 3 + TypeScript + Vite + Pinia + Vue Router（hash history）+ Three.js 粒子环境层与写实 AI 考官人像 + `vite-plugin-singlefile` + Lucide 图标 |
 | 后端 | Python 3.11 + FastAPI + Pydantic v2 + asyncpg + HTTPX / OpenAI SDK + arq worker + PyJWT（JWKS） |
 | 数据与存储 | Supabase Auth / Postgres（RLS + pgvector + pg_trgm）/ 私有 Storage；Redis 7（ticket `GETDEL`、限流、active 锁、arq） |
 | 模型与语音 | 本地 FasterWhisper small；BGE-M3 Embedding（1024 维，默认 `BAAI/bge-m3`）；DeepSeek `deepseek-flash`；MOSS-Live 1.1 服务端代理 |
@@ -232,6 +233,14 @@ python scripts/security_scan.py
 | `python scripts/security_scan.py` | 未发现常见密钥、数据库密码或私钥形状 |
 | 真实服务受控付费调用 | 沿用 2026-12-19 记录：DeepSeek `deepseek-flash` 2 次分析（4,349 tokens）、BGE-M3 2 次检索嵌入、MOSS 3 个会话（≤60 秒/个），本轮零付费调用 |
 
+## 赛题提交材料索引（对应赛题第六章第 1–3 项）
+
+本项目按《AI 托福雅思口语陪练与提分平台（实训题目与组织实施要求）》完成，选择将原题“AI 模拟面试”替换为英语口语陪练方向。提交材料在仓库中的具体路径如下：
+
+1. **项目源代码**：`backend/`（FastAPI + Pydantic v2 + arq worker + 模型/存储适配）、`frontend/`（Vue 3 + TypeScript + Vite + Pinia + Vue Router 前端）、`supabase/migrations/`（数据库、RLS、存储与验证码迁移）、`scripts/`（迁移/题库/知识/安全/成本/部署脚本）、`data/`（题库 seed/schema 与检索金标）、`docker-compose.yml`、`spikes/`（M0 与真实联调冒烟脚本）。
+2. **本地知识库资料**：`knowledge/`（8 篇自建/官方参考知识文档：IELTS Part 1/2/3、IELTS 口语格式、TOEFL Listen and Repeat、TOEFL Interview、TOEFL 2026 格式、Coaching Playbook，均含 front-matter 来源与 license 字段）、`backend/app/rubrics/`（IELTS 与 TOEFL 2026 评分规则快照）、`data/questions_seed.json`（10 套自建题型化题库：IELTS Part 1/2/3 与 TOEFL Listen and Repeat / Take an Interview 各 2 套，含话题、提示点、参考回答、source 与 license）。
+3. **工程开发过程文档及相关材料**：`PRD.md`（需求分析、产品与架构设计、验收门槛与变更记录）、`docs/progress.md`（逐任务开发、测试、缺陷与取舍记录）、`docs/architecture.md`（系统架构）、`docs/api-contract.md`（接口契约与错误码）、`docs/full-project-report.md`（全项目交付报告与差距）、`docs/final-release-notes.md`（发布说明与真实调用记录）、`docs/m0-checklist.md`～`docs/m5-checklist.md`、`docs/pilot-checklist.md`、`docs/security-checklist.md`（测试与安全验收记录）、`docs/screenshots/`（真实界面截图）、`docs/deploy.md`（部署）、`docs/handoff.md`（交接）。
+
 ## 目录结构
 
 ```text
@@ -243,7 +252,7 @@ project-AISpeak/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py               # FastAPI 入口、错误映射、安全响应头
-│   │   ├── api/v1/               # health / auth / me / questions / sessions / uploads / reports / realtime
+│   │   ├── api/v1/               # health / auth / me / questions / sessions / uploads（含文字作答）/ reports / realtime
 │   │   ├── core/                 # 配置、JWKS 鉴权、Supabase admin、problem 错误、ticket、限流
 │   │   ├── integrations/         # DeepSeek、MOSS-Live 适配
 │   │   ├── models/               # Pydantic 报告/练习模型
@@ -256,7 +265,7 @@ project-AISpeak/
 │   ├── src/
 │   │   ├── api/                  # 统一 client（30s 超时/problem/401）与业务 API
 │   │   ├── audio/                # realtime、PcmPlayer、startCapture
-│   │   ├── components/           # BaseModal、StateNotice、AvatarScene、PracticeHeatmap 等
+│   │   ├── components/           # BaseModal、StateNotice、ExaminerAvatar、PracticeHeatmap 等
 │   │   ├── lib/                  # localActor、auth helpers、evidence、recordings、exportText、supabase
 │   │   ├── router/ stores/ types.ts
 │   │   ├── views/                # Landing/Login/Questions/DeviceCheck/Practice/Analysis/Report/History/Profile

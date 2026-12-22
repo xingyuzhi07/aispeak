@@ -58,7 +58,17 @@ async def analyze_session(ctx, session_id: str) -> None:
                 for response in responses:
                     recording = recording_by_response.get(response["id"])
                     if recording is None:
-                        raise ValueError("Submitted response has no recording")
+                        typed = (response["transcript"] or "").strip()
+                        if not typed:
+                            raise ValueError("Submitted response has no recording or text")
+                        metrics = objective_metrics(0, typed)
+                        transcripts.append(typed)
+                        metrics_items.append(metrics)
+                        await db.execute(
+                            "update public.responses set transcript=$1,transcript_source='text',metrics=$2::jsonb,status='transcribed' where id=$3",
+                            typed, json.dumps(metrics), response["id"],
+                        )
+                        continue
                     if recording["upload_status"] == "deleted":
                         await db.execute("update public.practice_sessions set status='cancelled',updated_at=now() where id=$1", session_id)
                         await mark_job_succeeded(db, job["id"])
