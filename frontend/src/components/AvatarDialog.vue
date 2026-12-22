@@ -29,7 +29,7 @@ const dirty = computed(() => {
     ? saved.presetId !== draft.value.presetId
     : saved.kind === 'custom' && draft.value.kind === 'custom' && saved.dataUrl !== draft.value.dataUrl
 })
-const sourceDescription = computed(() => currentPreset.value ? `默认头像 · ${currentPreset.value.name}` : '自定义图片 · 仅保存在本机')
+const sourceDescription = computed(() => currentPreset.value ? `默认头像 · ${currentPreset.value.name}` : '自定义图片 · 仅保存在这台设备')
 
 function defaultForUser(): AvatarValue {
   return fallbackAvatar(auth.user?.email, auth.user?.nickname)
@@ -125,7 +125,7 @@ function saveAvatar() {
   } catch (cause) {
     error.value = cause instanceof Error && cause.message.includes('头像')
       ? cause.message
-      : '头像保存失败，可能是本机存储空间不足；原头像未改变。'
+      : '头像保存失败，可能是浏览器存储空间不足；原头像未改变。'
   }
 }
 function onKeydown(event: KeyboardEvent) {
@@ -170,7 +170,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
           <button ref="closeButton" class="icon-button avatar-dialog__close" aria-label="关闭头像设置" @click="emitClose"><X :size="19" /></button>
           <div class="avatar-dialog__preview">
             <UserAvatar :avatar="draft" :size="88" />
-            <div><p class="eyebrow">MY AVATAR</p><h2 id="avatar-dialog-title">我的头像</h2><p>{{ auth.user?.nickname }} · {{ sourceDescription }}</p></div>
+            <div><h2 id="avatar-dialog-title">我的头像</h2><p>{{ auth.user?.nickname }} · {{ sourceDescription }}</p></div>
           </div>
           <div class="avatar-tabs" role="tablist" aria-label="头像来源" @keydown="onTabKeydown">
             <button id="avatar-tab-preset" type="button" role="tab" aria-controls="avatar-panel-preset" :tabindex="activeTab === 'preset' ? 0 : -1" :aria-selected="activeTab === 'preset'" :class="{ 'is-active': activeTab === 'preset' }" @click="setTab('preset')">默认头像</button>
@@ -201,7 +201,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
           </div>
 
           <p v-if="error" class="avatar-error" role="alert">{{ error }}</p>
-          <p class="avatar-local-note">头像仅保存在当前浏览器，不代表已上传或云端同步。</p>
+          <p class="avatar-local-note">头像仅保存在这台设备上。</p>
           <div class="avatar-dialog__actions">
             <button class="button button--secondary" @click="restoreDefault">恢复默认</button>
             <button class="button button--secondary" @click="emitClose">取消</button>

@@ -11,7 +11,7 @@ test('new practice requires device completion while existing session is recovera
   await expect(page).toHaveURL(/#\/device-check/)
   await page.goto('/#/practice/00000000-0000-0000-0000-000000000000')
   await expect(page).not.toHaveURL(/#\/device-check/)
-  await expect(page.getByText(/Session not found|UNAUTHENTICATED|无法创建练习会话/)).toBeVisible()
+  await expect(page.getByText(/练习服务未连接|Session not found|无法创建练习会话/)).toBeVisible()
 })
 
 test('passed device check is remembered for the next question without repeating authorization', async ({ page }) => {
@@ -37,5 +37,5 @@ test('passed device check is remembered for the next question without repeating 
   await page.getByRole('button', { name: '检查设备并开始' }).click()
   await expect(page).toHaveURL(/#\/practice\/new/)
   await expect(page).not.toHaveURL(/#\/device-check/)
-  await expect(page.getByText(/当前为本地演示模式，未连接真实练习服务/)).toBeVisible()
+  await expect(page.getByText(/练习服务未连接/)).toBeVisible()
 })

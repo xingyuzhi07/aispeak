@@ -558,3 +558,13 @@
   - 用户请刷新 `http://localhost:5173`（或 `http://127.0.0.1:5173`）后重新选择题目；首次需点“开始检测”完成一次真实检测，通过后同账号后续题目会直接进入练习（Edge 已记录两地址麦克风允许；清除站点数据/换浏览器/无痕窗口需重新允许一次）。若浏览器被设置为每次询问，按检测页帮助改为“允许/记住此决定”。
   - 完整实时字幕与异步报告依赖 Redis 7 + arq worker 持续运行（当前已启动；机器重启后需重新启动）。缺少 Redis 时仅会话创建/上传授权可降级，实时立即降级，分析 job 等待 worker 恢复后补偿；生产环境限流按 503 失败关闭。
   - 真实用户完成作答会按现有产品额度调用 MOSS/Embedding/DeepSeek（每月 3 次分析、10 分钟实时额度）；本轮冒烟未触发任何付费模型调用，未上传真实音频。未 push、未部署。
+
+
+## v2.59：面向真实用户的界面收敛与考官形象升级（2026-12-22）
+
+- 来源：用户提供《改进汇总》并要求按截图意见全面优化界面（去技术/演示文案、去重复中英文、隐藏侧栏改悬浮展开、反馈归入个人中心、考官写实化且性别匹配语音、对话与官网视觉升级）。
+- 前端外壳：`AppShell.vue` 隐藏常驻侧栏，改为左上角悬浮按钮（悬停展开、点击固定、Esc/点击遮罩/路由切换收起，`inert` 与焦点管理）；移除顶栏“Supabase 已连接/真实服务/本地演示”徽标、`AISpeak爱说 /` 面包屑、演示通知气泡与重复身份副标题；真实账号侧栏额度只保留“本月分析额度 + 剩余次数/分钟”，离线演示保留一个“离线演示”诚实标记。
+- 文案收敛：移除各页英文 eyebrow（PERSONAL CENTER / MY COLLECTION / PRACTICE LIBRARY / YOUR PRACTICE JOURNEY / SYSTEM SETTINGS / HELP & FEEDBACK / WHY AISPEAK 等）与“本机/不云同步/不代表服务端”等工程说明；`ProfileView` 移除“本机”说明、反馈表单不再展示路径与精确时间、记录状态显示“已记录”并保留“仅保存在这台设备上，未发送到服务器”诚实说明；`ReportView` 移除报告编号、时间戳、冗余版本卡片与演示兜底文案，维度只显示中文名；`PracticeView` 上传页只保留转圈与“正在安全提交”，移除三步列表、演示提示、city/topic 副标题与头部品牌/状态噪声；`AnalysisView`/`DeviceCheckView`/`QuestionsView`/`HistoryView`/`LandingView`/`LoginView` 同步精简，登录页左侧去密集化、按钮文案改为“进入学习空间/注册并开始”，移除英文大字与多余说明；`App.vue` 离线/兜底文案缩短。
+- 考官与视觉：新增 `ExaminerAvatar.vue`：写实 AI 生成肖像（`emma.webp` 女性默认、`daniel.webp` 男性，Pollinations/Flux 生成、非真实人物；项目内联，无外部 CDN）置于深层，Three.js 粒子（仅 `ambient`）与光斑在更深处，姓名/状态/示例提问以高对比玻璃层浮于表层；官网 Hero 与“虚拟考官”区块复用，练习页采用紧凑考官卡 + 页面深层低透明度肖像 + CSS 极光/网格动态背景与玻璃字幕卡；删除 `AvatarScene.vue` 卡通 3D 人物（Three.js 依赖保留用于粒子层）。
+- 兼容性：`frontend/e2e/*.spec.ts` 同步新文案与侧栏操作（悬浮按钮打开后点击品牌）、考官 WebGL 回退断言改为图像可见；`frontend/index.html` noscript 去掉“3D”。
+- 验证：前端 `npm run test` **100 passed**；`npm run build` 通过（单文件 1,381.75 kB / gzip 413.07 kB）；Playwright `auth-ux` 9、`batch2` 12、`device-guard` 2（23 passed）、`final-ui` 5、`history` 1 通过；`guided-rerecord`/`multi-item` 仅更新按钮文案，真实后端依赖项未在本轮重跑。未调用任何付费模型。

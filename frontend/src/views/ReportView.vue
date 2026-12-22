@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BookMarked, Check, ChevronDown, ChevronLeft, CircleAlert, Clock3, FileAudio, FileText, Gauge, Info, LoaderCircle, MessageSquareText, Quote, RefreshCw, RotateCcw, ShieldCheck, Sparkles, Star, ThumbsUp, Trash2, TrendingUp } from '@lucide/vue'
+import { BookMarked, Check, ChevronDown, ChevronLeft, CircleAlert, Clock3, FileAudio, FileText, Gauge, Info, LoaderCircle, MessageSquareText, Quote, RefreshCw, RotateCcw, Sparkles, Star, ThumbsUp, Trash2, TrendingUp } from '@lucide/vue'
 import FeedbackItem from '../components/FeedbackItem.vue'
 import BaseModal from '../components/BaseModal.vue'
 import StateNotice from '../components/StateNotice.vue'
@@ -54,8 +54,8 @@ const dimensionNames: Record<string, string> = {
   pronunciation: '发音',
 }
 const unassessedNames: Record<string, string> = {
-  pronunciation: 'Pronunciation · 发音',
-  phoneme_accuracy: 'Phoneme Accuracy · 音素准确性',
+  pronunciation: '发音',
+  phoneme_accuracy: '音素准确性',
 }
 const taskNames: Record<string, string> = {
   ielts_part_1: 'Part 1', ielts_part_2: 'Part 2', ielts_part_3: 'Part 3',
@@ -88,9 +88,10 @@ const taskName = computed(() => {
 })
 const scopeLabel = computed(() => report.value ? scopeNames[report.value.scope] ?? report.value.scope : '单题练习')
 const createdLabel = computed(() => {
-  if (!report.value) return '演示数据'
+  if (!report.value) return ''
   const date = new Date(report.value.created_at)
-  return Number.isNaN(date.getTime()) ? '时间未知' : date.toLocaleString('zh-CN', { hour12: false })
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
 })
 const citations = computed(() => report.value?.citations ?? (isDemo.value ? demoCitations : []))
 const citationMap = computed(() => new Map(citations.value.map((citation) => [citation.id, citation])))
@@ -180,8 +181,8 @@ const summaryText = computed(() => {
   return isDemo.value ? '你能够完整讲完学习技能的经历，也有真实的细节。优先减少重复修正，再让词汇和过去时态更稳定。' : ''
 })
 const versionText = computed(() => report.value
-  ? `${report.value.schema_version} · ${report.value.prompt_version} · ${report.value.rubric_version}`
-  : '报告 schema v1 · Prompt v1')
+  ? `${report.value.rubric_version}${report.value.model_id ? ` · ${report.value.model_id}` : ''}`
+  : '')
 const canDeleteRecordings = computed(() => !isDemo.value && auth.isRealSession)
 const deleteButtonLabel = computed(() => {
   if (recordingBusy.value === 'loading') return '正在读取录音…'
@@ -214,7 +215,7 @@ async function loadReport() {
     report.value = null
     const message = error instanceof Error && error.message ? error.message : ''
     loadError.value = message === 'UNAUTHENTICATED'
-      ? '登录状态已失效，请重新登录后再读取真实报告。'
+      ? '登录状态已失效，请重新登录后再查看报告。'
       : message || '报告服务暂时不可用。'
   } finally {
     loading.value = false
@@ -224,7 +225,7 @@ async function retry() {
   actionError.value = ''
   actionNotice.value = ''
   if (isDemo.value || !report.value) {
-    actionNotice.value = '当前是本地演示报告，不包含真实会话，无法创建针对复练。连接 Supabase 并登录真实账号后，可对真实报告发起复练。'
+    actionNotice.value = '离线演示报告无法创建复练。登录真实账号后，可对真实报告发起复练。'
     return
   }
   if (retrying.value) return
@@ -380,14 +381,14 @@ onUnmounted(() => {
 
 <template>
   <div class="report-page page-enter">
-    <div class="report-topline"><RouterLink to="/history" class="back-link"><ChevronLeft :size="16" /> 返回练习复盘</RouterLink><span>{{ isDemo ? '本地演示报告' : `报告编号 · ${reportId}` }}</span></div>
+    <div class="report-topline"><RouterLink to="/history" class="back-link"><ChevronLeft :size="16" /> 返回练习复盘</RouterLink><span v-if="isDemo">离线演示报告</span></div>
 
     <template v-if="isDemo || (!loading && !loadError && report)">
       <section class="report-heading">
         <div>
-          <div class="report-badges"><span>{{ exam }}</span><span>{{ taskName }}</span><span>{{ scopeLabel }}</span><span class="report-complete"><Check :size="12" /> {{ isDemo ? '本地演示' : '分析完成' }}</span></div>
+          <div class="report-badges"><span>{{ exam }}</span><span>{{ taskName }}</span><span>{{ scopeLabel }}</span><span class="report-complete"><Check :size="12" /> {{ isDemo ? '离线演示' : '分析完成' }}</span></div>
           <h1>{{ reportTitle }}</h1>
-          <p>{{ createdLabel }} · {{ versionText }}</p>
+          <p v-if="createdLabel">练习日期 · {{ createdLabel }}</p>
         </div>
         <div class="report-heading__actions">
           <button v-if="auth.isLoggedIn" type="button" class="button button--secondary" :aria-pressed="favorites.isFavorite('report', reportId)" @click="toggleReportFavorite"><Star :size="16" :fill="favorites.isFavorite('report', reportId) ? 'currentColor' : 'none'" />{{ favorites.isFavorite('report', reportId) ? '已收藏报告' : '收藏报告' }}</button>
@@ -395,7 +396,7 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <div class="disclaimer"><Info :size="15" /><p><strong>AI 练习反馈，非官方成绩。</strong>以下分数仅为本题练习估计，不代表完整考试成绩或官方评分结果。{{ isDemo ? '当前内容为本地演示报告。' : '' }}</p></div>
+      <div class="disclaimer"><Info :size="15" /><p><strong>AI 练习反馈，非官方成绩。</strong>以下分数仅为本题练习估计，不代表完整考试成绩或官方评分结果。</p></div>
       <StateNotice v-if="actionError" class="action-notice" tone="danger" inline role="alert" :message="actionError" />
       <StateNotice v-if="actionNotice" class="action-notice" tone="info" inline :message="actionNotice" />
 
@@ -415,7 +416,7 @@ onUnmounted(() => {
           <div class="dimension-panel__heading"><h3>本题维度练习估计</h3><span>{{ dimensionScaleLabel }}</span></div>
           <template v-if="dimensions.length">
             <div v-for="item in dimensions" :key="item.name" class="dimension-row">
-              <div><span>{{ item.zh }}<small>{{ item.name }}</small></span><strong>{{ item.score }}</strong></div>
+              <div><span>{{ item.zh }}</span><strong>{{ item.score }}</strong></div>
               <div class="dimension-track" role="presentation"><i :style="{ width: `${item.width}%` }" /></div>
               <p>{{ item.change }}</p>
             </div>
@@ -454,7 +455,7 @@ onUnmounted(() => {
             <span class="retry-card__icon"><RotateCcw :size="21" /></span>
             <p class="eyebrow">把建议变成下一次动作</p>
             <h2>围绕“{{ items[0]?.dimension || '连贯表达' }}”<br />立即复练一次</h2>
-            <p>{{ isDemo ? '本地演示不创建真实会话；真实报告可针对同一薄弱维度发起复练。' : '同一题型、同一个薄弱维度。保留本次报告，用一次短练习完成具体改进。' }}</p>
+            <p>{{ isDemo ? '离线演示不创建练习会话。' : '同一题型、同一个薄弱维度。保留本次报告，用一次短练习完成具体改进。' }}</p>
             <ul><li><Check :size="13" /> 只保留最关键的提示</li><li><Check :size="13" /> 加入一个具体个人细节</li><li><Check :size="13" /> 完成后查看同维度对比</li></ul>
             <button type="button" class="button button--lime button--wide" :disabled="retrying" @click="retry"><LoaderCircle v-if="retrying" :size="16" class="spin" /><RotateCcw v-else :size="16" /> {{ retrying ? '正在创建复练…' : '开始针对复练' }}</button>
             <RouterLink to="/history?compare=1" class="compare-link"><TrendingUp :size="14" /> 先看看前后对比</RouterLink>
@@ -480,20 +481,20 @@ onUnmounted(() => {
             <div v-if="showCitations" id="report-citations" class="citation-content">
               <ol v-if="citations.length">
                 <li v-for="citation in citations" :key="citation.id">
-                  <strong>#{{ citation.id.slice(0, 8) }} {{ citation.title }}</strong>
+                  <strong>{{ citation.title }}</strong>
                   <span v-if="/^https?:/i.test(citation.source_url)"><a :href="citation.source_url" target="_blank" rel="noopener noreferrer">{{ citation.source_url }}</a> · {{ citation.rubric_version }}</span>
                   <span v-else>{{ citation.source_url }} · {{ citation.rubric_version }}</span>
                 </li>
               </ol>
               <p v-else>本次报告没有外部教学引用。</p>
-              <p>引用仅来自本次检索白名单，未使用无依据引用。</p>
+              <p v-if="versionText">评分依据版本：{{ versionText }}</p>
             </div>
           </section>
 
           <section class="data-card" aria-labelledby="recording-data-title">
             <div class="data-card__heading"><FileAudio :size="16" /><h3 id="recording-data-title">录音与隐私</h3></div>
-            <p v-if="isDemo || !auth.isRealSession" id="recording-demo-note">本地演示报告不包含真实录音，录音删除不可用。真实账号可在报告中提前删除私人录音，文本报告会保留。</p>
-            <p v-else>录音默认保留 30 天；提前删除后音频对象与访问链接失效，文本报告继续保留。</p>
+            <p v-if="isDemo || !auth.isRealSession" id="recording-demo-note">离线演示报告不包含录音。</p>
+            <p v-else>录音默认保留 30 天；提前删除后音频与访问链接失效，文本报告继续保留。</p>
             <button type="button" class="button button--secondary button--small button--wide" :disabled="!canDeleteRecordings || recordingBusy === 'loading' || recordingBusy === 'deleting' || recordingBusy === 'deleted'" :aria-describedby="isDemo || !auth.isRealSession ? 'recording-demo-note' : undefined" @click="openDeleteRecordings">
               <LoaderCircle v-if="recordingBusy === 'loading' || recordingBusy === 'deleting'" :size="15" class="spin" /><Trash2 v-else :size="15" /> {{ canDeleteRecordings ? deleteButtonLabel : '删除本次练习录音（演示不可用）' }}
             </button>
@@ -501,7 +502,6 @@ onUnmounted(() => {
             <p v-if="recordingError && !recordingModalOpen" class="inline-error" role="alert"><CircleAlert :size="14" /> {{ recordingError }}</p>
           </section>
 
-          <section class="version-note"><ShieldCheck :size="16" /><p>{{ versionText }}<br />{{ report?.model_version || '本地演示模型' }}</p></section>
         </aside>
       </div>
 
@@ -509,7 +509,7 @@ onUnmounted(() => {
         <div v-if="!feedbackSent" class="feedback-form-row">
           <div class="feedback-intro">
             <span><Sparkles :size="20" /></span>
-            <div><h3 id="report-feedback-title">这份反馈对你有帮助吗？</h3><p>{{ isDemo ? '本地演示评分只记录在页面中，不会发送到服务器。' : '你的评价会通过真实接口提交，只用于改进反馈质量。' }}</p></div>
+            <div><h3 id="report-feedback-title">这份反馈对你有帮助吗？</h3><p>{{ isDemo ? '离线演示评分仅用于本地预览。' : '你的评价会帮助我们改进反馈质量。' }}</p></div>
           </div>
           <div class="feedback-controls">
             <div class="rating" role="group" aria-label="为报告评 1 到 5 分">
@@ -521,17 +521,16 @@ onUnmounted(() => {
         </div>
         <div v-else class="feedback-thanks" role="status">
           <Check :size="20" />
-          <span><strong>{{ feedbackDemo ? '已记录本地演示评分' : '谢谢你的评价' }}</strong><p>{{ feedbackDemo ? '这是本地演示报告，评分没有发送到服务器。' : '我们会用它让下一次反馈更有帮助。' }}</p></span>
+          <span><strong>{{ feedbackDemo ? '已记录演示评分' : '谢谢你的评价' }}</strong><p>{{ feedbackDemo ? '离线演示评分仅用于本地预览。' : '我们会用它让下一次反馈更有帮助。' }}</p></span>
         </div>
       </section>
     </template>
 
     <section v-else class="report-state">
-      <StateNotice v-if="loading" tone="loading" title="正在读取真实报告" message="正在从服务端读取维度、证据、引用与转写，请稍候。" />
-      <StateNotice v-else-if="loadError" tone="danger" title="暂时无法读取这份报告" :message="`${loadError} 当前不会用本地演示内容代替真实数据。`">
+      <StateNotice v-if="loading" tone="loading" title="正在读取报告" message="正在读取维度、证据、引用与转写，请稍候。" />
+      <StateNotice v-else-if="loadError" tone="danger" title="暂时无法读取这份报告" :message="loadError">
         <template #actions>
           <button type="button" class="button button--primary" @click="loadReport"><RefreshCw :size="16" /> 重新读取</button>
-          <RouterLink class="button button--secondary" to="/report/demo-report">查看本地演示报告</RouterLink>
           <RouterLink class="button button--secondary" to="/history">返回练习复盘</RouterLink>
         </template>
       </StateNotice>
@@ -540,7 +539,7 @@ onUnmounted(() => {
       </StateNotice>
     </section>
 
-    <footer class="report-footer"><CircleAlert :size="14" /> AISpeak爱说提供 AI 练习反馈与训练建议，不承诺或预测官方考试成绩。</footer>
+    <footer class="report-footer"><CircleAlert :size="14" /> 以上为 AI 练习反馈与训练建议，不承诺或预测官方考试成绩。</footer>
 
     <BaseModal :open="recordingModalOpen" labelledby="delete-recording-title" describedby="delete-recording-desc" size="sm" @close="closeDeleteModal">
       <div class="delete-dialog">

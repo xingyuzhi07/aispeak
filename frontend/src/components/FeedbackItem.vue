@@ -45,7 +45,7 @@ function toggleExpression() {
       <ChevronDown :size="19" :class="{ 'is-rotated': expanded }" />
     </button>
     <div v-if="expanded" :id="`feedback-body-${item.priority}-${index}`" class="feedback-item__body">
-      <div class="evidence"><Quote :size="17" /><div><span>你的原话（已在转写中高亮）</span><blockquote>{{ item.evidence }}</blockquote></div></div>
+      <div class="evidence"><Quote :size="17" /><div><span>你的原话</span><blockquote>{{ item.evidence }}</blockquote></div></div>
       <div class="coaching-grid">
         <section><span class="coaching-label"><Lightbulb :size="15" /> 怎么改</span><p>{{ item.suggestion }}</p></section>
         <section class="rewrite">

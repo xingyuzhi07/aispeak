@@ -61,7 +61,7 @@ const weekDuration = computed(() => formatDuration(activity.weekMinutes))
 const totalDuration = computed(() => formatDuration(activity.totalMinutes))
 const yearPracticedDays = computed(() => days.value.filter((day) => day.minutes > 0).length)
 const yearTotalMinutes = computed(() => days.value.reduce((sum, day) => sum + day.minutes, 0))
-const headerNote = computed(() => isReal.value ? '本机活动数据 · 不云同步' : '历史演示数据 · 今日实时统计')
+const headerNote = computed(() => isReal.value ? '' : '离线演示数据')
 function formatDuration(minutes: number) {
   const normalized = Math.max(0, Math.floor(minutes))
   const hours = Math.floor(normalized / 60)
@@ -69,7 +69,7 @@ function formatDuration(minutes: number) {
   return hours ? `${hours} 小时 ${remainder} 分钟` : `${normalized} 分钟`
 }
 function dayLabel(day: HeatDay) {
-  const suffix = day.demo ? '（演示数据）' : day.actual ? '（本机记录）' : isReal.value ? '（本机无记录）' : ''
+  const suffix = day.demo ? '（演示数据）' : ''
   return `${day.key}：学习 ${formatDuration(day.minutes)}，完成 ${day.completed} 次${suffix}`
 }
 function selectDay(index: number, scroll = false) {
@@ -92,8 +92,8 @@ function onGridKeydown(event: KeyboardEvent) {
 <template>
   <section class="heatmap-card" aria-labelledby="heatmap-title">
     <div class="heatmap-header">
-      <div><p class="eyebrow">PRACTICE CONSISTENCY</p><h2 id="heatmap-title">我的练习热力图</h2><p>只统计有效练习活动（设备检测、正式作答/提交、报告阅读），不把登录和页面放置算进去；按当前登录邮箱保存在本机，不云同步。</p></div>
-      <span class="heatmap-note"><Info :size="13" /> {{ headerNote }}</span>
+      <div><h2 id="heatmap-title">我的练习热力图</h2><p>只统计有效练习活动：设备检测、正式作答/提交与报告阅读。</p></div>
+      <span v-if="headerNote" class="heatmap-note"><Info :size="13" /> {{ headerNote }}</span>
     </div>
     <p v-if="activity.storageWarning" class="storage-warning" role="status">{{ activity.storageWarning }}</p>
     <div class="today-summary">

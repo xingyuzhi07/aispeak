@@ -33,7 +33,7 @@ test('offline dist supports deep links, demo navigation and report', async ({ pa
   await page.getByLabel('邮箱地址').fill('offline@example.com')
   await page.getByLabel('密码', { exact: true }).fill('12345678')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
   await expect(page.locator('.auth-error')).toContainText('离线单文件页面')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.evaluate(() => {
@@ -47,7 +47,7 @@ test('offline dist supports deep links, demo navigation and report', async ({ pa
   await expect(page.getByText('练习热力图').first()).toBeVisible()
 })
 
-test('WebGL failure has readable static fallback', async ({ page }) => {
+test('examiner portrait remains readable when WebGL is unavailable', async ({ page }) => {
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: any[]) {
@@ -56,7 +56,7 @@ test('WebGL failure has readable static fallback', async ({ page }) => {
     }
   })
   await page.goto(`${distFile}#/`)
-  await expect(page.getByText('3D 考官静态模式')).toBeVisible()
+  await expect(page.locator('.examiner__photo').first()).toBeVisible()
   await expect(page.getByRole('heading', { name: /让每一次练习/ })).toBeVisible()
 })
 
@@ -89,12 +89,14 @@ for (const width of [375, 390]) {
 test('avatar route cycles do not accumulate canvases', async ({ page }) => {
   await demoLogin(page)
   for (let index = 0; index < 20; index += 1) {
+    await page.locator('.sidebar-fab').click()
     await page.locator('.sidebar__brand').click()
     await expect(page).toHaveURL(/#\/$/)
     await expect(page.locator('canvas')).toHaveCount(1)
     await page.getByRole('link', { name: '进入学习空间' }).first().click()
     await expect(page).toHaveURL(/#\/questions/)
   }
+  await page.locator('.sidebar-fab').click()
   await page.locator('.sidebar__brand').click()
   await expect(page.locator('canvas')).toHaveCount(1)
 })

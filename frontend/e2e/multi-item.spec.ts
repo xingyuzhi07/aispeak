@@ -8,7 +8,7 @@ async function realLogin(page: Page) {
   await page.goto('/#/login')
   await page.getByLabel('邮箱地址').fill(credentials.email)
   await page.getByLabel('密码', { exact: true }).fill(credentials.password)
-  await page.getByRole('button', { name: '进入 AISpeak爱说' }).click()
+  await page.getByRole('button', { name: '进入学习空间' }).click()
   await expect(page).toHaveURL(/#\/questions/)
 }
 
@@ -32,7 +32,7 @@ async function completeItems(page: Page, taskName: string, count: number) {
     await expect(finish).toBeVisible({ timeout: 20_000 })
     await page.waitForTimeout(1200)
     await finish.click()
-    const confirm = page.getByRole('button', { name: '确认并上传本项' })
+    const confirm = page.getByRole('button', { name: '确认并提交' })
     if (taskName === 'Take an Interview') {
       await expect(confirm).toBeVisible({ timeout: 45_000 })
       await confirm.click()

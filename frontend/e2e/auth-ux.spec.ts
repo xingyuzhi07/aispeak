@@ -95,7 +95,7 @@ test('login page removes local demo entry, fixes password toggle and reveals log
   await page.getByLabel('邮箱地址').fill('existing@example.com')
   await password.fill('12345678')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
 
   await expect(page.locator('.field-error')).toHaveText('账号已经存在，请直接登录；忘记密码可在下方用邮箱验证码重置。')
   await expect(page.locator('.input-shell.has-error')).toBeVisible()
@@ -112,14 +112,14 @@ test('login page removes local demo entry, fixes password toggle and reveals log
   await expect(page.getByText('已经有账号？')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '忘记密码？用邮箱验证码重置' })).toHaveCount(0)
   emailVerified = false
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
   await expect(page.locator('.field-error')).toHaveText('账号已经存在，但邮箱尚未验证；可通过邮箱验证码重置密码并完成验证。')
   await expect(page.getByText('已经有账号？')).toBeVisible()
   await expect(page.getByRole('button', { name: '忘记密码？用邮箱验证码重置' })).toBeVisible()
   expect(registerAttempts).toBe(2)
 
   await page.getByRole('button', { name: '返回登录' }).click()
-  await expect(page.getByRole('button', { name: '进入 AISpeak爱说' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '进入学习空间' })).toBeVisible()
   await expect(page.getByLabel('邮箱地址')).toHaveValue('existing@example.com')
 })
 
@@ -162,7 +162,7 @@ test('new registration opens a prominent modal, validates codes and signs in wit
   await page.getByLabel('邮箱地址').fill('new@example.com')
   await page.getByLabel('密码', { exact: true }).fill('12345678')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
 
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -190,7 +190,7 @@ test('new registration opens a prominent modal, validates codes and signs in wit
   await submitCode.click()
   await expect(page).toHaveURL(/#\/questions/)
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByText('Supabase 已连接').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: /找到适合你的|练习复盘/ }).first()).toBeVisible()
   await expect.poll(() => quotaAuthorizations.length).toBeGreaterThan(0)
   expect(quotaAuthorizations.every((value) => value === 'Bearer test-access-token')).toBe(true)
 
@@ -205,7 +205,7 @@ test('new registration opens a prominent modal, validates codes and signs in wit
 
   await page.reload()
   await expect(page).toHaveURL(/#\/questions/)
-  await expect(page.getByText('Supabase 已连接').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: /找到适合你的|练习复盘/ }).first()).toBeVisible()
 })
 
 test('unconfirmed login sends a fresh code and follows the redirect after verification', async ({ page }) => {
@@ -242,7 +242,7 @@ test('unconfirmed login sends a fresh code and follows the redirect after verifi
   await page.goto('/#/login?redirect=/history')
   await page.getByLabel('邮箱地址').fill('pending@example.com')
   await page.getByLabel('密码', { exact: true }).fill('12345678')
-  await page.getByRole('button', { name: '进入 AISpeak爱说' }).click()
+  await page.getByRole('button', { name: '进入学习空间' }).click()
 
   await expect(page.locator('.field-error')).toHaveText('邮箱尚未验证，请先完成邮件验证。')
   const verifyButton = page.getByRole('button', { name: '验证邮箱并登录' })
@@ -258,7 +258,7 @@ test('unconfirmed login sends a fresh code and follows the redirect after verifi
   await dialog.getByLabel('6 位邮箱验证码').fill('654321')
   await dialog.getByRole('button', { name: '验证并登录' }).click()
   await expect(page).toHaveURL(/#\/history/)
-  await expect(page.getByText('Supabase 已连接').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: /找到适合你的|练习复盘/ }).first()).toBeVisible()
   const tokenRequest = requests.find((item) => item.path === 'token:password')
   expect(tokenRequest?.body).toMatchObject({ email: 'pending@example.com', password: '12345678' })
 })
@@ -280,7 +280,7 @@ test('registration errors from unconfigured or failing SMTP stay visible and nev
   await page.getByLabel('邮箱地址').fill('new@example.com')
   await page.getByLabel('密码', { exact: true }).fill('12345678')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
 
   await expect(page.getByRole('alert')).toContainText('邮箱验证服务尚未配置')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -288,7 +288,7 @@ test('registration errors from unconfigured or failing SMTP stay visible and nev
   await expect(page.getByText('验证码已发送')).toHaveCount(0)
 
   mode = 'delivery_failed'
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
   await expect(page.getByRole('alert')).toContainText('验证邮件发送失败')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
@@ -322,7 +322,7 @@ test('verification handles delayed confirmation and wrong-password login failure
   await page.getByLabel('邮箱地址').fill('new@example.com')
   await page.getByLabel('密码', { exact: true }).fill('12345678')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('6 位邮箱验证码').fill('123456')
   const verifyButton = dialog.getByRole('button', { name: '验证并进入学习空间' })
@@ -366,7 +366,7 @@ test('resend becomes available when cooldown is zero, sends a new code and start
   await page.getByLabel('邮箱地址').fill('new@example.com')
   await page.getByLabel('密码', { exact: true }).fill('12345678')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
 
   const dialog = page.getByRole('dialog')
   const resend = dialog.getByRole('button', { name: '重新发送验证码' })
@@ -410,7 +410,7 @@ test('slow registration locks inputs, snapshots the submitted password and block
   await emailInput.fill('new@example.com')
   await passwordInput.fill('original-password')
   await consent.check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
 
   await expect(emailInput).toBeDisabled()
   await expect(passwordInput).toBeDisabled()
@@ -475,7 +475,7 @@ test('existing account resets password with email code and enters the app withou
   await page.getByLabel('邮箱地址').fill('reset@example.com')
   await page.getByLabel('密码', { exact: true }).fill('old-password')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '创建账号并开始' }).click()
+  await page.getByRole('button', { name: '注册并开始' }).click()
   await expect(page.locator('.field-error')).toContainText('账号已经存在')
   await page.getByRole('button', { name: '忘记密码？用邮箱验证码重置' }).click()
 
@@ -500,7 +500,7 @@ test('existing account resets password with email code and enters the app withou
   await page.getByLabel('确认新密码', { exact: true }).fill('new-secret-789')
   await page.getByRole('button', { name: '验证并重置密码' }).click()
   await expect(page).toHaveURL(/#\/questions/)
-  await expect(page.getByText('Supabase 已连接').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: /找到适合你的|练习复盘/ }).first()).toBeVisible()
   expect(resetConfirmed).toBe(true)
 
   expect(requests.find((item) => item.path === 'reset-request')?.body).toEqual({ email: 'reset@example.com' })
@@ -521,7 +521,7 @@ test('wrong password login points to the email-code reset flow with the email pr
   await page.goto('/#/login')
   await page.getByLabel('邮箱地址').fill('forgot@example.com')
   await page.getByLabel('密码', { exact: true }).fill('wrong-password')
-  await page.getByRole('button', { name: '进入 AISpeak爱说' }).click()
+  await page.getByRole('button', { name: '进入学习空间' }).click()
   await expect(page.locator('.auth-error')).toContainText('邮箱或密码不正确')
   const resetEntry = page.getByRole('button', { name: '用邮箱验证码重置密码' })
   await expect(resetEntry).toBeVisible()

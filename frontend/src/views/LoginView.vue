@@ -18,7 +18,7 @@ const password = ref('')
 const showPassword = ref(false)
 const submitting = ref(false)
 const authError = ref('')
-const authNotice = ref(route.query.notice === 'deleted' ? '账号与录音已删除，旧登录令牌已失效；本机收藏与活动数据不会自动清除。' : '')
+const authNotice = ref(route.query.notice === 'deleted' ? '账号与录音已删除，旧登录状态已失效；本地收藏与活动记录不会自动清除。' : '')
 const passwordError = ref('')
 const accountExists = ref(false)
 const unverifiedEmail = ref('')
@@ -68,7 +68,7 @@ const submitLabel = computed(() => {
     return view.value === 'register' ? '正在创建账号…' : '正在验证…'
   }
   if (view.value === 'forgot') return resetStep.value === 'email' ? '发送重置验证码' : '验证并重置密码'
-  return view.value === 'login' ? '进入 AISpeak爱说' : '创建账号并开始'
+  return view.value === 'login' ? '进入学习空间' : '注册并开始'
 })
 const pendingRegisterVerification = computed(() => view.value === 'register' && !verificationOpen.value && verificationContext.value === 'register' && Boolean(verificationEmail.value))
 const resendWait = computed(() => Math.max(0, Math.ceil((resendAvailableAt.value - nowMs.value) / 1000)))
@@ -81,7 +81,7 @@ watch(() => route.query.mode, (mode) => {
   else if (mode === 'login') setView('login')
 })
 watch(() => route.query.notice, (notice) => {
-  if (notice === 'deleted') authNotice.value = '账号与录音已删除，旧登录令牌已失效；本机收藏与活动数据不会自动清除。'
+  if (notice === 'deleted') authNotice.value = '账号与录音已删除，旧登录状态已失效；本地收藏与活动记录不会自动清除。'
 })
 watch(() => auth.isLoggedIn, (loggedIn) => {
   if (!loggedIn) return
@@ -506,9 +506,9 @@ async function submit() {
 <template>
   <div class="login-page">
     <section class="login-brand-panel">
-      <div class="login-brand-panel__top"><BrandLogo /><span>AI SPEAKING COACH</span></div>
-      <div class="login-brand-copy"><p class="eyebrow">AI 口语陪练与提分助手</p><h1><span>AISpeak 爱说</span><br /><em>让每一次练习，都带来进步。</em></h1><p>有原话证据的反馈，有明确动作的复练。<br />为 IELTS 与 TOEFL 考生设计的 AI 口语练习空间。</p><div class="login-benefits"><span><Check :size="16" /> 1 个亮点 + 最多 3 个优先改进</span><span><Check :size="16" /> 保留你的原意，不让你背模板</span><span><Check :size="16" /> 针对薄弱点，立即再练一次</span></div></div>
-      <div class="sample-feedback"><div class="sample-feedback__heading"><span><Sparkles :size="17" /></span><p>这次最值得保留的亮点</p><small>AI 练习反馈 · 示例</small></div><h3>你用真实细节，让经历变得可信。</h3><blockquote><Quote :size="14" /> “Now I can prepare a meal for my family, and that makes me feel proud.”</blockquote><div class="sample-feedback__footer"><span>下一步</span><p>用 60 秒重讲“困难—行动—变化”</p><ArrowRight :size="16" /></div></div>
+      <div class="login-brand-panel__top"><BrandLogo /></div>
+      <div class="login-brand-copy"><h1><span>AISpeak 爱说</span><br /><em>让每一次练习，都带来进步。</em></h1><p>为 IELTS 与 TOEFL 考生设计的 AI 口语练习空间。</p><div class="login-benefits"><span><Check :size="16" /> 有原话证据的反馈</span><span><Check :size="16" /> 保留原意的改写建议</span><span><Check :size="16" /> 针对薄弱点立即复练</span></div></div>
+      <div class="sample-feedback"><div class="sample-feedback__heading"><span><Sparkles :size="17" /></span><p>这次最值得保留的亮点</p><small>反馈示例</small></div><h3>你用真实细节，让经历变得可信。</h3><blockquote><Quote :size="14" /> “Now I can prepare a meal for my family, and that makes me feel proud.”</blockquote><div class="sample-feedback__footer"><span>下一步</span><p>用 60 秒重讲“困难—行动—变化”</p><ArrowRight :size="16" /></div></div>
       <footer><ShieldCheck :size="15" /> AI 练习反馈，非官方成绩</footer>
     </section>
 
@@ -516,7 +516,7 @@ async function submit() {
       <div class="mobile-login-logo"><BrandLogo /><h1><span>AISpeak 爱说</span><br /><em>让每一次练习，都带来进步。</em></h1></div>
       <div class="login-form-wrap">
         <button v-if="view === 'forgot'" type="button" class="back-button" :disabled="submitting" @click="setView('login')"><ChevronLeft :size="16" /> 返回登录</button>
-        <p class="eyebrow">{{ view === 'register' ? 'CREATE YOUR ACCOUNT' : view === 'forgot' ? 'RESET PASSWORD' : 'WELCOME BACK' }}</p><h2>{{ title }}</h2><p class="login-subtitle">{{ subtitle }}</p>
+        <h2>{{ title }}</h2><p class="login-subtitle">{{ subtitle }}</p>
         <p v-if="offlineFile" class="offline-file-note" role="status">当前为离线单文件页面，无法连接真实注册/登录与邮箱验证服务。请通过本地开发地址 <strong>http://localhost:5173</strong> 打开本页。</p>
 
         <div v-if="view !== 'forgot'" class="auth-tabs" role="group" aria-label="登录或注册"><button type="button" :disabled="submitting" :aria-pressed="view === 'login'" :class="{ 'is-active': view === 'login' }" @click="setView('login')">登录</button><button type="button" :disabled="submitting" :aria-pressed="view === 'register'" :class="{ 'is-active': view === 'register' }" @click="setView('register')">注册</button></div>
@@ -570,13 +570,12 @@ async function submit() {
         <p v-else-if="view === 'forgot'" class="auth-switch">想起密码了？ <button type="button" :disabled="submitting" @click="setView('login')">返回登录</button></p>
         <button v-if="pendingRegisterVerification" type="button" class="verify-reopen" @click="reopenRegisterVerification"><MailCheck :size="16" /> 邮箱验证未完成？重新查看验证提示</button>
       </div>
-      <footer><button type="button" @click="privacyOpen = true">隐私政策</button><span>·</span><button type="button" @click="router.push('/')">查看产品演示</button><span>·</span><p>仅限 18 岁以上用户</p></footer>
+      <footer><button type="button" @click="privacyOpen = true">隐私政策</button><span>·</span><button type="button" @click="router.push('/')">返回首页</button><span>·</span><p>仅限 18 岁以上用户</p></footer>
     </main>
 
     <BaseModal :open="verificationOpen" labelledby="email-verify-title" describedby="email-verify-desc" size="sm" close-label="关闭邮箱验证提示" :close-on-backdrop="!verifying" @close="closeVerification">
       <div class="verify-dialog">
         <span class="verify-dialog__icon"><MailCheck :size="26" /></span>
-        <p class="eyebrow">EMAIL VERIFICATION</p>
         <h2 id="email-verify-title">请检查邮箱并完成验证</h2>
         <p id="email-verify-desc" class="verify-lead">
           <template v-if="verificationContext === 'login'">登录前需要先完成邮箱验证。请查收发送至 <strong>{{ verificationEmail }}</strong> 的 6 位验证码。</template>
@@ -606,13 +605,12 @@ async function submit() {
 
     <BaseModal :open="privacyOpen" labelledby="privacy-title" describedby="privacy-desc" size="md" close-label="关闭隐私政策" @close="privacyOpen = false">
       <div class="privacy-dialog">
-        <p class="eyebrow">PRIVACY &amp; DATA</p>
         <h2 id="privacy-title">隐私政策与数据处理说明（草案）</h2>
         <p id="privacy-desc" class="privacy-lead">本说明用于解释当前产品如何收集与处理你的数据；正式上线前仍需完成法律审阅与用户同意流程。</p>
-        <div class="privacy-block"><h3>我们处理哪些数据</h3><ul><li>账号信息：邮箱、昵称；可选备考考试、目标分与考试日期。</li><li>练习数据：你的录音、语音转写、客观指标（时长、词数、WPM）与练习报告。</li><li>反馈数据：报告评分与说明、本机帮助反馈。</li></ul></div>
+        <div class="privacy-block"><h3>我们处理哪些数据</h3><ul><li>账号信息：邮箱、昵称；可选备考考试、目标分与考试日期。</li><li>练习数据：你的录音、语音转写、客观指标（时长、词数、WPM）与练习报告。</li><li>反馈数据：报告评分与说明、帮助反馈。</li></ul></div>
         <div class="privacy-block"><h3>用途与第三方处理</h3><ul><li>录音仅用于本次练习的转写、分析与反馈，不用于捆绑营销。</li><li>使用 Supabase 进行账号认证与私有云存储；使用 MOSS 进行实时语音识别/对话；使用 DeepSeek 生成有证据依据的反馈；使用嵌入模型检索教学文档。</li><li>模型调用由后端服务端发起，API 密钥不会下发到浏览器，也不会写入日志或报告。</li></ul></div>
         <div class="privacy-block"><h3>保留期限与删除</h3><ul><li>真实录音默认保留 30 天，可在报告或练习复盘中提前删除；删除后音频与访问链接失效，文本报告保留。</li><li>个人中心提供文本导出与账号删除入口；真实账号的删除会同步清理账号与关联数据。</li></ul></div>
-        <div class="privacy-block"><h3>邮箱验证与本机数据</h3><ul><li>注册或重置密码时我们会向你的邮箱发送 6 位验证码用于确认邮箱归属；验证码仅保存加盐哈希并在 10 分钟后失效。</li><li>收藏、帮助反馈与有效练习时长默认保存在当前浏览器，并按登录邮箱隔离；它们不会替代云端账号或成绩。</li><li>所有分数均为 AI 练习反馈，非官方成绩。</li></ul></div>
+        <div class="privacy-block"><h3>邮箱验证与本地数据</h3><ul><li>注册或重置密码时我们会向你的邮箱发送 6 位验证码用于确认邮箱归属；验证码仅保存加盐哈希并在 10 分钟后失效。</li><li>收藏、帮助反馈与有效练习时长默认保存在当前浏览器，并按登录邮箱隔离；它们不会替代云端账号或成绩。</li><li>所有分数均为 AI 练习反馈，非官方成绩。</li></ul></div>
         <div class="privacy-dialog__actions"><button type="button" class="button button--primary" data-autofocus @click="privacyOpen = false">我已知悉</button></div>
       </div>
     </BaseModal>
@@ -625,7 +623,7 @@ async function submit() {
 .login-brand-panel::before { content: ''; position: absolute; right: -120px; bottom: 5%; width: 400px; height: 400px; border: 1px solid rgba(217, 138, 106, .12); border-radius: 50%; box-shadow: 0 0 0 70px rgba(191, 232, 207, .09), 0 0 0 140px rgba(221, 205, 240, .08); }
 .login-brand-panel__top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; animation: login-enter .45s ease both; }
 .login-brand-panel__top > span { color: var(--muted); font-size: var(--text-2xs); font-weight: 600; letter-spacing: 1.8px; }
-.login-brand-copy { position: relative; z-index: 1; margin-top: clamp(60px, 9vh, 100px); animation: login-enter .5s .07s ease both; }
+.login-brand-copy { position: relative; z-index: 1; margin-top: clamp(44px, 6vh, 72px); animation: login-enter .5s .07s ease both; }
 .login-brand-copy .eyebrow { color: var(--forest-light); letter-spacing: 1.4px; }
 .login-brand-copy h1 { margin-top: 18px; color: var(--ink); font-size: clamp(42px, 4.3vw, 62px); font-weight: 750; line-height: 1.3; letter-spacing: -2px; }
 .login-brand-copy h1 em { display: inline-block; color: var(--accent-dark); font-family: var(--font-editorial); font-size: .62em; font-weight: 500; font-style: italic; letter-spacing: -1.3px; }
@@ -633,7 +631,7 @@ async function submit() {
 .login-benefits { display: grid; gap: 12px; margin-top: 28px; }
 .login-benefits span { display: flex; align-items: center; gap: 9px; color: var(--text-soft); font-size: var(--text-sm); }
 .login-benefits svg { color: var(--success); }
-.sample-feedback { position: relative; z-index: 1; max-width: 500px; margin-top: clamp(38px, 6vh, 65px); padding: 24px; border: 1px solid rgba(255, 255, 255, .85); border-radius: var(--radius-card); background: rgba(255, 253, 249, .72); box-shadow: 0 22px 55px rgba(91, 65, 48, .12); backdrop-filter: blur(12px); transform: rotate(-1.3deg); animation: login-enter .55s .14s ease both; }
+.sample-feedback { position: relative; z-index: 1; max-width: 470px; margin-top: clamp(28px, 4.5vh, 46px); padding: 24px; border: 1px solid rgba(255, 255, 255, .85); border-radius: var(--radius-card); background: rgba(255, 253, 249, .72); box-shadow: 0 22px 55px rgba(91, 65, 48, .12); backdrop-filter: blur(12px); transform: rotate(-1.3deg); animation: login-enter .55s .14s ease both; }
 .sample-feedback__heading { display: flex; align-items: center; gap: 8px; }
 .sample-feedback__heading > span { display: inline-flex; color: var(--accent-dark); }
 .sample-feedback__heading p { color: var(--text-soft); font-size: var(--text-xs); }

@@ -116,7 +116,7 @@ async function loadMore() {
     monthDurationMs.value += monthDuration(response.reports)
     nextCursor.value = response.next_cursor
   } catch {
-    loadMoreError.value = '加载更多真实记录失败，已加载内容保留；请稍后重试。'
+    loadMoreError.value = '加载更多记录失败，已加载内容保留；请稍后重试。'
   } finally {
     loadingMore.value = false
   }
@@ -222,7 +222,7 @@ onMounted(async () => {
 <template>
   <div class="history-page page-enter">
     <section class="page-heading-row">
-      <div><p class="eyebrow">YOUR PRACTICE JOURNEY · {{ isReal ? '真实记录 · Supabase' : '演示记录 · 本地数据' }}</p><h1>练习复盘</h1><p class="page-subtitle">回到任意报告，或比较同题型、同维度的前后变化。</p></div>
+      <div><p v-if="!isReal" class="eyebrow">离线演示记录</p><h1>练习复盘</h1><p class="page-subtitle">回到任意报告，或比较同题型、同维度的前后变化。</p></div>
       <RouterLink to="/questions" class="button button--primary">开始新练习 <ArrowRight :size="16" /></RouterLink>
     </section>
 
@@ -230,12 +230,12 @@ onMounted(async () => {
       <div><span class="stat-icon"><FileText :size="19" /></span><p>累计完成<strong>{{ completedCount }}<small>次练习</small></strong></p></div>
       <div><span class="stat-icon stat-icon--orange"><RotateCcw :size="19" /></span><p>完成改进闭环<strong>{{ retryCount }}<small>次复练</small></strong></p></div>
       <div><span class="stat-icon stat-icon--lime"><Clock3 :size="19" /></span><p>本月开口时长<strong>{{ monthMinutes }}<small>分钟</small></strong></p></div>
-      <div class="history-stats__note"><TrendingUp :size="18" /><p>{{ isReal ? (hasMore ? '基于已加载的真实报告' : '来自真实报告记录') : '本周比上周多练习 1 次' }}<small>{{ isReal ? '不按演示数据推断趋势' : '持续，比单次完美更重要' }}</small></p></div>
+      <div class="history-stats__note"><TrendingUp :size="18" /><p>{{ isReal ? (hasMore ? '基于已加载的练习记录' : '来自你的练习记录') : '本周比上周多练习 1 次' }}<small>{{ isReal ? (hasMore ? '继续加载可查看更完整记录' : '持续记录每一次开口') : '持续，比单次完美更重要' }}</small></p></div>
     </section>
 
     <section v-if="showCompare && !isReal" class="compare-panel">
       <div class="compare-panel__heading"><div><p class="eyebrow">针对复练对比</p><h2>流利度与连贯性，有哪些具体变化？</h2><p>Describe a skill you learned from someone · IELTS Part 2</p></div><button type="button" class="button button--secondary button--small" @click="showCompare = false">收起对比 <ChevronDown :size="15" /></button></div>
-      <div class="compare-version"><Check :size="13" /> 同题型 · 同维度 · 同一 Rubric v1 <span>2 次有效样本</span></div>
+      <div class="compare-version"><Check :size="13" /> 同题型 · 同维度 · 同一评分版本 <span>2 次有效样本</span></div>
       <div class="compare-content">
         <div class="compare-attempts"><div class="attempt attempt--before"><p>上一次 · 12月13日</p><span>流利度与连贯性</span><strong>5.5</strong><small>113 WPM · 6 次明显停顿</small></div><ArrowRight :size="23" class="compare-arrow" /><div class="attempt attempt--after"><p>本次 · 今天</p><span>流利度与连贯性</span><strong>6.0 <small>+0.5</small></strong><small>126 WPM · 3 次明显停顿</small></div></div>
         <div class="compare-observations"><h3>这次发生了什么</h3><ul><li><Check :size="14" /><span>故事线更完整，转折前少了重复修正。</span></li><li><Check :size="14" /><span>语速更接近自然表达，没有明显赶句。</span></li><li><CircleAlert :size="14" /><span>过去时态仍有 2 处不一致，建议继续复练。</span></li></ul></div>
@@ -256,8 +256,8 @@ onMounted(async () => {
 
       <StateNotice v-if="rowNotice" class="history-notice" tone="success" inline role="status" :message="rowNotice" />
 
-      <StateNotice v-if="loading" class="history-empty-state" tone="loading" centered title="正在读取真实练习记录…" message="不会用演示历史替代真实数据。" />
-      <StateNotice v-else-if="loadError" class="history-empty-state" tone="danger" centered title="暂时无法读取真实记录" :message="loadError">
+      <StateNotice v-if="loading" class="history-empty-state" tone="loading" centered title="正在读取练习记录…" message="请稍候。" />
+      <StateNotice v-else-if="loadError" class="history-empty-state" tone="danger" centered title="暂时无法读取练习记录" :message="loadError">
         <template #actions><button type="button" class="button button--primary" @click="loadFirstPage"><RefreshCw :size="16" /> 重试读取</button></template>
       </StateNotice>
       <template v-else>
@@ -290,16 +290,16 @@ onMounted(async () => {
         </StateNotice>
         <button v-else type="button" class="button button--secondary" :disabled="loadingMore" @click="loadMore"><LoaderCircle v-if="loadingMore" :size="15" class="spin" />{{ loadingMore ? '正在加载更多…' : '加载更多记录' }}</button>
       </div>
-      <StateNotice v-if="!filtered.length && items.length" class="history-empty-state" tone="neutral" centered title="当前已加载记录中没有匹配项" :message="hasMore ? '还有更多真实记录尚未加载，可继续加载后再筛选，或清除筛选条件。' : '换一个关键词或清除筛选再试试。'">
+      <StateNotice v-if="!filtered.length && items.length" class="history-empty-state" tone="neutral" centered title="当前已加载记录中没有匹配项" :message="hasMore ? '还有更多记录尚未加载，可继续加载后再筛选，或清除筛选条件。' : '换一个关键词或清除筛选再试试。'">
         <template #actions><button type="button" class="button button--secondary button--small" @click="resetFilters">清除筛选</button></template>
       </StateNotice>
-      <StateNotice v-if="!filtered.length && !items.length" class="history-empty-state" tone="neutral" centered title="还没有真实练习记录" message="完成第一次练习并生成报告后，会出现在这里；本机演示记录不会混入真实账号。">
+      <StateNotice v-if="!filtered.length && !items.length" class="history-empty-state" tone="neutral" centered title="还没有练习记录" message="完成第一次练习并生成报告后，会出现在这里。">
         <template #actions><RouterLink to="/questions" class="button button--primary">开始新练习 <ArrowRight :size="15" /></RouterLink></template>
       </StateNotice>
       </template>
     </section>
 
-    <p class="history-footnote"><CircleAlert :size="13" /> 趋势只在同题型、同维度、同评分版本下比较；样本不足时不会给出提升结论。{{ isReal ? '真实记录可逐条提前删除录音，文本报告继续保留。' : '演示记录不含真实录音，录音删除仅在真实账号记录中可用。' }}</p>
+    <p class="history-footnote"><CircleAlert :size="13" /> 趋势只在同题型、同维度、同评分版本下比较；样本不足时不会给出提升结论。{{ isReal ? '可在记录中提前删除录音，文本报告继续保留。' : '离线演示记录不含真实录音。' }}</p>
 
     <BaseModal :open="deleteModalOpen" labelledby="history-delete-title" describedby="history-delete-desc" size="sm" @close="closeDeleteModal">
       <div class="delete-dialog">

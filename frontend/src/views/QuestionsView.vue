@@ -71,7 +71,7 @@ async function loadQuestions() {
   } catch {
     questions.value = mockQuestions
     source.value = 'demo'
-    loadError.value = '题库服务未连接，当前显示本地演示题目；这些结果不代表已从服务端读取。'
+    loadError.value = '题库服务未连接，当前显示离线演示题目。'
   } finally {
     loading.value = false
   }
@@ -159,8 +159,8 @@ function resetFilters() {
 <template>
   <div class="questions-page page-enter">
     <section class="page-heading-row">
-      <div><p class="eyebrow">PRACTICE LIBRARY</p><h1>找到适合你的那一次开口</h1><p class="page-subtitle">现行 IELTS 与 2026 新 TOEFL 题型，每一次练习都有明确目标。</p></div>
-      <div class="library-stat"><strong>{{ questions.length }}</strong><span>{{ source === 'server' ? '套当前内容' : '套本地演示题目' }}<br />{{ source === 'server' ? '已授权题目' : '不代表服务端题库' }}</span></div>
+      <div><h1>找到适合你的那一次开口</h1><p class="page-subtitle">现行 IELTS 与 2026 新 TOEFL 题型，每一次练习都有明确目标。</p></div>
+      <div class="library-stat"><strong>{{ questions.length }}</strong><span>{{ source === 'server' ? '套可练习题目' : '套离线演示题目' }}</span></div>
     </section>
 
     <section class="filter-panel" aria-label="题库筛选">
@@ -178,20 +178,20 @@ function resetFilters() {
       </div>
     </section>
 
-    <StateNotice v-if="loadError" class="service-note" tone="warning" inline role="status" :title="source === 'demo' ? '当前显示本地演示题库' : undefined" :message="loadError">
-      <template #actions><button type="button" class="button button--secondary button--small" :disabled="loading" @click="loadQuestions"><RefreshCw :size="14" :class="{ spin: loading }" /> 重试读取真实题库</button></template>
+    <StateNotice v-if="loadError" class="service-note" tone="warning" inline role="status" :title="source === 'demo' ? '当前显示离线演示题库' : undefined" :message="loadError">
+      <template #actions><button type="button" class="button button--secondary button--small" :disabled="loading" @click="loadQuestions"><RefreshCw :size="14" :class="{ spin: loading }" /> 重试加载</button></template>
     </StateNotice>
     <StateNotice v-if="favorites.storageWarning" class="service-note" tone="warning" inline role="status" :message="favorites.storageWarning" />
 
     <section v-if="loading" class="empty-state" role="status">
-      <StateNotice tone="loading" centered title="正在读取题库…" message="正在确认真实服务状态并逐页读取已发布题目，请稍候。" />
+      <StateNotice tone="loading" centered title="正在加载题目…" message="正在读取题目列表，请稍候。" />
     </section>
     <div v-else-if="filtered.length" class="question-grid" :aria-busy="loading"><QuestionCard v-for="question in filtered" :key="question.id" :question="question" @select="openQuestion" /></div>
-    <StateNotice v-else class="empty-state" tone="neutral" centered :title="onlyFavorites ? '还没有符合条件的收藏题目' : '暂时没有匹配的题目'" :message="onlyFavorites ? '点击题目卡片右上角星标，即可在本机按当前邮箱收藏；不会云同步。' : '试试减少筛选条件，或搜索其他话题。'">
+    <StateNotice v-else class="empty-state" tone="neutral" centered :title="onlyFavorites ? '还没有符合条件的收藏题目' : '暂时没有匹配的题目'" :message="onlyFavorites ? '点击题目卡片右上角星标即可收藏。' : '试试减少筛选条件，或搜索其他话题。'">
       <template #actions><button type="button" class="button button--primary" @click="resetFilters">清除全部筛选</button></template>
     </StateNotice>
 
-    <section class="library-note"><ShieldCheck :size="19" /><div><strong>只练习现行、已授权的内容</strong><p>TOEFL 题目均为 2026 新题型；所有内容标注来源与授权，不混入旧 Task 1–4 或来源不明的“机经”。{{ source === 'demo' ? '当前为本地演示题库，真实服务恢复后可重试读取。' : '题库按游标逐页读取并按题目 ID 去重，任一页失败会明确回退演示。' }}</p></div></section>
+    <section class="library-note"><ShieldCheck :size="19" /><div><strong>只练习现行、已授权的内容</strong><p>TOEFL 题目均为 2026 新题型，不混入旧 Task 1–4 或来源不明的“机经”。{{ source === 'demo' ? '当前为离线演示题库，服务恢复后可重试读取。' : '' }}</p></div></section>
 
     <BaseModal :open="Boolean(selected)" labelledby="question-dialog-title" describedby="question-dialog-desc" size="md" close-label="关闭题目详情" @close="closeQuestion()">
       <div v-if="selected" class="question-dialog">
@@ -204,7 +204,7 @@ function resetFilters() {
         <fieldset class="mode-options"><legend>选择练习模式</legend><label v-for="mode in selected.modes" :key="mode" :class="{ 'is-selected': selectedMode === mode }"><input v-model="selectedMode" type="radio" name="practice-mode" :value="mode" /><span class="mode-radio"><i /></span><span><strong>{{ modeNames[mode] }}</strong><small>{{ modeDescriptions[mode] }}</small></span><Sparkles v-if="mode === 'guided'" :size="17" /></label></fieldset>
         <button type="button" class="button button--secondary button--wide dialog-favorite" :aria-pressed="favorites.isFavorite('question', selected.id)" :aria-label="favorites.isFavorite('question', selected.id) ? `取消收藏题目：${selected.title}` : `收藏题目：${selected.title}`" @click="toggleSelectedFavorite"><Star :size="16" :fill="favorites.isFavorite('question', selected.id) ? 'currentColor' : 'none'" />{{ favorites.isFavorite('question', selected.id) ? '已收藏题目，点击取消' : '收藏题目' }}</button>
         <button type="button" class="button button--primary button--wide" :disabled="startingPractice" :aria-busy="startingPractice" @click="start">检查设备并开始 <ArrowRight :size="17" /></button>
-        <p class="question-dialog__privacy">{{ auth.isRealSession ? '首次开始前会检测麦克风与网络，通过后本机记住设备授权，后续题目可直接开始；真实练习会创建私有录音并上传分析。' : '首次开始前会检测麦克风与网络，通过后本机记住设备授权；当前为本地演示/未连接真实服务，练习不会上传录音。' }}</p>
+        <p class="question-dialog__privacy">{{ auth.isRealSession ? '首次开始前会检测麦克风与网络，通过后会记住这台设备，后续题目可直接开始。' : '首次开始前会检测麦克风与网络；离线演示不会上传录音。' }}</p>
       </div>
     </BaseModal>
   </div>

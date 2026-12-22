@@ -50,6 +50,18 @@ describe('RealtimeReconnect', () => {
     expect(statuses.at(-1)).toContain('录音后上传分析')
   })
 
+  it('degrades immediately when the realtime ticket is quota-limited (429)', async () => {
+    const statuses: string[] = []
+    const limited = Object.assign(new Error('Monthly realtime quota exceeded'), { status: 429 })
+    const connect = vi.fn().mockRejectedValue(limited)
+    const reconnect = new RealtimeReconnect(connect, (message) => statuses.push(message), 3, () => 0)
+    await reconnect.start()
+    await flush()
+    await flush()
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(statuses.at(-1)).toContain('已切换录音后上传分析')
+  })
+
   it('does not reconnect after intentional stop', async () => {
     const connect = vi.fn().mockRejectedValue(new Error('offline'))
     const reconnect = new RealtimeReconnect(connect, () => undefined, 3, () => 0)
@@ -68,7 +80,7 @@ describe('RealtimeReconnect', () => {
     await flush()
     await flush()
     expect(connect).toHaveBeenCalledTimes(1)
-    expect(statuses.at(-1)).toContain('实时反馈服务暂不可用')
+    expect(statuses.at(-1)).toContain('实时语音暂不可用')
     expect(statuses.at(-1)).toContain('上传分析')
   })
 

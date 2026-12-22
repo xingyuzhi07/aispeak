@@ -17,7 +17,7 @@ async function realLogin(page: Page) {
   await page.goto('/#/login')
   await page.getByLabel('邮箱地址').fill(credentials.email)
   await page.getByLabel('密码', { exact: true }).fill(credentials.password)
-  await page.getByRole('button', { name: '进入 AISpeak爱说' }).click()
+  await page.getByRole('button', { name: '进入学习空间' }).click()
   await expect(page).toHaveURL(/#\/questions/)
 }
 
@@ -125,7 +125,7 @@ test('history paginates with cursor, and retries after a read error', async ({ p
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reports: [reportFixture('report-one', 'First report'), reportFixture('report-two', 'Second report')], next_cursor: 'page-2' }) })
   })
   await page.goto('/#/history')
-  await expect(page.getByText('暂时无法读取真实记录')).toBeVisible()
+  await expect(page.getByText('暂时无法读取练习记录')).toBeVisible()
   await page.getByRole('button', { name: '重试读取' }).click()
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await expect(page.getByText('First report').first()).toBeVisible()
@@ -148,13 +148,13 @@ test('report failure shows retry instead of demo data, and evidence highlights i
   })
   await page.goto(`/#/report/${reportId}`)
   await expect(page.getByText('暂时无法读取这份报告')).toBeVisible()
-  await expect(page.getByText(/当前不会用本地演示内容代替真实数据/)).toBeVisible()
+  await expect(page.getByText('报告服务暂时不可用').first()).toBeVisible()
   await expect(page.locator('.summary-card')).toHaveCount(0)
   await page.getByRole('button', { name: '重新读取' }).click()
   await expect(page.getByRole('heading', { name: 'Real mocked report' })).toBeVisible()
   await expect(page.locator('.dimension-row')).toHaveCount(0)
   await expect(page.getByText(/本次报告未返回可量化的维度分数/)).toBeVisible()
-  await expect(page.getByText(/Pronunciation · 发音/)).toBeVisible()
+  await expect(page.locator('.unassessed')).toContainText('发音')
   await expect(page.getByText(/未评估/).first()).toBeVisible()
   await page.getByRole('button', { name: /查看本次完整转写/ }).click()
   await expect(page.locator('.evidence-mark.is-strength')).toHaveCount(1)
@@ -182,7 +182,7 @@ test('analysis distinguishes read errors from failed tasks and only retries fail
   await page.goto(`/#/analysis/${sessionId}`)
   await expect(page.getByText('暂时无法读取分析状态')).toBeVisible()
   await page.getByRole('button', { name: '重试读取' }).click()
-  await expect(page.getByText(/当前状态：分析处理中/)).toBeVisible()
+  await expect(page.getByText(/当前状态：正在分析/)).toBeVisible()
   expect(retryCalls).toBe(0)
 
   await page.unroute(`**/api/v1/sessions/${sessionId}`)
@@ -195,7 +195,7 @@ test('analysis distinguishes read errors from failed tasks and only retries fail
   await expect(page.getByText(/分析服务暂时繁忙/)).toBeVisible()
   failedState = false
   await page.getByRole('button', { name: '重新分析' }).click()
-  await expect(page.getByText(/当前状态：分析处理中/)).toBeVisible()
+  await expect(page.getByText(/当前状态：正在分析/)).toBeVisible()
   expect(retryCalls).toBe(1)
 })
 

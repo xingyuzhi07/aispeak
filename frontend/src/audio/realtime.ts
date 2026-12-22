@@ -83,11 +83,11 @@ export class RealtimeReconnect {
   handleDisconnect() {
     if (this.stopped) return
     if (this.attempts >= this.maxAttempts) {
-      this.onStatus(`实时连接失败，已重连 ${this.maxAttempts} 次，已切换录音后上传分析。`)
+      this.onStatus(`语音实时连接暂时不可用，已重连 ${this.maxAttempts} 次并切换为录音后上传分析。`)
       return
     }
     this.attempts += 1
-    this.onStatus(`实时连接中断，正在重连 ${this.attempts} / ${this.maxAttempts}`)
+    this.onStatus(`语音连接中断，正在恢复 ${this.attempts} / ${this.maxAttempts}`)
     this.timer = setTimeout(() => { void this.connectOnce() }, this.backoff(this.attempts))
   }
 
@@ -108,7 +108,7 @@ export class RealtimeReconnect {
     } catch (error) {
       if (this.isUnavailable(error)) {
         this.stopped = true
-        this.onStatus('实时反馈服务暂不可用，已切换录音后上传分析。')
+        this.onStatus('实时语音暂不可用，已切换录音后上传分析。')
         return
       }
       this.handleDisconnect()
@@ -118,6 +118,6 @@ export class RealtimeReconnect {
   private isUnavailable(error: unknown) {
     if (!error || typeof error !== 'object') return false
     const failure = error as { status?: number; code?: string }
-    return failure.code === 'REALTIME_UNAVAILABLE' || failure.status === 503
+    return failure.code === 'REALTIME_UNAVAILABLE' || failure.status === 503 || failure.status === 429
   }
 }

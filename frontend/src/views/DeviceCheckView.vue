@@ -16,7 +16,7 @@ const activity = useActivityStore()
 const auth = useAuthStore()
 const checks = ref([
   { id: 'browser', label: '浏览器与安全环境', description: 'Chrome / Edge · 本地安全连接', icon: MonitorCheck, status: 'waiting' as CheckStatus },
-  { id: 'microphone', label: '麦克风权限与输入', description: '等待授权与真实音量检测', icon: Mic2, status: 'waiting' as CheckStatus },
+  { id: 'microphone', label: '麦克风权限与输入', description: '等待授权与音量检测', icon: Mic2, status: 'waiting' as CheckStatus },
   { id: 'speaker', label: '扬声器与语音输出', description: '确认可以听清题目与追问', icon: Headphones, status: 'waiting' as CheckStatus },
   { id: 'network', label: '网络与录音格式', description: '等待连接与格式检测', icon: Wifi, status: 'waiting' as CheckStatus },
 ])
@@ -49,8 +49,7 @@ const canStart = computed(() => allPassed.value || restoredReady.value)
 const checkButtonLabel = computed(() => running.value ? '正在检测…' : anyChecked.value || restoredReady.value ? '重新检测' : '开始检测')
 const restoredLabel = computed(() => {
   if (!restoredPassedAt.value) return '上次检测已通过'
-  const when = new Date(restoredPassedAt.value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-  return restoredPeakDb.value === null ? when : `${when} · 峰值 ${restoredPeakDb.value} dBFS`
+  return new Date(restoredPassedAt.value).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })
 })
 function actorKey() {
   return normalizeActorEmail(auth.user?.email)
@@ -64,9 +63,9 @@ async function restoreSavedReadiness() {
 }
 onMounted(() => { void restoreSavedReadiness() })
 const volumeStatus = computed(() => {
-  if (checks.value[1].status === 'passed') return measuredDb.value === null ? '检测到真实输入' : `检测到真实输入 · 峰值 ${measuredDb.value} dBFS`
-  if (checks.value[1].status === 'failed') return measuredPeak.value > 0 ? `峰值 ${measuredDb.value ?? ''} dBFS，低于有效输入阈值` : '未检测到有效音量（接近静音）'
-  if (checks.value[1].status === 'checking') return '正在真实采样…'
+  if (checks.value[1].status === 'passed') return '音量正常，可以清晰收音'
+  if (checks.value[1].status === 'failed') return measuredPeak.value > 0 ? '音量偏低，请靠近麦克风再试' : '接近静音，请检查输入设备'
+  if (checks.value[1].status === 'checking') return '正在检测音量…'
   return '等待检测'
 })
 
@@ -110,7 +109,7 @@ async function runChecks() {
     const hasRecorder = typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function'
     const browserOk = window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia) && hasRecorder
     browser.status = browserOk ? 'passed' : 'failed'
-    browser.description = browserOk ? '安全上下文、媒体采集与录音格式接口均可用' : '请使用 localhost 或 HTTPS，并启用支持 MediaRecorder 的 Chrome / Edge'
+    browser.description = browserOk ? '浏览器已就绪，可以录音' : '请使用 HTTPS 或本地地址，并启用新版 Chrome / Edge'
 
     const microphone = checks.value[1]
     microphone.status = 'checking'
@@ -148,7 +147,7 @@ async function runChecks() {
       microphone.description = !live
         ? '未检测到可用的音频输入'
         : peak >= 0.01
-          ? `麦克风已授权，检测到真实输入音量（峰值 ${measuredDb.value} dBFS）`
+          ? '麦克风已授权，音量正常'
           : '麦克风未授权、已静音或没有有效输入音量，请确认设备未静音后重新检测'
       if (microphone.status === 'failed' && live) microphoneFailure.value = '检测到麦克风设备，但音量过低或接近静音；请确认系统未静音、选择了正确的输入设备后再重新检测。'
     } catch (error) {
@@ -164,7 +163,7 @@ async function runChecks() {
     speaker.status = 'checking'
     speaker.status = 'speechSynthesis' in window ? 'passed' : 'failed'
     speaker.description = speaker.status === 'passed'
-      ? '浏览器提供语音合成能力；请点击下方播放测试音并确认能听到声音'
+      ? '可播放测试音，请确认能听到声音'
       : '当前浏览器不支持语音播放'
 
     const network = checks.value[3]
@@ -177,7 +176,7 @@ async function runChecks() {
     }
     network.status = navigator.onLine && supported ? 'passed' : 'failed'
     network.description = network.status === 'passed'
-      ? '浏览器在线，支持 WebM/OGG 录音（在线不代表后端已就绪，提交时会真实验证）'
+      ? '网络在线，浏览器支持录音'
       : '网络离线或浏览器不支持所需录音格式'
     const passed = checks.value.filter((item) => item.status === 'passed').length
     if (passed === checks.value.length) {
@@ -331,16 +330,16 @@ onUnmounted(() => {
   <div class="device-page page-enter">
     <p class="sr-only" aria-live="polite" role="status">{{ announcement }}</p>
     <RouterLink to="/questions" class="back-link"><ChevronLeft :size="16" /> 返回学习空间</RouterLink>
-    <section class="device-heading"><p class="eyebrow">开始前的 30 秒</p><h1>先让设备做好准备</h1><p>首次练习确认麦克风、声音与网络；通过后会记住本机授权，后续题目无需重复检测。</p></section>
+    <section class="device-heading"><h1>先让设备做好准备</h1><p>首次练习确认麦克风、声音与网络；通过后会记住这台设备，后续题目可直接开始。</p></section>
     <div class="flow-steps" aria-label="练习流程"><span class="is-active"><i>1</i>设备检测</span><b /><span><i>2</i>专注作答</span><b /><span><i>3</i>查看反馈</span></div>
 
-    <StateNotice v-if="restoredReady && !anyChecked" class="restored-ready" tone="success" inline role="status" title="设备已就绪，无需重复检测" :message="`上次检测已通过（${restoredLabel}）；本机已记住检测结果，浏览器允许麦克风时可直接进入练习，无需再次同意。更换了麦克风或想重新确认时，再点击“重新检测”。`">
+    <StateNotice v-if="restoredReady && !anyChecked" class="restored-ready" tone="success" inline role="status" title="设备已就绪，无需重复检测" :message="`上次检测已通过（${restoredLabel}）。更换麦克风或想重新确认时，再点击“重新检测”。`">
       <template #actions><button type="button" class="button button--secondary button--small" :disabled="running" @click="runChecks"><RotateCcw :size="14" /> 重新检测</button></template>
     </StateNotice>
 
     <div class="device-layout">
       <section class="device-panel">
-        <div class="device-panel__heading"><div><h2>环境检测</h2><p>首次练习需全部通过；通过后会记住设备状态</p></div><span v-if="allPassed" class="pass-badge"><Check :size="14" /> 全部通过</span><span v-else-if="restoredReady" class="pass-badge"><Check :size="14" /> 已记住</span></div>
+        <div class="device-panel__heading"><div><h2>环境检测</h2><p>全部通过后即可开始练习</p></div><span v-if="allPassed" class="pass-badge"><Check :size="14" /> 全部通过</span><span v-else-if="restoredReady" class="pass-badge"><Check :size="14" /> 已记住</span></div>
         <div class="check-list" aria-live="polite">
           <div v-for="item in checks" :key="item.id" class="check-row">
             <span class="check-row__icon"><component :is="item.icon" :size="20" /></span>
@@ -351,9 +350,9 @@ onUnmounted(() => {
         <button type="button" class="button button--secondary button--wide" :disabled="running" :aria-busy="running" @click="runChecks"><RotateCcw v-if="anyChecked && !running" :size="16" /><Radio v-else :size="16" />{{ checkButtonLabel }}</button>
 
         <div class="volume-test" :class="{ 'is-live': checks[1].status !== 'waiting' || recordState === 'recording' }">
-          <div class="volume-test__heading"><span><Mic2 :size="15" /> 输入音量（实时采样）</span><small :class="{ 'is-failed': checks[1].status === 'failed' }">{{ volumeStatus }}</small></div>
+          <div class="volume-test__heading"><span><Mic2 :size="15" /> 输入音量</span><small :class="{ 'is-failed': checks[1].status === 'failed' }">{{ volumeStatus }}</small></div>
           <div class="volume-bars" aria-hidden="true"><i v-for="(height, index) in volumeBars" :key="index" :style="{ '--bar-height': `${height}px` }" /></div>
-          <div class="volume-scale"><span>过低</span><span>有效阈值 ≥ -40 dBFS</span><span>过高</span></div>
+          <div class="volume-scale"><span>过低</span><span>正常说话即可</span><span>过高</span></div>
           <StateNotice v-if="microphoneFailure" class="mic-failure" tone="warning" inline role="status" :message="microphoneFailure">
             <template #actions><button type="button" class="button button--secondary button--small" :disabled="running" @click="runChecks"><RotateCcw :size="14" /> 重新检测</button></template>
           </StateNotice>
@@ -381,9 +380,9 @@ onUnmounted(() => {
           <div class="selected-task__facts"><span><Clock3 :size="14" />{{ practice.selectedQuestion.duration }}</span><span><ShieldCheck :size="14" />{{ practice.mode === 'strict' ? '严格模式' : '引导模式' }}</span></div>
           <RouterLink to="/questions" class="text-link">更换题目 <ArrowRight :size="14" /></RouterLink>
         </section>
-        <section class="privacy-note"><ShieldCheck :size="20" /><div><strong>你的声音，由你掌控</strong><p>{{ auth.isRealSession ? '录音仅用于本次练习分析，存入私有存储，默认保留 30 天，可随时提前删除。' : '录音仅用于本次练习分析，默认保留 30 天。当前为本地演示/未连接真实服务，不会实际上传音频。' }}</p></div></section>
+        <section class="privacy-note"><ShieldCheck :size="20" /><div><strong>你的声音，由你掌控</strong><p>{{ auth.isRealSession ? '录音仅用于本次练习分析，默认保留 30 天，可随时提前删除。' : '离线演示不会上传或保存录音。' }}</p></div></section>
         <button type="button" class="help-toggle" :aria-expanded="helpOpen" aria-controls="device-help" @click="helpOpen = !helpOpen"><CircleAlert :size="16" /> 麦克风无法使用？<span>{{ helpOpen ? '收起' : '查看修复方法' }}</span></button>
-        <div v-if="helpOpen" id="device-help" class="help-content"><ol><li>点击浏览器地址栏左侧的锁形图标。</li><li>将“麦克风”权限改为“允许”。</li><li>确认系统没有禁用输入设备或静音，再重新检测。</li></ol><p>首次允许后浏览器会记住本站授权，之后无需每道题重复同意；若浏览器仍弹出提示，请选择“允许”（Firefox 可勾选“记住此决定”，Safari 可选“允许每次访问”）。你仍可浏览题目，但设备未通过前不能进入正式计时。若输入设备本身静音，系统会把录音判为无法可靠分析，不会给出虚假评分。</p></div>
+        <div v-if="helpOpen" id="device-help" class="help-content"><ol><li>点击浏览器地址栏左侧的锁形图标。</li><li>将“麦克风”权限改为“允许”。</li><li>确认系统没有禁用输入设备或静音，再重新检测。</li></ol><p>首次允许后浏览器会记住本站授权，后续无需重复同意。如果浏览器仍弹出提示，请选择“允许”。设备未通过前不能进入正式计时；若输入设备静音，系统不会给出虚假评分。</p></div>
       </aside>
     </div>
     <div class="device-footer"><p><Check :size="14" /> 我已了解{{ practice.mode === 'strict' ? '严格模式下不可暂停或重录' : '引导模式下可按提示完成作答' }}</p><button type="button" class="button button--primary" :disabled="!canStart || running" @click="startPractice">进入练习 <ArrowRight :size="17" /></button></div>

@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.58
-**日期**：2026-12-21
+**版本**：v2.59
+**日期**：2026-12-22
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.59 变更记录（2026-12-22）**：面向真实用户界面收敛：隐藏桌面侧栏改为悬浮按钮（悬停展开、点击固定、Esc/路由切换收起），移除顶栏“Supabase 已连接/真实服务/本地演示”等开发状态、重复中英文标题与“AISpeak爱说 /”面包屑；练习页改为动态极光+深层考官背景与玻璃卡片，上传页只保留“正在安全提交”与加载指示；报告页移除报告编号、时间戳与冗余版本块，反馈区与个人中心精简“本机/演示”说明并保留反馈入口；登录页左侧信息减负；官网去除重复英文小标题并重排信息密度。虚拟考官由程序化卡通人物替换为 AI 生成的写实风外国人像（女性 Emma / 男性 Daniel，图片为项目内联 WebP，不涉及真实人物肖像），背后保留 Three.js 粒子环境层；后端 MOSS 固定女声考官音色以与默认女性形象一致。删除 `AvatarScene.vue`。前端 Vitest 100 项、`npm run build` 通过；Playwright 认证 9 项、离线/演示回归 23 项、final-ui 5 项与 history 1 项通过。
+>
 > **v2.58 变更记录（2026-12-21）**：修复练习阶段网络报错与麦克风重复授权：后端会话创建、上传授权、实时 ticket 的 Redis 限流改为 1.5 秒上限（开发环境不可用告警降级，生产环境返回 503 `RATE_LIMIT_UNAVAILABLE`，不再 500），并把数据库连接移到限流之后；提交/复练分析入队设 3 秒上限，Redis 不可用时保留 `queued` job 并返回 202 由 reconciler 补偿；实时 ticket 不可用返回 503 `REALTIME_UNAVAILABLE`，前端立即降级为录音上传分析而不空等三次重连；JWT 校验拉取 Supabase JWKS 改为 4 秒超时、单次重试与 5 秒步骤上限，失败返回 503 `AUTH_VERIFICATION_UNAVAILABLE`；前端首次设备检测通过后按账号记住结果（`aispeak-device-readiness-v1`），后续题目直接进入练习、不再重复检测或触发麦克风授权，检测页提供“重新检测”与失效规则；练习录音与实时采集复用同一 `MediaStream`，麦克风失败显示中文原因与“重新检测设备”。后端 pytest 123 项、前端 Vitest 99 项、`npm run build`（1,316.63 kB / gzip 359.31 kB）、Playwright 认证 9 项与离线/UI 回归 20 项通过；真实 Supabase + Redis 7 + arq worker 冒烟：创建会话 201（4 个子题）、上传凭证 201、取消 200，临时账号与数据清理后计数恢复。
 >
 > **v2.57 变更记录（2026-12-21）**：修复“注册提示账号已存在，登录又提示密码错误”的死胡同：新增后端真实 SMTP 6 位验证码找回密码接口（`POST /api/v1/auth/password-reset/request`、`/confirm`）与迁移 `0009_password_reset_codes.sql`，重置验证码与注册验证码按 `purpose` 隔离；登录页“忘记密码”改为两步内联流程（邮箱→验证码+新密码），重置成功后后端更新 Supabase 密码并确认邮箱，前端自动登录进入工作区；登录密码错误时提供“用邮箱验证码重置密码”入口并保留邮箱；已有账号注册返回 `email_verified` 并按是否已验证给出明确指引。后端 pytest 101 项、前端 Vitest 88 项、认证 UX Playwright 9 项与离线/演示回归 13 项、单文件构建通过；已用本机 163 SMTP 向临时外部邮箱完成真实重置邮件投递、改密、旧密码拒绝/新密码登录验收，测试账号已清理；真实用户既有 QQ 账号未被修改，可通过新流程自助重置。
@@ -349,7 +351,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | RPT-5 | 教学依据可引用 | citation_id 必须来自本次检索集合，无依据则降低措辞或不引用 |
 | RPT-6 | 异步报告可离开再回来 | processing / failed / completed 状态一致，无需停留原请求 |
 | RPT-7 | 复练对比 | 对比同题型、同维度，标注样本和评分版本变化，不夸大提升 |
-| RPT-8 | 报告可用性反馈 | 1–5 分与可选文本（≤2000 字），进入产品质量看板；本地演示评分明确标注只记录在页面、不发送服务器，不伪装成功 |
+| RPT-8 | 报告可用性反馈 | 1–5 分与可选文本（≤2000 字），进入产品质量看板；离线演示评分明确标注仅用于本地预览，不伪装成功 |
 
 ### 4.5 P1 范围
 
@@ -416,15 +418,15 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 
 | ID | 需求 | 验收 |
 |---|---|---|
-| AVATAR-1 | 官网使用建议组件 `AvatarScene` 展示**一台**有真实透视、键盘和底座的 Three.js 电脑；机身可有轻微浮动与有限幅指针视差 | 能辨认屏幕、键盘、底座和空间透视；不是平面截图或无语义装饰；手机没有 hover 也能看清主体 |
-| AVATAR-2 | 电脑屏幕中以程序化 Three.js 几何人物呈现灰西装、蓝领带、棕发男性教练；具有说话嘴型、眨眼、点头 | 不依赖外部人物生成接口；减少动态效果时静态人物仍保留服装与身份特征 |
-| AVATAR-3 | 练习页复用同一虚拟考官能力，并明确显示“考官说话”“正在倾听”“连接异常”等文字状态；状态驱动动画，不能只在官网作装饰 | 考官说话时可有嘴型，倾听时停止说话嘴型，连接异常立即停止正常说话 / 倾听假象；文字与真实连接状态一致 |
-| AVATAR-4 | strict 模式 IELTS Part 2 和 TOEFL Listen and Repeat 作答中仍禁止 AI 追问；动画不得暗示实际音频已传输、已收到回复或正在声学评分 | 未连接 MOSS / 未上传音频时不得用动画冒充链路成功；strict 作答无追问气泡、追问嘴型或诱导打断 |
-| AVATAR-5 | **动画仅是交互状态反馈，不代表声学评分或真实语音链路已连通。** 本轮使用本地程序化几何人物，不连接真实 MOSS，不调用外部生成接口 | 页面说明、测试与演示口径一致；不能仅凭人物点头 / 说话判定音频、ASR、评分或报告成功 |
-| AVATAR-6 | WebGL 不可用、初始化失败或减少动态效果时提供静态图 / CSS 简化回退；`document.hidden` 时暂停渲染，恢复可见后再按需继续 | 禁用 WebGL 无白屏和报错循环；切后台无持续 `requestAnimationFrame` 渲染；回退保留状态文字与 CTA |
-| AVATAR-7 | 组件卸载必须取消动画帧、移除 resize / pointer / visibility 等监听，并释放 renderer、geometry、material、texture 等 GPU 资源；移动端限制 DPR 与几何复杂度 | 路由往返与热更新后无重复监听、画布累积或明显显存增长；移动端 DPR 建议封顶 1.5～2，按性能降低细节 |
+| AVATAR-1 | 官网与练习页使用 `ExaminerAvatar`：以写实风格、AI 生成的虚拟考官人像为主体（女性 Emma / 男性 Daniel，资源为项目内联系表 WebP，非真实人物），采用“图像动画在深层、文字浮于表层并保持清晰”的层次构图 | 人像清晰可辨、非卡通；主标题与状态/对话文字在浅色及深色背景上均可读；移动端堆叠后仍保持层次与对比度；资源随单文件构建内联 |
+| AVATAR-2 | 考官性别与真实语音一致：后端 MOSS 会话通过 `change_voice` 固定为女声考官音色（`MOSS_VOICE_NAME`，默认文档示例“暖暖”），前端默认展示女性 Emma；若切换为男声需同步切换为 Daniel | 后端发送 `change_voice` 并容忍 `voice_changed` 超时或拒绝（保留默认音色，不中断会话）；前端人像与音色配置一致并有代码注释 |
+| AVATAR-3 | 练习页复用紧凑考官卡，显示“考官说话”“正在倾听”“连接语音中”“正在恢复连接”等文字状态并驱动缩放/声波/光环节奏；状态只表示连接与交互阶段 | 说话与倾听状态清晰可见；连接异常、降级时立即显示真实状态，不用动效暗示评分或音频已送达 |
+| AVATAR-4 | strict 模式 IELTS Part 2 和 TOEFL Listen and Repeat 作答中仍禁止 AI 追问；肖像与动画不得暗示实际音频已传输、已收到回复或正在声学评分 | 未连接 MOSS / 未上传音频时不得用动画冒充链路成功；strict 作答无追问气泡或诱导打断 |
+| AVATAR-5 | **动画与肖像仅是交互状态反馈，不代表声学评分或真实语音链路已连通。** 人像为 AI 生成素材，不映射任何真实人物，不使用未经授权的真实肖像 | 页面说明、测试与演示口径一致；素材来源记录在 `docs/progress.md`；不能仅凭肖像动态判定音频、ASR、评分或报告成功 |
+| AVATAR-6 | Three.js 仅用于考官背景的低复杂度粒子环境层：WebGL 不可用、初始化失败或减少动态效果时隐藏画布并保留 CSS 渐变/人像静态层；`document.hidden` 时暂停渲染 | 禁用 WebGL 无白屏和报错循环；切后台无持续 `requestAnimationFrame` 渲染；回退完整保留人像、文字与 CTA |
+| AVATAR-7 | 组件卸载取消 RAF、移除 resize / visibility 监听并释放 geometry/material/renderer；移动端限制 DPR；练习页背景使用 CSS 渐变光斑与低透明度人像，不增加额外画布 | 路由往返与热更新后无重复监听、画布累积或明显显存增长；reduced-motion 下停止光斑、漂浮与缩放动画 |
 
-实现上，3D 初始化失败不能阻断官网文本或练习录音主流程。指针视差只响应有限范围，不获取额外设备权限；页面隐藏时同时暂停非必要浮动、嘴型和计时动画，但**练习业务计时 / 活动有效时长的暂停与累计以 §5.5 的真实活动规则为准，不由 3D 帧数决定**。
+实现上，Three.js 初始化失败不能阻断官网文本或练习录音主流程，也不获取额外设备权限；页面隐藏时暂停粒子动画，但**练习业务计时 / 活动有效时长的暂停与累计以 §5.5 的真实活动规则为准，不由动画帧数决定**。
 
 ### 5.5 个人中心年度热力图与有效活动计时
 
@@ -435,7 +437,7 @@ P0 用“免登录查看预录示例”代替匿名真实 AI 试用，避免匿�
 | HEAT-1 | 展示今天是否练习、今日 / 本周 / 累计有效练习整数分钟与完成次数、近一年每日格子、月份、0+5 共 6 级图例和悬浮文本；本周按本地时间周一至今日统计 | 今日 `minutes > 0` 显示“今天已练习”，否则为“尚未练习”；今日、本周、累计均为整数分钟，本周不错误纳入周日或未来日期 |
 | HEAT-2 | 每个格子对应一个本地自然日；悬浮文本包含日期、有效练习分钟数、完成次数；无数据也显示 0 | 月份与格子对齐，今天与近一年边界正确；键盘聚焦或触摸可查看等价文本，不能只靠 hover；`minutes = 0` 不着色 |
 | HEAT-3 | 移动端允许热力图区域横向滚动并默认定位到近期日期，不压缩格子到不可辨认；桌面完整展示月份与图例 | 375/390px 无整页横向溢出，仅组件内部可滚动；滚动不丢失今日摘要 |
-| HEAT-4 | 演示用历史格子必须在组件旁明确标注“演示数据”，且只在本地演示模式生成；真实 Supabase 账号只展示本机实际记录（无记录为 0），不生成虚构历史；今天的数据只来自当前浏览器真实前端活动计时 | 演示历史不得混入今日有效分钟、完成次数或真实账号年度统计；清除本地数据后今日归零，不显示伪造在线同步状态；标签注明“本机活动数据 · 不云同步” |
+| HEAT-4 | 演示用历史格子必须在组件旁明确标注“演示数据”，且只在离线演示模式生成；真实账号只展示这台设备上的实际记录（无记录为 0），不生成虚构历史；今天的数据只来自当前浏览器真实前端活动计时 | 演示历史不得混入今日有效分钟、完成次数或真实账号年度统计；清除本地数据后今日归零，不显示伪造在线同步状态；真实账号界面使用简洁说明“只统计有效练习活动”，离线演示标注“离线演示数据” |
 
 色阶固定为 **0+5 共 6 档**，任何主题色只能改变颜色而不能改变区间：
 
@@ -508,8 +510,8 @@ type FavoriteItem = {
 |---|---|---|
 | PROFILE-1 | 个人信息展示演示昵称、邮箱与备考目标；`editProfile` 保存昵称并更新 auth store；系统设置以 `aispeak-profile-v1` 按登录邮箱持久化（`{version:1, users:{email:ProfileSettings}}`），刷新与路由往返后保留 | 编辑、取消、校验状态完整；保存失败不显示“已保存”；损坏或非法设置回退默认值并提示；不同邮箱互不串用 |
 | PROFILE-2 | 热力图遵循 §5.5；我的收藏遵循 §5.7；系统设置保留备考目标、录音保留偏好、删除录音、文本导出、删除账号与隐私说明入口；真实账号导出通过 `GET /reports` + `GET /reports/{id}` 生成真实文本，删除账号调用 `DELETE /me`（需输入 `DELETE_MY_ACCOUNT`，失败可重试）；本地演示应用 `BaseModal` 并明确不提交服务器 | 五个纵向区块完整；既有备考与隐私能力不丢，不新增 `/settings`；本地演示不伪造云端删除或导出成功；真实删除成功后旧令牌失效并回到登录页说明 |
-| PROFILE-3 | 帮助反馈类型固定为“系统错误 / 优化建议 / 其他”；描述必填，联系方式可选，提交时自动附带当前路径和时间 | 空描述不可提交；联系方式不强制；记录包含类型、描述、可选联系方式、path、createdAt，可直接定位用户提交上下文 |
-| PROFILE-4 | 使用 localStorage 键 `aispeak-feedback-v1` 按登录邮箱隔离保存本机反馈（`{version:2, users:{email:UserFeedback[]}}`），旧版全局数组平滑迁移到当前登录邮箱，记录状态固定显示“已记录 · 演示”；明确提示“仅保存在本机，未发送服务器” | 刷新后记录仍在且不同邮箱互不可见；写入失败明确报错不伪装成功；不得显示已送达、客服已受理或云端工单号；字段损坏时容错且不阻断其他个人中心功能 |
+| PROFILE-3 | 帮助反馈类型固定为“系统错误 / 优化建议 / 其他”；描述必填，联系方式可选，提交时自动附带当前路径和时间（数据层保留 path 与 createdAt；界面不再展示路径与精确时间，避免信息杂乱） | 空描述不可提交；联系方式不强制；记录包含类型、描述、可选联系方式、path、createdAt，可直接定位用户提交上下文；界面只展示类型、描述、联系方式与简短日期 |
+| PROFILE-4 | 使用 localStorage 键 `aispeak-feedback-v1` 按登录邮箱隔离保存本机反馈（`{version:2, users:{email:UserFeedback[]}}`），旧版全局数组平滑迁移到当前登录邮箱，界面状态显示“已记录”；提交后明确提示“仅保存在这台设备上，未发送到服务器” | 刷新后记录仍在且不同邮箱互不可见；写入失败明确报错不伪装成功；不得显示已送达、客服已受理或云端工单号；字段损坏时容错且不阻断其他个人中心功能 |
 | PROFILE-5 | 数据层统一经 `submitFeedback` 提交，当前实现只写本机演示存储，接口形状保持稳定，后续可替换为真实 API | UI 不直接散落读写 localStorage；换 API 时不改反馈表单契约，失败与演示状态不可混淆 |
 | PROFILE-6 | 提供 10 个原创、年轻圆润、暖色扁平卡通预设，使用统一 `viewBox="0 0 120 120"` 的内联 SVG，不依赖外部图片或网络。`UserAvatar` 统一替换侧边栏、移动端顶部、顶栏和个人中心昵称首字头像，个人中心头像约 76px；预设与自定义图片均有可读名称、圆形裁切和清晰圆环 | 预设 ID 唯一且离线单文件可用；预设、自定义与非法值回退显示一致；保存后各位置即时同步，刷新保留；未登录不显示用户头像或用户菜单 |
 | PROFILE-7 | 个人中心头像 /“更换头像”打开“我的头像”弹窗，提供大尺寸预览、默认头像网格、随机换一个、上传图片、恢复默认、取消与保存。弹窗具备 `role="dialog"`、aria-modal、Esc / 遮罩关闭、打开聚焦与关闭焦点返回；顶栏头像菜单提供查看资料、`/profile?avatar=1` 更换头像和退出登录，query 自动清理 | 桌面预设 5 列、移动端 4 列，选中描边与对勾清晰且键盘可操作；仅变更后保存可用；点击外部或 Esc 关闭菜单；reduced-motion 下无多余动画 |
@@ -1333,7 +1335,7 @@ async def consume_ticket(redis: Redis, ticket: str, session_id: UUID) -> UUID | 
     return UUID(ticket_user)
 ```
 
-创建 ticket 前必须查询 `practice_sessions WHERE id=? AND user_id=?` 并检查状态、额度和并发；消费 ticket 后再校验一次，缩小状态竞争窗口。
+创建 ticket 前必须查询 `practice_sessions WHERE id=? AND user_id=?` 并检查状态、额度和并发；消费 ticket 后再校验一次，缩小状态竞争窗口。v2.60 起 active 锁值为 `session_id:lease`，同一会话的重连 ticket 可替换 lease 立即签发（旧连接事件队列 drain 期间不再被 429 拒绝），旧连接只能按自身 lease 比较后释放/续期，不能删除新连接锁；不同会话仍返回 429。
 
 ### 11.4 MOSS-Live 服务端代理
 
@@ -2125,14 +2127,15 @@ router.beforeEach((to) => {
 
 滚动增强建议封装 composable：脚本运行前先保证内容可见，确认 `IntersectionObserver` 存在且未请求 reduced-motion 后才设置初始样式；以 `threshold: 0.12` 观察，回调中添加显现类并 `unobserve`。CSS 只过渡 `transform`、`opacity`，时长默认 550ms，同段子元素以 60–90ms 递增。监听 `prefers-reduced-motion` 的变化，切换为减少动态时立即清除待显现、位移和 delay。 observers、媒体查询监听和节点引用在组件卸载时释放。
 
-### 13.6 `AvatarScene` 生命周期与状态接入
+### 13.6 `ExaminerAvatar` 生命周期与状态接入
 
-建议组件输入只包含语义状态与性能选项，例如 `state: 'speaking' | 'listening' | 'error' | 'idle'`、`reducedMotion`，不得把“嘴在动”当成音频发送 / 接收凭据。练习 store 将真实连接与练习阶段映射为“考官说话 / 正在倾听 / 连接异常”，并将状态文字放在 canvas 外，确保回退时仍可读。
+组件输入只包含语义状态与展示选项（`variant: 'hero' | 'compact'`、`speaking`、`status`、`gender`、`ambient`），不得把“在动”当成音频发送 / 接收凭据。练习页将真实连接与练习阶段映射为“考官说话 / 正在倾听 / 连接语音中 / 正在恢复连接 / 遇到问题”；文字状态位于肖像外层 glass 元素中，回退时仍可读。
 
-- 初始化：检查 WebGL，创建有限 DPR 的 renderer、透视相机、电脑底座 / 键盘与几何人物；失败时捕获并显示静态 / CSS 回退，不抛出阻断页面的未处理异常。
-- 动画：浮动、有限指针视差、嘴型、眨眼和点头由统一状态机控制；`document.hidden` 或 reduced-motion 时停止自动帧循环。状态动画不得用于 IELTS Part 2 / TOEFL Listen and Repeat strict 作答中伪造追问。
-- 性能：移动端限制 pixel ratio（建议 `Math.min(devicePixelRatio, 1.5)`，高性能设备可放宽至 2）、减少几何细分与阴影；不可见时不靠高频空循环等待。
-- 卸载：取消 RAF / `setAnimationLoop(null)`，断开 observer，移除窗口、指针和可见性监听；遍历 scene 释放 geometry、material 及其 texture，释放 renderer 与渲染目标，清空引用。路由往返、HMR 和异常初始化都要走同一清理路径。
+- 人像：`src/assets/examiners/{emma,daniel}.webp` 为 AI 生成素材（Pollinations/Flux，非真实人物），通过 Vite 资源导入内联进单文件构建；默认女性 Emma 与后端 `MOSS_VOICE_NAME` 女声保持一致。
+- 环境层：Three.js `Points` 粒子仅在 `ambient` 为真时初始化；失败时静默清理并保留 CSS 渐变/人像；`document.hidden` 暂停 RAF。
+- 性能：移动端限制 DPR 至 1.5、减少粒子数；reduced-motion 只渲染静态帧并关闭 CSS 光斑/缩放动画。
+- 卸载：取消 RAF、断开 ResizeObserver、移除 visibility 监听、释放 geometry/material/renderer 与 DOM，路由往返与 HMR 走同一清理路径。
+- 旧 `AvatarScene.vue`（程序化卡通人物）已按用户 2026-12-22 反馈删除。
 
 ### 13.7 activity store / composable 与 `PracticeHeatmap`
 
@@ -2475,3 +2478,4 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.56 | 2026-12-21 | 修复/体验 | 离线单文件 `file://` 登录页点击注册/登录明确提示无法连接真实认证并引导使用 `http://localhost:5173`，不再只显示泛化“网络连接失败”；`publicApi` 在 `file:` 协议下直接拦截；离线 E2E 覆盖提示与错误文案 | `frontend/src/api/client.ts`、`frontend/src/lib/auth.ts`、`frontend/src/views/LoginView.vue`、`frontend/src/tests/authHelpers.test.ts`、`frontend/e2e/batch2.spec.ts`、`README.md`、`docs/progress.md`、`PRD.md` | 前端 Vitest 87 passed；`npm run build` 通过（1,302.99 kB / gzip 356.15 kB）；离线单文件 Playwright 通过；真实浏览器验证 `http://localhost:5173` 注册预检 200/可提交，`file://` 明确报错 |
 | v2.57 | 2026-12-21 | 功能/修复/安全 | 账号恢复闭环：新增后端 SMTP 6 位验证码找回密码（`purpose=reset`，迁移 0009 扩展 purpose 约束）、`POST /api/v1/auth/password-reset/request` 与 `/confirm`（密码 6–72 UTF-8 字节，成功后 Admin 更新密码并确认邮箱，前端自动登录）；登录页两步内联重置（邮箱→验证码+新密码+确认）、登录错误密码保留邮箱的重置入口；注册 409 返回 `email_verified` 并按状态提示“直接登录/用邮箱验证码重置”，移除静默吞错的 Supabase 找回密码调用；补 IP 限流（10/600s、20/600s）与前后端/E2E 测试 | `backend/app/services/email_verification.py`、`backend/app/api/v1/auth.py`、`backend/app/core/problems.py`、`backend/app/main.py`、`backend/tests/test_email_verification.py`、`supabase/migrations/0009_password_reset_codes.sql`、`frontend/src/api/auth.ts`、`frontend/src/lib/auth.ts`、`frontend/src/stores/auth.ts`、`frontend/src/views/LoginView.vue`、`frontend/src/tests/{authStatus,authHelpers}.test.ts`、`frontend/e2e/auth-ux.spec.ts`、`README.md`、`docs/{api-contract,deploy,security-checklist,progress}.md`、`PRD.md` | 后端 pytest **101 passed**（认证文件 47 项）；前端 Vitest **88 passed**；`npm run build` 通过（1,311.39 kB / gzip 357.75 kB）；认证 UX Playwright 9 项与离线/演示回归 13 项通过；真实 163 SMTP 向临时外部邮箱投递重置码（14.4 秒到达）→确认重置 200→旧密码 400 拒绝/新密码 200 登录；测试账号删除后数据库恢复 5 用户/0 验证码；`security_scan.py` 与 `verify_rls.py`（16 表）通过 |
 | v2.58 | 2026-12-21 | 修复/体验/安全 | 练习阶段网络报错与麦克风重复授权：Redis 未运行时 `POST /sessions` 与上传授权限流直接 500 → 统一 1.5 秒探测（开发告警放行、生产 503 `RATE_LIMIT_UNAVAILABLE`），数据库连接移至限流后；分析入队 3 秒上限、失败保留 queued job 并仍返回 202 由 reconciler 补偿；`realtime-ticket` 返回 503 `REALTIME_UNAVAILABLE`、前端立即降级；JWKS 拉取 4 秒超时+一次重试，失败可重试 503 `AUTH_VERIFICATION_UNAVAILABLE`（原 30 秒超时后 500）；首次设备检测通过按账号记住（`aispeak-device-readiness-v1`），后续题目跳过重复检测/授权，检测页可重新检测，权限拒绝/离线/能力或格式变化/麦克风失败自动失效；练习录音与实时采集复用同一音频流，麦克风失败中文化并提供“重新检测设备” | `backend/app/core/{rate_limit,jobs,security}.py`、`backend/app/api/v1/{sessions,uploads,realtime,reports}.py`、`backend/tests/{test_rate_limit,test_practice,test_reports,test_security,test_practice_resilience}.py`、`frontend/src/lib/deviceReadiness.ts`、`frontend/src/audio/{startCapture,realtime}.ts`、`frontend/src/views/{DeviceCheckView,QuestionsView,PracticeView}.vue`、`frontend/src/components/FavoriteCollection.vue`、`frontend/src/tests/{deviceReadiness,capture,realtime}.test.ts`、`frontend/e2e/device-guard.spec.ts`、`README.md`、`docs/{api-contract,deploy,security-checklist,progress}.md`、`PRD.md` | 后端 pytest **123 passed**；前端 Vitest **99 passed**；`npm run build` 通过（1,316.63 kB / gzip 359.31 kB）；Playwright `auth-ux` 9、`batch2` 12、`device-guard` 2、`final-ui` 5、`history` 1 共 **29 passed**；真实 Supabase + Redis 7 + arq worker 冒烟：临时账号登录 200→创建会话 201（4 子题 guided）→上传凭证 201→取消 200→临时账号删除，清理后 `auth.users=5`、`sessions=79` 与测试前一致；`security_scan.py` 与 `verify_rls.py`（16 表）通过 |
+| v2.59 | 2026-12-22 | 功能/体验 | 真实用户界面收敛与考官形象升级：悬浮可展开侧栏、去技术文案/重复中英文标题/时间戳、练习动态极光背景与“正在安全提交”极简上传态、官网/登录/个人中心/报告/历史精简；写实 AI 考官肖像（性别匹配 MOSS 女声）+ Three.js 粒子层替换卡通 `AvatarScene` | `frontend/src/components/{AppShell,ExaminerAvatar,AvatarDialog,FavoriteCollection,FeedbackItem,PracticeHeatmap}.vue`、`frontend/src/views/{LandingView,LoginView,QuestionsView,DeviceCheckView,PracticeView,AnalysisView,ReportView,HistoryView,ProfileView}.vue`、`frontend/src/assets/examiners/*.webp`、`frontend/src/App.vue`、`frontend/index.html`、`frontend/e2e/*.spec.ts`、`PRD.md`、`docs/progress.md` | 前端 Vitest 100 项、`npm run build`（1.38 MB / gzip 413 kB）、Playwright 认证 9、离线/演示 23、final-ui 5、history 1 通过；真实 MOSS 音色未调用付费会话验证 |

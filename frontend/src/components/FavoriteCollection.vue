@@ -23,7 +23,7 @@ const tabs = [
 const items = computed(() => favorites.favoritesByType(activeType.value === 'all' ? undefined : activeType.value))
 const emptyCopy = computed(() => ({
   all: { title: '还没有收藏内容', text: '收藏题目、报告或喜欢的表达后，会统一出现在这里。', action: '去选题', route: '/questions' },
-  question: { title: '还没有收藏题目', text: '在题目卡片右上角点击星标，即可加入本机收藏。', action: '浏览题目', route: '/questions' },
+  question: { title: '还没有收藏题目', text: '在题目卡片右上角点击星标，即可收藏。', action: '浏览题目', route: '/questions' },
   report: { title: '还没有收藏报告', text: '在练习报告顶部点击“收藏报告”，方便之后复盘。', action: '查看练习复盘', route: '/history' },
   expression: { title: '还没有收藏表达', text: '在报告亮点原话或改写示例旁点击星标，积累自己的表达库。', action: '查看示例报告', route: '/report/demo-report' },
 }[activeType.value]))
@@ -64,13 +64,13 @@ function formatDate(timestamp: number) {
 
 <template>
   <section class="favorites-section" aria-labelledby="favorites-title">
-    <div class="favorites-heading"><div><p class="eyebrow">MY COLLECTION</p><h2 id="favorites-title">我的收藏</h2><p>本机演示收藏，按当前登录邮箱隔离保存，刷新后保留；不云同步。</p></div><span>{{ favorites.favorites.length }} 项</span></div>
+    <div class="favorites-heading"><div><h2 id="favorites-title">我的收藏</h2><p>按当前账号保存在这台设备上。</p></div><span>{{ favorites.favorites.length }} 项</span></div>
     <p v-if="favorites.storageWarning" class="favorites-warning" role="status">{{ favorites.storageWarning }}</p>
     <div class="favorite-tabs" role="tablist" aria-label="收藏类型"><button v-for="tab in tabs" :key="tab.value" type="button" role="tab" :aria-selected="activeType === tab.value" :class="{ 'is-active': activeType === tab.value }" @click="setActiveType(tab.value)">{{ tab.label }} <span>{{ count(tab.value) }}</span></button></div>
     <div v-if="items.length" class="favorite-list">
       <article v-for="item in items" :key="item.id" class="favorite-row">
         <span class="favorite-type-icon"><component :is="typeIcon(item.type)" :size="19" /></span>
-        <div class="favorite-content"><span class="favorite-type-badge">{{ typeNames[item.type] || item.type }}</span><h3>{{ item.title }}</h3><p>{{ item.subtitle }}</p><small>收藏于 {{ formatDate(item.createdAt) }} · 本机演示</small></div>
+        <div class="favorite-content"><span class="favorite-type-badge">{{ typeNames[item.type] || item.type }}</span><h3>{{ item.title }}</h3><p>{{ item.subtitle }}</p><small>收藏于 {{ formatDate(item.createdAt) }}</small></div>
         <div class="favorite-actions"><button type="button" class="button button--secondary button--small" @click="openItem(item.id)">{{ item.type === 'question' ? '开始练习' : '查看' }} <ArrowRight :size="14" /></button><button type="button" class="icon-button" :aria-label="`取消收藏：${item.title}`" @click="favorites.removeFavorite(item.id)"><Trash2 :size="15" /></button></div>
       </article>
     </div>

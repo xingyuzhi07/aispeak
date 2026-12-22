@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, AudioLines, BookOpen, Check, ChevronDown, Clock3, Headphones, Menu, MessageSquareText, Mic2, MonitorCheck, MousePointer2, Play, Quote, RotateCcw, ShieldCheck, Sparkles, TrendingUp, X } from '@lucide/vue'
+import { ArrowRight, BookOpen, Check, ChevronDown, Clock3, Headphones, Menu, MessageSquareText, Mic2, MonitorCheck, MousePointer2, Play, Quote, RotateCcw, ShieldCheck, Sparkles, TrendingUp, X } from '@lucide/vue'
 import BrandLogo from '../components/BrandLogo.vue'
-import AvatarScene from '../components/AvatarScene.vue'
+import ExaminerAvatar from '../components/ExaminerAvatar.vue'
 import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
@@ -30,7 +30,7 @@ const faqs = [
   { question: 'AI 给出的分数等于官方成绩吗？', answer: '不等于。所有分数都明确标注为“AI 练习反馈，非官方成绩”。单题不会生成完整 IELTS 口语分或 TOEFL section band；没有声学依据时，发音维度显示未评估。' },
   { question: '现在支持哪些题型？', answer: 'IELTS 支持 Part 1–3；TOEFL 采用 2026 现行 Listen and Repeat 与 Take an Interview，不混入旧 Task 1–4。' },
   { question: '虚拟考官会不会随时打断我？', answer: '不会。IELTS Part 2 独白和 TOEFL Listen and Repeat 作答中不会插入 AI 追问。只有适合的 guided 场景才提供追问，动画状态也会明确区分“考官说话”和“正在倾听”。' },
-  { question: '录音和个人数据如何保留？', answer: '本地演示不会上传你的录音或账号信息；连接真实 Supabase 服务后，录音会存入私有存储并默认保留 30 天，可在报告或练习复盘中提前删除，文本导出与账号删除入口在个人中心。' },
+  { question: '录音和个人数据如何保留？', answer: '未登录或离线演示不会上传你的录音；登录后的录音会存入私有存储并默认保留 30 天，可在报告或练习复盘中提前删除。文本导出与账号删除入口在个人中心。' },
 ]
 function scrollTo(id: string) {
   mobileMenu.value = false
@@ -65,22 +65,22 @@ onUnmounted(() => observer?.disconnect())
 
     <main>
       <section class="hero">
+        <div class="hero__bg" aria-hidden="true"><i /><i /><i /></div>
         <div class="hero__inner">
           <div class="hero__copy">
             <div class="hero-pill"><Sparkles :size="14" /> IELTS · TOEFL 2026 现行题型</div>
-            <p class="hero-product">AI 口语陪练与提分助手</p>
             <h1><span>AISpeak 爱说</span><br /><em>让每一次练习，都带来进步。</em></h1>
             <p class="hero-description">不只告诉你“哪里不好”，更指出你的原话、解释原因、给出改法，并陪你针对薄弱点再说一次。</p>
             <div class="hero-actions"><RouterLink :to="freeStartTarget" class="button button--primary button--hero free-start">免费开始 <ArrowRight :size="18" /></RouterLink><button type="button" class="watch-button" @click="scrollTo('method')"><span><Play :size="15" fill="currentColor" /></span> 看看如何练习</button></div>
             <p class="hero-free"><Check :size="14" /> 新人每月 3 次完整分析 + 2 次实时语音体验</p>
-            <div class="hero-proof"><span><strong>1 + 3</strong>个亮点与优先改进</span><i /><span><strong>72h</strong>内完成针对复练</span><i /><span><strong>100%</strong>反馈基于原话证据</span></div>
+            <div class="hero-proof"><span><strong>1 + 3</strong>个亮点与优先改进</span><i /><span><strong>100%</strong>反馈基于原话证据</span></div>
           </div>
-          <div class="hero__visual"><AvatarScene /></div>
+          <div class="hero__visual"><ExaminerAvatar speaking /></div>
         </div>
       </section>
 
       <section class="intro-section" data-reveal>
-        <p class="section-kicker">WHY AISPEAK</p><h2>练习的终点，不是一份报告。<br />而是下一次说得更好。</h2><p>AISpeak爱说把“练习—证据化反馈—针对复练”连成一个完整闭环，<br class="desktop-break" />让每一次开口都有明确目的，也知道下一步该往哪里走。</p>
+        <h2>练习的终点，不是一份报告。<br />而是下一次说得更好。</h2><p>把“练习—证据化反馈—针对复练”连成一个完整闭环，<br class="desktop-break" />让每一次开口都有明确目的，也知道下一步该往哪里走。</p>
         <div class="intro-values"><span><Quote :size="18" /> 每条建议都有原话证据</span><span><MousePointer2 :size="18" /> 每次只聚焦最重要的改进</span><span><TrendingUp :size="18" /> 每次复练都能看见变化</span></div>
       </section>
 
@@ -92,17 +92,14 @@ onUnmounted(() => observer?.disconnect())
           <div class="mock-improvement"><span class="mock-number">01</span><div><small>优先改进 · 流利度与连贯性</small><strong>转折处出现重复，故事节奏被打断</strong><blockquote>“At first it was very difficult, but… but I kept practicing.”</blockquote><p><Sparkles :size="12" /> 用“困难—行动—变化”三个提示词重讲一次。</p></div></div>
           <div class="mock-disclaimer"><ShieldCheck :size="12" /> AI 练习反馈，非官方成绩</div>
         </div>
-        <div class="feature-copy"><p class="section-kicker">EVIDENCE-BASED FEEDBACK</p><h2>不是一句“多练就好”，<br />而是告诉你具体怎么改。</h2><p>每次只突出 1 个亮点和最多 3 个优先问题。你能看到自己的原话、问题原因、保持原意的改写，以及下一次可以立刻完成的动作。</p><ul><li><Check :size="16" /> 原话证据可定位，不凭空评价</li><li><Check :size="16" /> 教学依据有来源，不伪造引用</li><li><Check :size="16" /> 发音没有声学依据时，明确显示未评估</li></ul><RouterLink to="/report/demo-report" class="text-cta">查看示例报告 <ArrowRight :size="16" /></RouterLink></div>
+        <div class="feature-copy"><h2>不是一句“多练就好”，<br />而是告诉你具体怎么改。</h2><p>每次只突出 1 个亮点和最多 3 个优先问题。你能看到自己的原话、问题原因、保持原意的改写，以及下一次可以立刻完成的动作。</p><ul><li><Check :size="16" /> 原话证据可定位，不凭空评价</li><li><Check :size="16" /> 教学依据有来源，不伪造引用</li><li><Check :size="16" /> 发音没有声学依据时，明确显示未评估</li></ul><RouterLink to="/report/demo-report" class="text-cta">查看示例报告 <ArrowRight :size="16" /></RouterLink></div>
       </section>
 
       <section class="feature-section feature-section--reverse" data-reveal>
-        <div class="feature-visual coach-mock">
-          <div class="coach-mock__top"><span class="coach-avatar"><AudioLines :size="23" /></span><div><strong>Alex · AI 虚拟考官</strong><small><i /> 正在倾听你的回答</small></div><span class="coach-time">01:26</span></div>
-          <div class="coach-dialog"><span>YOU</span><p>“My grandmother taught me how to make dumplings when I was young…”</p><div class="voice-lines"><i v-for="index in 28" :key="index" :style="{ height: `${8 + (index * 13) % 25}px` }" /></div></div>
-          <div class="coach-state"><span><Headphones :size="16" /> 不打断你的独白</span><span><MessageSquareText :size="16" /> 字幕实时更新</span></div>
-          <div class="coach-mic"><Mic2 :size="23" /><span>自然地说，不必追求完美</span></div>
+        <div class="feature-visual coach-stage">
+          <ExaminerAvatar :ambient="false" speaking status="考官正在说话" />
         </div>
-        <div class="feature-copy"><p class="section-kicker">YOUR VIRTUAL EXAMINER</p><h2>不是对着冰冷页面录音，<br />而是在和考官自然交流。</h2><p>3D 虚拟考官会用嘴型、眨眼和点头呈现说话与倾听状态。适合的 guided 场景给予追问，严格独作则保持安静，尊重每一种题型的真实边界。</p><ul><li><Check :size="16" /> 说话与倾听状态清晰可见</li><li><Check :size="16" /> 断线、重连与降级如实提示</li><li><Check :size="16" /> 动画不代表评分，不制造“正在听清”的假象</li></ul></div>
+        <div class="feature-copy"><h2>不是对着冰冷页面录音，<br />而是在和考官自然交流。</h2><p>真人质感的虚拟考官会随说话与倾听状态呈现细微动态，提问与字幕清晰地浮现在画面之上。适合的引导场景给予追问，严格独作则保持安静，尊重每一种题型的真实边界。</p><ul><li><Check :size="16" /> 说话与倾听状态清晰可见</li><li><Check :size="16" /> 断线、重连与降级如实提示</li><li><Check :size="16" /> 动画不代表评分，不制造“正在听清”的假象</li></ul></div>
       </section>
 
       <section class="feature-section feature-section--peach" data-reveal>
@@ -112,16 +109,16 @@ onUnmounted(() => observer?.disconnect())
           <div class="retry-mock__compare"><div><small>上一次</small><strong>5.5</strong><span>113 WPM · 6 次停顿</span></div><ArrowRight :size="22" /><div class="is-after"><small>针对复练后</small><strong>6.0 <b>+0.5</b></strong><span>126 WPM · 3 次停顿</span></div></div>
           <p><ShieldCheck :size="12" /> 同题型、同维度、同版本比较，不夸大为官方提分</p>
         </div>
-        <div class="feature-copy"><p class="section-kicker">PRACTICE. FEEDBACK. RETRY.</p><h2>看完建议就能马上复练，<br />让改变发生在 72 小时内。</h2><p>针对复练不会覆盖旧报告。你可以回到同题型、同维度、同评分版本的两次练习，比较语速、停顿和表达组织的具体变化。</p><RouterLink to="/history?compare=1" class="text-cta">看看复练对比 <ArrowRight :size="16" /></RouterLink></div>
+        <div class="feature-copy"><h2>看完建议就能马上复练，<br />让改变发生在 72 小时内。</h2><p>针对复练不会覆盖旧报告。你可以回到同题型、同维度、同评分版本的两次练习，比较语速、停顿和表达组织的具体变化。</p><RouterLink to="/history?compare=1" class="text-cta">看看复练对比 <ArrowRight :size="16" /></RouterLink></div>
       </section>
 
       <section id="method" class="steps-section">
-        <div class="section-heading-centered" data-reveal><p class="section-kicker">START IN FOUR STEPS</p><h2>第一次使用，也很简单</h2><p>不需要研究复杂功能，跟着一条清楚的练习路径就好。</p></div>
+        <div class="section-heading-centered" data-reveal><h2>第一次使用，也很简单</h2><p>不需要研究复杂功能，跟着一条清楚的练习路径就好。</p></div>
         <div class="steps-grid"><article v-for="(step, index) in steps" :key="step.number" :data-reveal="true" :data-delay="index * 80"><div class="step-top"><span><component :is="step.icon" :size="22" /></span><small>{{ step.number }}</small></div><h3>{{ step.title }}</h3><p>{{ step.text }}</p><i v-if="index < steps.length - 1" class="step-connector" /></article></div>
       </section>
 
       <section id="tasks" class="tasks-section">
-        <div class="section-heading-centered" data-reveal><p class="section-kicker">CURRENT EXAM FORMATS</p><h2>只练现行、值得练的题目</h2><p>不混用旧题型，不用来源不明的“机经”消耗你的备考时间。</p></div>
+        <div class="section-heading-centered" data-reveal><h2>只练现行、值得练的题目</h2><p>不混用旧题型，不用来源不明的“机经”消耗你的备考时间。</p></div>
         <div class="exam-groups">
           <article class="exam-group exam-group--ielts" data-reveal><div class="exam-group__heading"><span>IELTS</span><div><h3>IELTS口语专项</h3><p>从自然回答到持续独白与观点展开</p></div></div><div class="task-list"><div><span>Part 1</span><p><strong>日常问答</strong><small>直接回答 + 适度展开</small></p><Clock3 :size="17" /></div><div><span>Part 2</span><p><strong>个人独白</strong><small>1 分钟准备 · 1–2 分钟表达</small></p><Clock3 :size="17" /></div><div><span>Part 3</span><p><strong>观点讨论</strong><small>观点 · 原因 · 例子 · 让步</small></p><Clock3 :size="17" /></div></div></article>
           <article class="exam-group exam-group--toefl" data-reveal data-delay="90"><div class="exam-group__heading"><span>TOEFL <small>2026</small></span><div><h3>新TOEFL口语专项</h3><p>聚焦准确复现与 45 秒面试表达</p></div></div><div class="task-list"><div><span>Listen & Repeat</span><p><strong>听句复现</strong><small>每场景 7 句 · 每句只听一次</small></p><Headphones :size="17" /></div><div><span>Take an Interview</span><p><strong>预录面试</strong><small>每场景 4 问 · 每问 45 秒</small></p><MessageSquareText :size="17" /></div><div class="task-note"><ShieldCheck :size="17" /><p><strong>不使用旧 Task 1–4</strong><small>单项只展示 0–5 练习估计</small></p></div></div></article>
@@ -130,11 +127,11 @@ onUnmounted(() => observer?.disconnect())
       </section>
 
       <section id="faq" class="faq-section">
-        <div class="faq-heading" data-reveal><p class="section-kicker">QUESTIONS & ANSWERS</p><h2>开始之前，<br />你可能还想知道</h2><p>诚实说明产品能做什么、不能做什么，<br />比一句“保分”更重要。</p></div>
+        <div class="faq-heading" data-reveal><h2>开始之前，<br />你可能还想知道</h2><p>诚实说明产品能做什么、不能做什么，<br />比一句“保分”更重要。</p></div>
         <div class="faq-list" data-reveal><article v-for="(item, index) in faqs" :key="item.question"><button type="button" :aria-expanded="openFaq === index" :aria-controls="`faq-answer-${index}`" @click="openFaq = openFaq === index ? -1 : index"><span>{{ item.question }}</span><ChevronDown :size="18" :class="{ 'is-open': openFaq === index }" /></button><p v-if="openFaq === index" :id="`faq-answer-${index}`">{{ item.answer }}</p></article></div>
       </section>
 
-      <section class="final-cta" data-reveal><div><p class="section-kicker">YOUR NEXT ANSWER STARTS HERE</p><h2>下一次开口，<br />让进步真正发生。</h2><p>免费开始一次练习，拿到有原话证据的反馈。</p><RouterLink :to="freeStartTarget" class="button button--primary button--hero free-start">免费开始 <ArrowRight :size="18" /></RouterLink></div><div class="final-cta__art" aria-hidden="true"><span><Mic2 :size="45" /></span><i /><i /><i /></div></section>
+      <section class="final-cta" data-reveal><div><h2>下一次开口，<br />让进步真正发生。</h2><p>免费开始一次练习，拿到有原话证据的反馈。</p><RouterLink :to="freeStartTarget" class="button button--primary button--hero free-start">免费开始 <ArrowRight :size="18" /></RouterLink></div><div class="final-cta__art" aria-hidden="true"><span><Mic2 :size="45" /></span><i /><i /><i /></div></section>
     </main>
   </div>
 </template>
@@ -151,7 +148,13 @@ onUnmounted(() => observer?.disconnect())
 .free-start:active { transform: scale(.96); }
 .public-actions { display: flex; align-items: center; flex: 0 0 auto; }
 .mobile-menu-button, .mobile-menu { display: none; }
-.hero { position: relative; background: radial-gradient(circle at 84% 30%, rgba(221,205,240,.48), transparent 34%), radial-gradient(circle at 66% 70%, rgba(191,232,207,.42), transparent 31%), radial-gradient(circle at 18% 82%, rgba(255,215,190,.4), transparent 30%), var(--canvas); }
+.hero { position: relative; overflow: hidden; background: radial-gradient(circle at 84% 30%, rgba(221,205,240,.5), transparent 34%), radial-gradient(circle at 66% 70%, rgba(191,232,207,.46), transparent 31%), radial-gradient(circle at 18% 82%, rgba(255,215,190,.42), transparent 30%), var(--canvas); }
+.hero__bg { position: absolute; inset: 0; pointer-events: none; filter: blur(64px); opacity: .65; }
+.hero__bg i { position: absolute; border-radius: 50%; animation: hero-orb 16s ease-in-out infinite alternate; }
+.hero__bg i:nth-child(1) { width: 34vw; height: 34vw; top: -12vw; right: 8vw; background: rgba(243,176,155,.32); }
+.hero__bg i:nth-child(2) { width: 28vw; height: 28vw; bottom: -8vw; left: 28vw; background: rgba(191,232,207,.5); animation-delay: -5s; }
+.hero__bg i:nth-child(3) { width: 22vw; height: 22vw; top: 30%; left: -6vw; background: rgba(221,246,111,.22); animation-delay: -10s; }
+@keyframes hero-orb { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(4%, 3%, 0) scale(1.1); } }
 .hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .25; background-image: radial-gradient(var(--line-strong) 1px, transparent 1px); background-size: 30px 30px; mask-image: linear-gradient(to right, black, transparent 45%); }
 .hero__inner { position: relative; max-width: 1540px; min-height: 735px; display: grid; grid-template-columns: .92fr 1.08fr; align-items: center; gap: 20px; margin: 0 auto; padding: 50px 42px 35px; }
 .hero__copy { position: relative; z-index: 2; max-width: 650px; padding-left: clamp(0px, 3vw, 42px); animation: hero-enter .65s ease both; }
@@ -170,7 +173,7 @@ onUnmounted(() => observer?.disconnect())
 .hero-proof span { display: flex; flex-direction: column; gap: 5px; }
 .hero-proof strong { color: var(--ink-strong); font-size: 20px; font-weight: 650; }
 .hero-proof i { width: 1px; height: 34px; background: var(--line); }
-.hero__visual { position: relative; min-width: 0; animation: hero-enter .75s .1s ease both; }
+.hero__visual { position: relative; z-index: 1; min-width: 0; margin-left: clamp(-90px, -4vw, -24px); animation: hero-enter .75s .1s ease both; }
 .intro-section { max-width: 1100px; margin: 0 auto; padding: 115px 35px 105px; text-align: center; }
 .section-kicker { color: var(--forest-light); font-size: var(--text-2xs); font-weight: 750; letter-spacing: 1.8px; }
 .intro-section h2, .section-heading-centered h2 { margin-top: 14px; font-size: clamp(31px, 3.4vw, 45px); line-height: 1.35; letter-spacing: -1.5px; }
@@ -212,6 +215,7 @@ onUnmounted(() => observer?.disconnect())
 .mock-improvement blockquote { margin: 12px 0 0; padding: 10px; color: var(--text-soft); background: var(--canvas); font-family: var(--font-editorial); font-size: 13px; }
 .mock-improvement p { display: flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--forest); font-size: 13px; }
 .mock-disclaimer { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 11px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; }
+.coach-stage { width: min(100%, 520px); margin: 0 auto; }
 .coach-mock { padding: 27px; border: 1px solid var(--line); border-radius: var(--radius-4xl); color: var(--ink); background: var(--surface); box-shadow: var(--shadow-md); }
 .coach-mock__top { display: flex; align-items: center; gap: 12px; }
 .coach-avatar { display: inline-flex; padding: 12px; border-radius: 12px; color: var(--forest); background: var(--lime); }
@@ -306,7 +310,7 @@ onUnmounted(() => observer?.disconnect())
 @keyframes hero-enter { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes faq-enter { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
 @media (max-width: 1180px) { .public-brand > span { display: none; } .public-nav { gap: 30px; } .hero__inner { min-height: 650px; } .hero h1 { font-size: 53px; } .feature-section { gap: 45px; margin-right: 30px; margin-left: 30px; padding: 45px; } .steps-grid { grid-template-columns: 1fr 1fr; } .step-connector { display: none; } }
-@media (max-width: 900px) { .public-header__inner { padding: 0 24px; } .public-nav, .public-actions { display: none; } .mobile-menu-button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: auto; border: 1px solid var(--line); border-radius: 8px; background: white; } .mobile-menu { display: grid; gap: 4px; padding: 10px 24px 20px; border-top: 1px solid var(--line); background: white; } .mobile-menu > button, .mobile-menu > a:not(.button) { min-height: 44px; display: flex; align-items: center; padding: 12px 4px; border: 0; color: var(--text-soft); background: transparent; font-size: var(--text-md); text-align: left; } .mobile-menu .button { margin-top: 6px; } .hero__inner { grid-template-columns: 1fr; padding-top: 75px; text-align: center; } .hero__copy { max-width: 700px; margin: 0 auto; padding-left: 0; } .hero-description { margin-right: auto; margin-left: auto; } .hero-actions, .hero-free, .hero-proof { justify-content: center; } .hero__visual { width: min(100%, 700px); margin: 0 auto; } .feature-section, .feature-section--reverse { grid-template-columns: 1fr; gap: 42px; padding: 45px; } .feature-section--reverse .feature-visual { order: 0; } .feature-copy { max-width: 650px; } .exam-groups { grid-template-columns: 1fr; } .faq-section { grid-template-columns: 1fr; gap: 35px; } .final-cta { margin-right: 30px; margin-left: 30px; } }
+@media (max-width: 900px) { .hero__visual { margin-left: 0; } .coach-stage { width: 100%; } .public-header__inner { padding: 0 24px; } .public-nav, .public-actions { display: none; } .mobile-menu-button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: auto; border: 1px solid var(--line); border-radius: 8px; background: white; } .mobile-menu { display: grid; gap: 4px; padding: 10px 24px 20px; border-top: 1px solid var(--line); background: white; } .mobile-menu > button, .mobile-menu > a:not(.button) { min-height: 44px; display: flex; align-items: center; padding: 12px 4px; border: 0; color: var(--text-soft); background: transparent; font-size: var(--text-md); text-align: left; } .mobile-menu .button { margin-top: 6px; } .hero__inner { grid-template-columns: 1fr; padding-top: 75px; text-align: center; } .hero__copy { max-width: 700px; margin: 0 auto; padding-left: 0; } .hero-description { margin-right: auto; margin-left: auto; } .hero-actions, .hero-free, .hero-proof { justify-content: center; } .hero__visual { width: min(100%, 700px); margin: 0 auto; } .feature-section, .feature-section--reverse { grid-template-columns: 1fr; gap: 42px; padding: 45px; } .feature-section--reverse .feature-visual { order: 0; } .feature-copy { max-width: 650px; } .exam-groups { grid-template-columns: 1fr; } .faq-section { grid-template-columns: 1fr; gap: 35px; } .final-cta { margin-right: 30px; margin-left: 30px; } }
 @media (max-width: 620px) { .public-header__inner { height: 66px; padding: 0 18px; } .hero__inner { min-height: 0; padding: 52px 19px 25px; } .hero-product { margin-top: 23px; font-size: 13px; } .hero h1 { font-size: 43px; letter-spacing: -2px; } .hero h1 em { font-size: .58em; } .hero-description { font-size: 14px; } .hero-actions { flex-direction: column; gap: 17px; } .hero-actions .button { width: 100%; } .hero-proof { gap: 12px; margin-top: 30px; } .hero-proof strong { font-size: 17px; } .hero-proof span { font-size: 13px; } .intro-section { padding: 80px 22px; } .intro-section h2, .section-heading-centered h2 { font-size: 29px; } .desktop-break { display: none; } .intro-values { align-items: flex-start; flex-direction: column; gap: 15px; margin-left: 20px; } .feature-section, .feature-section--reverse { gap: 32px; margin: 0 15px 65px; padding: 25px 18px; border-radius: 20px; } .feature-copy h2 { font-size: 28px; } .feature-copy > p:not(.section-kicker) { font-size: 13px; } .feature-copy li { align-items: flex-start; font-size: 13px; line-height: 1.7; } .feedback-mock__score { align-items: flex-start; flex-direction: column; gap: 18px; padding: 19px; } .mock-metrics { width: 100%; justify-content: space-between; } .mock-improvement { padding: 18px; } .coach-mock { padding: 19px; } .coach-time { font-size: 15px; } .coach-state { flex-direction: column; gap: 8px; } .retry-mock { padding: 18px; } .retry-mock__compare { gap: 7px; } .retry-mock__compare > div { padding: 11px; } .steps-section, .tasks-section { padding: 10px 20px 75px; } .steps-grid { grid-template-columns: 1fr; margin-top: 35px; } .steps-grid article { min-height: 0; } .exam-group { padding: 22px 16px; } .exam-group__heading { align-items: flex-start; } .task-list > div { align-items: flex-start; flex-wrap: wrap; } .task-list > div > span { min-width: 0; width: 100%; } .faq-section { gap: 25px; padding: 20px 22px 80px; } .faq-heading h2 { font-size: 29px; } .final-cta { min-height: 420px; margin: 0 15px 60px; padding: 40px 27px; } .final-cta h2 { font-size: 32px; } .final-cta__art { position: absolute; right: -90px; bottom: -70px; opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .hero__copy, .hero__visual, .faq-list article > p { animation: none; } .reveal-ready [data-reveal] { opacity: 1; transform: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hero__copy, .hero__visual, .hero__bg i, .faq-list article > p { animation: none; } .reveal-ready [data-reveal] { opacity: 1; transform: none; transition: none; } }
 </style>

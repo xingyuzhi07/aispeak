@@ -30,11 +30,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="offline" class="offline-banner" role="status"><WifiOff :size="15" /> 当前网络已断开：页面不会把失败显示成成功，请恢复网络后重试。</div>
+  <div v-if="offline" class="offline-banner" role="status"><WifiOff :size="15" /> 当前网络已断开，请检查连接后重试。</div>
   <div v-if="fatal" class="app-fallback" role="alert">
     <span class="app-fallback__icon"><CircleAlert :size="30" /></span>
     <h1>页面遇到了一点问题</h1>
-    <p>当前页面暂时无法继续渲染；已保存在本机的数据不受影响。请重试加载当前页面，或返回首页。</p>
+    <p>当前页面暂时无法显示，请重试加载，或返回首页。</p>
     <div class="app-fallback__actions">
       <button type="button" class="button button--primary" @click="reload"><RefreshCw :size="16" /> 重试当前页面</button>
       <RouterLink to="/" class="button button--secondary" @click="fatal = false">返回首页</RouterLink>

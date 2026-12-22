@@ -24,9 +24,9 @@ let generation = 0
 let navigating = false
 
 const steps = [
-  { title: '录音提交完成', description: '文件完整性、格式与会话状态检查通过', icon: FileAudio },
-  { title: 'worker 正在分析', description: '音频质检、转写、客观指标、教学检索与报告生成', icon: FileText },
-  { title: '整理并保存报告', description: '校验原话证据与引用白名单后写入报告', icon: Sparkles },
+  { title: '录音已提交', description: '录音文件已安全保存', icon: FileAudio },
+  { title: '正在分析你的表达', description: '语音转写、表达指标与教学参考匹配', icon: FileText },
+  { title: '整理反馈报告', description: '对照原话证据，生成可执行的改进建议', icon: Sparkles },
 ]
 const terminalStatuses = ['failed', 'unscorable', 'cancelled', 'interrupted']
 const statusNames: Record<string, string> = {
@@ -34,16 +34,17 @@ const statusNames: Record<string, string> = {
   preparing: '准备中',
   recording: '录音中',
   uploading: '上传中',
-  submitted: '已提交，等待 worker',
-  processing: '分析处理中（异步 worker）',
+  submitted: '已提交，排队中',
+  processing: '正在分析',
   completed: '已完成，正在整理报告',
   failed: '分析失败',
-  unscorable: '无法可靠评分（unscorable）',
+  unscorable: '无法可靠分析',
   cancelled: '已取消',
   interrupted: '已中断',
 }
 const failureNames: Record<string, string> = {
   RetryableUpstreamError: '分析服务暂时繁忙或网络异常，请稍后重试。',
+  daily_budget_exceeded: '今日分析额度已用完，请明天再试。',
   ValueError: '分析结果未通过证据或引用校验，系统已阻止保存不可靠报告，可以重新分析。',
   TimeoutError: '分析服务响应超时，请稍后重试。',
   empty_transcript: '没有识别到有效英语语音，可能是静音、音量过低或麦克风未采集到声音。',
@@ -75,7 +76,7 @@ const currentStep = computed(() => {
 const statusText = computed(() => session.value ? statusNames[session.value.status] ?? session.value.status : '读取中')
 const failureText = computed(() => {
   const code = session.value?.failure_code ?? ''
-  return failureNames[code] ?? (code ? `失败原因代码：${code}` : '任务暂时失败，可以重新入队或稍后从练习复盘继续。')
+  return failureNames[code] ?? '分析没有顺利完成，可以重新分析或稍后从练习复盘继续。'
 })
 const readErrorText = computed(() => {
   if (session.value?.status === 'completed' && !session.value.report) return '分析状态显示已完成，但暂时没有返回报告编号；请重试读取或前往练习复盘查看。'
@@ -99,7 +100,7 @@ const intro = computed(() => {
     case 'cancelled': return '会话在生成报告前被取消，因此没有产生评分；这不代表 0 分。可以返回题库重新练习。'
     case 'interrupted': return '严格模式会话在刷新或中途离开后中断，本次不会生成报告；请返回题库重新开始。'
     case 'read-error': return '会话可能仍在后台处理；请重试读取，不要重复提交录音或重复创建会话。'
-    case 'loading': return '正在从服务端读取真实会话状态，不使用虚假的百分比进度。'
+    case 'loading': return '正在读取分析状态，请稍候。'
     default: return '我们不只找一个分数，更会定位原话、解释原因，并为你准备下一次复练。'
   }
 })
@@ -182,7 +183,7 @@ async function retry() {
     delay = 2000
     await refreshStatus()
   } catch (error) {
-    retryError.value = error instanceof Error && error.message ? error.message : '重新入队失败，请稍后重试。'
+    retryError.value = error instanceof Error && error.message ? error.message : '重新分析失败，请稍后重试。'
   } finally {
     retrying.value = false
   }
@@ -197,17 +198,16 @@ onUnmounted(() => {
 
 <template>
   <div class="analysis-page">
-    <header><BrandLogo /><span class="analysis-demo"><i /> {{ auth.isRealSession ? '真实异步分析' : '本地演示 / 服务未连接' }}</span></header>
+    <header><BrandLogo /><span v-if="!auth.isRealSession" class="analysis-demo"><i /> 离线演示</span></header>
     <main>
       <section class="analysis-intro">
         <span class="analysis-symbol"><Sparkles :size="25" /></span>
-        <p class="eyebrow">YOUR FEEDBACK IS ON THE WAY</p>
         <h1>{{ heading }}</h1>
         <p>{{ intro }}</p>
       </section>
 
       <section v-if="kind === 'processing' || kind === 'loading'" class="analysis-card" aria-live="polite">
-        <StateNotice v-if="kind === 'loading'" tone="loading" inline title="正在读取分析状态" message="正在从服务端读取真实会话状态，请稍候。" />
+        <StateNotice v-if="kind === 'loading'" tone="loading" inline title="正在读取分析状态" message="正在读取分析进度，请稍候。" />
         <template v-else>
           <StateNotice v-if="pollError" class="poll-warning" tone="warning" inline role="status" :title="'状态读取暂时失败，正在自动重试'" :message="pollError">
             <template #actions><button type="button" class="button button--secondary button--small" :disabled="readRetrying" @click="refreshStatus"><RefreshCw :size="14" :class="{ spin: readRetrying }" /> 立即重试</button></template>
@@ -221,14 +221,14 @@ onUnmounted(() => {
           </ol>
           <div class="analysis-status">
             <span role="status"><i /> 当前状态：{{ statusText }}</span>
-            <p>这里只展示数据库中的真实会话状态，不使用虚假的百分比进度；报告生成后可离开本页，结果会保存在练习复盘中。</p>
+            <p>报告生成后可离开本页，结果会保存在练习复盘中。</p>
           </div>
         </template>
       </section>
 
       <section v-else-if="isEnded" class="failure-card" role="alert">
         <Clock3 v-if="kind !== 'unscorable'" :size="28" /><CircleAlert v-else :size="28" />
-        <h2>{{ kind === 'unscorable' ? '当前为 unscorable' : kind === 'cancelled' ? '练习已取消' : '严格模式会话已中断' }}</h2>
+        <h2>{{ kind === 'unscorable' ? '本次录音无法可靠分析' : kind === 'cancelled' ? '练习已取消' : '严格模式会话已中断' }}</h2>
         <p>{{ isUnscorable ? failureText : intro }}</p>
         <div class="failure-actions">
           <RouterLink class="button button--primary" to="/questions">返回题库重新练习 <ArrowRight :size="15" /></RouterLink>
@@ -242,7 +242,7 @@ onUnmounted(() => {
         <p>{{ failureText }}</p>
         <StateNotice v-if="retryError" class="retry-error" tone="danger" inline role="alert" :message="retryError" />
         <div class="failure-actions">
-          <button type="button" class="button button--primary" :disabled="retrying" @click="retry"><LoaderCircle v-if="retrying" :size="16" class="spin" /><RefreshCw v-else :size="16" /> {{ retrying ? '正在重新入队…' : '重新分析' }}</button>
+          <button type="button" class="button button--primary" :disabled="retrying" @click="retry"><LoaderCircle v-if="retrying" :size="16" class="spin" /><RefreshCw v-else :size="16" /> {{ retrying ? '正在重新分析…' : '重新分析' }}</button>
           <RouterLink class="button button--secondary" to="/history">查看练习复盘</RouterLink>
         </div>
       </section>
@@ -260,7 +260,7 @@ onUnmounted(() => {
 
       <div class="leave-note"><ShieldCheck :size="19" /><div><strong>可以先去忙别的</strong><p>报告完成后会保留在“练习复盘”中，无需停留在当前页面。</p><RouterLink to="/history">查看练习复盘 <ArrowRight :size="14" /></RouterLink></div></div>
     </main>
-    <footer>AISpeak爱说 · AI 练习反馈，非官方成绩</footer>
+    <footer>AI 练习反馈，非官方成绩</footer>
   </div>
 </template>
 
