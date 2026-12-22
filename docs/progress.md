@@ -626,3 +626,10 @@
 - 现场方案：新增项目外 `Desktop/aispeak-live/start_local_demo.py`：开发模式 FastAPI（127.0.0.1:8001，CORS 允许 `http://127.0.0.1:4174`）→ 构建 `aispeak-live/dist-local`（`VITE_API_URL=http://127.0.0.1:8001`，不覆盖公网 `frontend/dist`）→ 静态服务 127.0.0.1:4174；实测本地 API ready 200、静态 200、Playwright 真实账号经 4174 完成 IELTS Part 1 实时录音会话（WS 直连、字幕、考官响应、退出取消）。公网预览仍由 `start_preview.py` 提供（当前 `https://l3ynms-ip-39-170-26-199.tunnelmole.net`，API `https://yntoes-ip-39-170-26-199.tunnelmole.net`，200）。
 - 演示账号：新建 `roadshow-demo@aispeak.cn`（已确认，昵称“路演演示”），凭据写入 `Desktop/aispeak-live/demo-account.txt`（不入仓库）；已生成 1 份带三维度分的 IELTS Part 1 真实报告 `aa9a162a-8611-495f-b2b7-7477d9405148`，当前 demo 账号本月分析已用 1/3（剩余 2 次），实时额度未使用（10 分钟）。
 - README 同步真实调用/测试数字（后端 132、前端 100、E2E 29）。未 push 敏感文件；提交材料归档与路演行动手册另存桌面。
+
+
+## v2.66：GitHub 仓库转为 Public（2026-12-22）
+
+- 用户明确指令“把仓库改成公开”：执行 `gh repo edit xingyuzhi07/aispeak --visibility public --accept-visibility-change-consequences`。
+- 验证：`gh repo view` 显示 `visibility: PUBLIC`、`isPrivate: false`；匿名访问 `https://github.com/xingyuzhi07/aispeak` 返回 200，匿名 GitHub API 返回 `private=false`、默认分支 `main`；公开前复跑 `scripts/security_scan.py` 通过；仓库仅包含 tracked 源文件/文档/知识库/截图（无 `.env`、`node_modules`、`dist`、测试产物、音频）。
+- 同步更新桌面 `AISpeak-路演行动手册.md`（提交材料 4 已满足、无需再加协作者）与本地助手记忆；提交压缩包仍可用（可在提交前用 `git archive HEAD` 重新生成以包含本记录）。
