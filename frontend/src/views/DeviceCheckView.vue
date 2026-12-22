@@ -376,7 +376,7 @@ onUnmounted(() => {
       <aside class="device-aside">
         <section class="selected-task">
           <p class="eyebrow">本次练习</p><div class="selected-task__exam"><span>{{ practice.selectedQuestion.exam }}</span>{{ practice.selectedQuestion.task }}</div>
-          <h2>{{ practice.selectedQuestion.title }}</h2><p>{{ practice.selectedQuestion.titleZh }}</p>
+          <h2>{{ practice.selectedQuestion.title }}</h2><p v-if="practice.selectedQuestion.titleZh">{{ practice.selectedQuestion.titleZh }}</p>
           <div class="selected-task__facts"><span><Clock3 :size="14" />{{ practice.selectedQuestion.duration }}</span><span><ShieldCheck :size="14" />{{ practice.mode === 'strict' ? '严格模式' : '引导模式' }}</span></div>
           <RouterLink to="/questions" class="text-link">更换题目 <ArrowRight :size="14" /></RouterLink>
         </section>

@@ -33,7 +33,7 @@ function toggleFavorite() {
     <div class="question-card__content">
       <p class="question-card__topic">{{ question.topic }}</p>
       <h3>{{ question.title }}</h3>
-      <p class="question-card__zh">{{ question.titleZh }}</p>
+      <p v-if="question.titleZh" class="question-card__zh">{{ question.titleZh }}</p>
       <p v-if="!compact" class="question-card__description">{{ question.description }}</p>
     </div>
     <div class="question-card__footer">

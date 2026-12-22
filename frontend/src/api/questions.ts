@@ -29,7 +29,7 @@ function mapQuestion(item: RemoteQuestion): Question {
     task: taskNames[item.task_type] ?? item.task_type,
     topic: item.topic,
     title: item.title,
-    titleZh: item.topic,
+    titleZh: '',
     description: item.instructions.description ?? first?.prompt_text ?? item.title,
     duration: totalSeconds >= 60 ? `约 ${Math.max(1, Math.round(totalSeconds / 60))} 分钟` : `${totalSeconds} 秒`,
     difficulty: item.difficulty <= 1 ? '基础' : item.difficulty === 2 ? '进阶' : '挑战',

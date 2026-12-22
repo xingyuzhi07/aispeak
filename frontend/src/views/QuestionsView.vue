@@ -197,7 +197,7 @@ function resetFilters() {
       <div v-if="selected" class="question-dialog">
         <div class="question-dialog__badges"><span class="exam-badge">{{ selected.exam }}</span><span>{{ selected.task }}</span><span>{{ selected.topic }}</span><span>{{ selected.difficulty }}</span></div>
         <h2 id="question-dialog-title">{{ selected.title }}</h2>
-        <p id="question-dialog-desc" class="question-dialog__zh">{{ selected.titleZh }}</p>
+        <p v-if="selected.titleZh" id="question-dialog-desc" class="question-dialog__zh">{{ selected.titleZh }}</p>
         <p class="question-dialog__description">{{ selected.description }}</p>
         <div class="question-dialog__facts"><span><Clock3 :size="16" /> {{ selected.duration }}</span><span><BookOpen :size="16" /> {{ selected.items }} 项任务</span></div>
         <div class="question-dialog__cue"><p>本题作答提示</p><ul><li v-for="cue in selected.cue" :key="cue"><Check :size="14" />{{ cue }}</li></ul></div>
