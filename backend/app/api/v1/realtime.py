@@ -29,7 +29,7 @@ def examiner_prompt(rules: dict) -> str:
         return "You are an English speaking examiner. Play only the pre-recorded task flow. Do not ask follow-up questions, add commentary, or interrupt the candidate. Only transcribe candidate speech."
     if rules.get("mode") == "strict":
         return "You are an English speaking examiner. Follow the task rules and never interrupt the candidate or ask follow-up questions."
-    return "You are an English speaking examiner. Follow the task rules and allow at most two contextual follow-up questions after the candidate finishes."
+    return "You are a friendly English speaking examiner. Follow the task rules. After the candidate finishes an answer, briefly acknowledge and ask one short natural follow-up question about a detail they mentioned; allow at most two contextual follow-up questions in total. Keep your turns brief and always in English."
 
 class RealtimeEventStore:
     def __init__(self, session_id: UUID, user_id: UUID):

@@ -614,3 +614,15 @@
 - 端到端真实验收：重启预览后，用新建演示账号 `roadshow-demo@aispeak.cn`（凭据保存在项目外 `Desktop/aispeak-live/demo-account.txt`）经公网 HTTPS 完成 IELTS Part 1 文字作答 → `/analysis` → `/report`，47 秒生成真实报告（DeepSeek 1572 输入 + 739 输出 tokens，Embedding 检索 6 条引用，`pageerror=[]`）；但该次为修复提示词前，报告 `dimensions=[]`，修复后的带维度报告待重建验证。演示账号当前 analysis 剩余 2/3、realtime 剩余 10 分钟。
 - README：新增“赛题提交材料索引（对应赛题第六章第 1–3 项）”，明确源代码、本地知识库、工程过程材料路径；更新技术栈（Three.js 环境粒子层 + 写实 AI 考官）与“语音与文字两种作答”功能说明。
 - 验证：后端 pytest 132 项、前端 Vitest 100 项、`tsc`/build 通过；预览脚本已重启并 `PREVIEW_READY`。未删除真实用户数据；演示账号为本次新建测试账号。
+
+
+## v2.65：路演前真实实时链路复测与现场演示方案（2026-12-22）
+
+- 用户授权可承担真实 AI API 费用后完成：
+  - 文字作答真实报告 2 次：首次（修复提示词前）DeepSeek 1572 输入 + 739 输出 tokens，报告 `dimensions=[]`；清除演示账号旧会话后重建（修复后）DeepSeek 1739 + 778 tokens，报告显示三维度分（流利度与连贯性 6.5 / 词汇资源 6.5 / 语法范围与准确性 6.5）+ 发音与音素未评估，6 条检索引用，41s 完成（公网 HTTPS）。
+  - 维度提示词直测 1 次（1010 + 761 tokens）：`dimensions=[fluency_coherence 6.5, lexical_resource 6.5, grammatical_range_accuracy 6.5, pronunciation None]`。
+  - 引导模式考官提示词调整后，本地真实 MOSS 实时会话 2 次（临时账号）：`6a936ac9…` 25,158 ms、`54485b0d…` 26,791 ms；WS 直连 `ws://127.0.0.1:8001`，收到 `session_attached`、输入转写 15/16 次、`response.created`×3、`response.audio.context` 9–10 次、下行音频 9–10 帧、`playback.chunk.completed` 9–10 次、`output.transcript` 更新与 `session.closed`；`turns` 8 条、MOSS usage 与 provider_session_id 真实入库；`change_voice`（女声暖暖）无拒绝/超时告警。测试用 `spikes/input_16k.wav` 循环作为 fake microphone，MOSS 在连续无停顿音频下只输出 backchannel “Mm.”；真实说话需在回答后停顿约 1–2 秒，考官才会给出追问。
+- 隧道 WebSocket 限制：Tunnelmole 免费隧道对 `/ws/realtime` 返回 404（WebSocket 握手失败），公网预览实时会按设计降级为“录音后上传分析”，其余 HTTP 功能（登录/题库/设备检测/文字作答/报告）正常；Cloudflare quick tunnel 继续 429；Serveo 支持 WS 但吞吐约 5–14KB/s、延迟约 0.6s，不适合实时音频。
+- 现场方案：新增项目外 `Desktop/aispeak-live/start_local_demo.py`：开发模式 FastAPI（127.0.0.1:8001，CORS 允许 `http://127.0.0.1:4174`）→ 构建 `aispeak-live/dist-local`（`VITE_API_URL=http://127.0.0.1:8001`，不覆盖公网 `frontend/dist`）→ 静态服务 127.0.0.1:4174；实测本地 API ready 200、静态 200、Playwright 真实账号经 4174 完成 IELTS Part 1 实时录音会话（WS 直连、字幕、考官响应、退出取消）。公网预览仍由 `start_preview.py` 提供（当前 `https://l3ynms-ip-39-170-26-199.tunnelmole.net`，API `https://yntoes-ip-39-170-26-199.tunnelmole.net`，200）。
+- 演示账号：新建 `roadshow-demo@aispeak.cn`（已确认，昵称“路演演示”），凭据写入 `Desktop/aispeak-live/demo-account.txt`（不入仓库）；已生成 1 份带三维度分的 IELTS Part 1 真实报告 `aa9a162a-8611-495f-b2b7-7477d9405148`，当前 demo 账号本月分析已用 1/3（剩余 2 次），实时额度未使用（10 分钟）。
+- README 同步真实调用/测试数字（后端 132、前端 100、E2E 29）。未 push 敏感文件；提交材料归档与路演行动手册另存桌面。

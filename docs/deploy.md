@@ -69,3 +69,10 @@ docker compose up --build api worker redis
 - 公网隧道：Tunnelmole 前端 `https://wrtqaf-ip-39-170-26-199.tunnelmole.net`、API `https://bh8uit-ip-39-170-26-199.tunnelmole.net`（Cloudflare quick tunnel 在本机出口被 429 限流，localhost.run 免费带宽约 1.4KB/s 不可用）。
 - 验证：公网前端 200、`/api/v1/health/ready` 200、API CORS 允许前端 Origin、Playwright 公网 HTTPS 真实账号登录→题库 10 套→设备检测全部通过且 `isSecureContext=true`、无 pageerror；`security_scan.py` 通过；前端包内无后端密钥；无付费调用与真实数据删除。
 - 重启方法：Redis（见本地开发启动命令）→ 启动 API/worker（设置上述环境变量）→ `cd frontend && VITE_API_URL=<API 公网地址> npm run build` → 启动静态服务 → 重新建立两条 HTTPS 隧道并更新 `CORS_ORIGINS` 后重启 API。永久部署时请按下方 Docker Compose 或容器平台配置真实域名与 HTTPS，CORS 仅列该域名。
+
+
+### 路演/现场演示补充（2026-12-22）
+
+- 公网预览（Tunnelmole）不支持 WebSocket 升级：浏览器到 API 隧道的 `/ws/realtime` 返回 404，前端会按设计自动降级为“录音后上传分析”；登录、题库、设备检测、文字作答、上传分析与报告在公网可用。
+- 现场实时语音演示请在本机浏览器打开 `http://127.0.0.1:4174`（由项目外 `Desktop/aispeak-live/start_local_demo.py` 启动：开发模式 API `127.0.0.1:8001` + 独立 `dist-local` 静态 4174），WS 直连本地 API，不经过隧道；需先运行 `start_preview.py` 保证 Redis 与 worker 在线。
+- 演示账号、预览/本地地址与重启命令保存在 `Desktop/aispeak-live/`（`demo-account.txt`、`urls.json`、`start_preview.py`、`start_local_demo.py`），不进入仓库。

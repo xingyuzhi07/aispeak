@@ -223,15 +223,15 @@ python scripts/security_scan.py
 
 | 检查 | 结果 |
 |---|---|
-| 后端 `uv run pytest` | **123 passed**（21 个测试文件，其中认证文件 47 项；新增限流降级、入队补偿、JWKS 超时/畸形负载重试与练习路由降级测试） |
-| 前端 `npm run test`（Vitest） | **99 passed**（17 个测试文件；新增设备记忆、音频流复用与实时 503 立即降级测试） |
-| 前端 `npm run build` | 通过，`dist/index.html` 1,316.63 kB（gzip 359.31 kB） |
+| 后端 `uv run pytest` | **132 passed**（22 个测试文件；含文字作答接口/worker 分支、限流降级、入队补偿、JWKS 超时/畸形负载重试、实时 lease 重连与每日硬停止测试） |
+| 前端 `npm run test`（Vitest） | **100 passed**（17 个测试文件；含设备记忆、音频流复用、实时 503/429 降级测试） |
+| 前端 `npm run build` | 通过，`dist/index.html` 约 1.38 MB（gzip 约 413 kB，单文件内联） |
 | 认证 UX Playwright | **9 passed**（移除本地演示入口、密码图标语义、已有账号内联报错/`email_verified` 指引、注册弹窗/重发/错误码/自动登录、未验证登录重发、已有账号验证码重置并自动登录、错误密码→重置入口） |
-| 离线/演示/UI E2E 回归 | **20 passed**（`batch2` 12、`device-guard` 2、`final-ui` 5、`history` 1：离线深链、响应式、热力图、设备守卫与“第二次练习跳过设备检测”、麦克风拒绝、题库降级、分析/报告错误态等） |
+| 离线/演示/UI E2E 回归 | **29 passed**（`auth-ux` 9、`batch2` 12、`device-guard` 2、`final-ui` 5、`history` 1：登录/注册/重置、离线深链、响应式、热力图、设备记忆、麦克风拒绝、题库降级、分析/报告错误态等）；真实端到端：文字作答公网流程与本地 MOSS 实时语音会话各已实测 |
 | 真实邮箱验证端到端 | 真实 Supabase + 本机 FastAPI 跑通注册/未验证重发/重置三条链路；163 SMTP 已向临时外部邮箱真实投递注册码与重置码（重置码 14.4 秒到达），确认重置后旧密码 400 拒绝、新密码 200 登录，测试账号与验证码行已清理 |
 | 真实练习链路冒烟 | 真实 Supabase + Redis 7 + arq worker：一次性账号登录 200 → `POST /sessions` 201（4 子题 guided）→ 上传凭证 201 → 取消 200 → Admin 删除账号；清理后 `auth.users=5`、`sessions=79` 与测试前一致，无残留业务行；未调用付费模型 |
 | `python scripts/security_scan.py` | 未发现常见密钥、数据库密码或私钥形状 |
-| 真实服务受控付费调用 | 沿用 2026-12-19 记录：DeepSeek `deepseek-flash` 2 次分析（4,349 tokens）、BGE-M3 2 次检索嵌入、MOSS 3 个会话（≤60 秒/个），本轮零付费调用 |
+| 真实服务调用 | 2026-12-19：DeepSeek `deepseek-flash` 2 次分析（4,349 tokens）、BGE-M3 2 次嵌入、MOSS 3 个会话（≤60 秒/个）；2026-12-22 用户授权后：文字作答真实报告 2 次（1,572+739 / 1,739+778 tokens，修复后含三维度分 + 发音未评估）、DeepSeek 提示词直测 1 次（1,010+761 tokens）、本地 MOSS 实时语音 2 个会话（25,158 ms / 26,791 ms，含字幕、考官语音响应、播放回执、turns/usage 持久化） |
 
 ## 赛题提交材料索引（对应赛题第六章第 1–3 项）
 
