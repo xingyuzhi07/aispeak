@@ -1,11 +1,13 @@
 # AISpeak：IELTS / TOEFL 口语陪练与提分平台
 
 **文档性质**：最终版 PRD + 技术实施总指引（取代原 v1.0）  
-**版本**：v2.66
+**版本**：v2.67
 **日期**：2026-12-22
 **适用对象**：产品、前端、后端、算法、内容、测试、运营  
 **实施原则**：先完成“练习—证据化反馈—针对复练”闭环，再扩展模考与付费；所有 AI 分数均为练习估计，不冒充官方成绩。官网、虚拟考官和练习热力图属于展示 / 交互层增强，不代表真实后端、声学评分或实时语音链路已经接入。
 
+> **v2.67 变更记录（2026-12-22）**：按用户要求更新公开仓库展示并清理隐私：① 使用当前新版 UI 重新截取 `docs/screenshots/` 全部 13 张真实界面截图（悬浮侧栏、写实 AI 考官、极光背景、三维度分报告、文字作答等）并更新 README 截图说明，截图不含密码/密钥/完整转写/真实个人邮箱；② 按用户隐私要求删除 README「快速开始」及其下全部原有内容（环境变量、配置、测试数字、已知限制等），仅保留赛题硬性要求的极简「目录结构 / 提交材料路径 / 基本运行方法」（细节指向 `docs/deploy.md` 与 `docs/progress.md`）；③ 删除仓库内 `AISpeak-零基础实施手册.md` 与 `docs/AISpeak-零基础实施手册.md`（旧版本仍在 Git 历史中，如需彻底清除需另做历史重写）。
+>
 > **v2.66 变更记录（2026-12-22）**：按用户明确指令将 GitHub 仓库 `xingyuzhi07/aispeak` 从 Private 改为 Public（`gh repo edit --visibility public`）；匿名访问仓库页面与 GitHub API 均确认 `private=false`；公开前复跑 `scripts/security_scan.py` 通过，仓库仅包含已审计 tracked 文件（无 `.env`/密钥/音频/构建产物）。更新桌面路演手册与本地记忆中的仓库可见性状态。
 >
 > **v2.65 变更记录（2026-12-22）**：路演前真实链路复测与演示方案：① 优化引导模式考官提示词（简短确认后围绕考生提到的细节追问、最多两次、全英文），并实测本地 MOSS 实时链路 2 个会话（临时测试账号，25,158 ms 与 26,791 ms）：WebSocket 经本地 API 直连成功，`session_attached`、输入转写、`output.transcript`/response 音频、`playback.chunk.completed` 回执与 `session.closed` usage 全部到达，`session.closed` usage 与 turns 真实入库，`change_voice` 无拒绝告警；② 发现 Tunnelmole 免费 HTTP 隧道不支持 WebSocket 升级（握手 404，公开预览自动降级为录音上传分析，HTTPS 页面与文字作答/分析正常），故新增项目外 `Desktop/aispeak-live/start_local_demo.py`：开发模式 API 127.0.0.1:8001 + 独立 `dist-local`（`VITE_API_URL=http://127.0.0.1:8001`）静态 127.0.0.1:4174，供现场笔记本浏览器直连实时语音；③ 创建演示账号 `roadshow-demo@aispeak.cn`（已确认邮箱，凭据本地文件 `demo-account.txt`，1 份带三维度分的真实文字作答报告已生成，剩余 2 次分析额度与 10 分钟实时额度）；④ README 测试/真实调用数字更新为后端 132 项、前端 100 项、E2E 29 项。
@@ -2504,3 +2506,4 @@ Docker Compose P0 包含 `api`、`worker`、`redis`，前端构建后部署静�
 | v2.64 | 2026-12-22 | 功能/修复 | 补齐语音+文字两种作答：新增 `POST /responses/{id}/text` 与 worker 文字分支、练习页文字作答/切回语音、报告“文字作答”指标；修复 DeepSeek 维度分提示词（固定 3 项数值分 + pronunciation null），公开端到端真实文字作答报告通过；README 增加第六章 1–3 项材料路径索引；练习标签去英文 | `backend/app/api/v1/uploads.py`、`backend/app/models/practice.py`、`backend/app/workers/analysis.py`、`backend/app/integrations/deepseek.py`、`backend/tests/{test_text_answer,test_deepseek}.py`、`frontend/src/api/practice.ts`、`frontend/src/views/{PracticeView,ReportView,HistoryView}.vue`、`README.md`、`docs/api-contract.md`、`docs/progress.md`、`PRD.md` | 后端 pytest 132 项、前端 Vitest 100 项与构建通过；公网真实文字作答端到端 47s 生成报告（DeepSeek 1572+739 tokens，Embedding 检索 6 条引用）；DeepSeek 维度提示词直接调用返回 3 项分数 + pronunciation null |
 | v2.65 | 2026-12-22 | 修复/验收 | 引导模式考官追问提示词优化；真实 MOSS 本地实时会话 2 次验收（字幕、考官语音、播放回执、turns/usage 入库、change_voice 正常）；确认 Tunnelmole 不支持 WebSocket，新增项目外本地演示脚本 `start_local_demo.py`（127.0.0.1:4174 直连 8001 API）；创建路演演示账号与带维度分备份报告；更新 README 测试/调用数字 | `backend/app/api/v1/realtime.py`、`README.md`、`docs/progress.md`、`docs/deploy.md`、`PRD.md` | 后端 pytest 132、前端 Vitest 100、构建通过；MOSS 2 会话（25,158/26,791 ms）真实持久化；DeepSeek 文字报告 2 次（1,739+778 tokens 等）；公网预览 200、本地演示 4174 200 且实时 WS 成功 |
 | v2.66 | 2026-12-22 | 部署/提交 | 按用户指令将 GitHub 仓库设为 Public 并验证匿名可访问；安全扫描通过；同步路演手册/记忆 | `PRD.md`、`docs/progress.md`（仓库设置变更，无代码改动） | 匿名 HTTPS 页面 200、GitHub API `private=false`、`security_scan.py` 通过 |
+| v2.67 | 2026-12-22 | 文档/清理 | 重新生成 13 张新版 UI 真实截图并更新 README；按用户隐私要求截断 README「快速开始」及以下原有内容，仅保留目录结构/提交材料路径/运行入口；删除两份零基础实施手册 | `docs/screenshots/*`、`README.md`、`PRD.md`、`docs/progress.md`、删除两份 `AISpeak-零基础实施手册.md` | 本机 4174 真实页面 Playwright 截图（真实演示账号/真实 MOSS 会话）；`grep` 确认无实施手册引用；`security_scan.py` 通过 |

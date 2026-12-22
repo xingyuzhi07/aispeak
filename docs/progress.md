@@ -633,3 +633,12 @@
 - 用户明确指令“把仓库改成公开”：执行 `gh repo edit xingyuzhi07/aispeak --visibility public --accept-visibility-change-consequences`。
 - 验证：`gh repo view` 显示 `visibility: PUBLIC`、`isPrivate: false`；匿名访问 `https://github.com/xingyuzhi07/aispeak` 返回 200，匿名 GitHub API 返回 `private=false`、默认分支 `main`；公开前复跑 `scripts/security_scan.py` 通过；仓库仅包含 tracked 源文件/文档/知识库/截图（无 `.env`、`node_modules`、`dist`、测试产物、音频）。
 - 同步更新桌面 `AISpeak-路演行动手册.md`（提交材料 4 已满足、无需再加协作者）与本地助手记忆；提交压缩包仍可用（可在提交前用 `git archive HEAD` 重新生成以包含本记录）。
+
+
+## v2.67：更新仓库真实截图与 README 隐私清理（2026-12-22）
+
+- 用户指出 GitHub README 截图仍是旧版 UI，要求删除 README「快速开始」及其下全部内容（涉及对话隐私），并删除零基础实施手册。
+- 截图：使用本机 4174（新版 UI + 真实服务/路演演示账号）重新生成 `docs/screenshots/` 全部 13 张截图：`landing-desktop/mobile`、`login-real`、`questions-real`、`question-detail-real`、`device-check-real`（等待 `.pass-badge` 全部通过后截取）、`practice-realtime`（复制真实 MOSS 会话截图 `moss-local-live.png`）、`practice-review`（真实试录回放）、`report-real`（真实报告：三维度 6.5 + 发音/音素未评估 + 文字作答）、`history-real`、`profile-real`、`profile-data-real`、`account-delete-confirm`；同步 README 截图说明，截图不含密码/密钥/完整转写/真实个人邮箱。
+- README：删除从 `## 快速开始` 到文件末尾的全部原有内容；仅保留赛题硬性要求的极简 `## 目录结构`、`## 提交材料路径（赛题第六章第 1–3 项）`、`## 基本运行方法`（指向 `docs/deploy.md` 与 `docs/progress.md`），不含环境变量/配置/测试数字/已知限制等对话内容。
+- 删除 `AISpeak-零基础实施手册.md` 与 `docs/AISpeak-零基础实施手册.md`；说明：旧版本仍在 Git 历史提交中，公开仓库的 history 仍可查看；如需彻底清除需重写历史并强推，当前未擅自执行。
+- 验证：README 标题仅剩 真实界面截图/功能一览/技术栈/架构/真实服务 vs 本地演示/目录结构/提交材料路径/基本运行方法；`git ls-files` 无两份实施手册；截图全部为新版 UI；`security_scan.py` 通过。
