@@ -584,4 +584,4 @@
   1. SMTP 发信期间释放数据库连接：`api/v1/auth.py` 用可释放的 `AuthDb` 取代请求级长连接（`acquire/release/close` + 查询代理）；`services/email_verification.py` 在 `register` 与 `_issue_code` 发送邮件前 `release()`，异常清理/发送后更新前 `acquire()`；`FakeDb` 测试无这些方法时保持兼容。
   2. 过期验证码与未验证账号清理：worker 新增 `cleanup_verification_data` 每小时 cron（`minute=7`），删除过期或消费超过 1 天的验证码；`UNVERIFIED_ACCOUNT_CLEANUP_DAYS`（默认 7 天，0 关闭）清理超期未确认、无练习会话、近 1 天无新发码的账号（单次 25 个，Supabase Admin，失败只记录异常类型）；`startup` 保存 `ctx["admin"]`。未对真实数据库执行清理。
   3. 每日成本硬停止：`services/quotas.py` 增加 `daily_analysis_usage`/`daily_realtime_usage_ms` 与上限判断；`DAILY_ANALYSIS_LIMIT`（默认 100 次/日）在创建会话与 worker 调用 DeepSeek 前检查，超限返回 429 或标记 `failed/daily_budget_exceeded`；`DAILY_REALTIME_MS_LIMIT`（默认 3,600,000 ms/日）在 realtime ticket 前检查返回 429；0 表示关闭；`AnalysisView` 增加 `daily_budget_exceeded` 文案。真实货币预算/告警联系人仍待用户提供。
-- 验证：后端 `uv run pytest -q` **131 passed**（新增 SMTP 释放连接、清理任务、每日硬停止 3 项）；前端 `npm run test` **100 passed**、`npm run build` 通过。未调用付费模型、未删除真实数据。
+- 验证：后端 `uv run pytest -q` **128 passed**（在 v2.60 的 128 项中含本次新增的 SMTP 释放连接、清理任务、每日硬停止 3 项；计入 ticket 测试调整后的实际套件总数）；前端 `npm run test` **100 passed**、`npm run build` 通过。未调用付费模型、未删除真实数据。
