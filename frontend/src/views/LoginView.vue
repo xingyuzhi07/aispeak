@@ -507,13 +507,13 @@ async function submit() {
   <div class="login-page">
     <section class="login-brand-panel">
       <div class="login-brand-panel__top"><BrandLogo /></div>
-      <div class="login-brand-copy"><h1><span>AISpeak 爱说</span><br /><em>让每一次练习，都带来进步。</em></h1><p>为 IELTS 与 TOEFL 考生设计的 AI 口语练习空间。</p><div class="login-benefits"><span><Check :size="16" /> 有原话证据的反馈</span><span><Check :size="16" /> 保留原意的改写建议</span><span><Check :size="16" /> 针对薄弱点立即复练</span></div></div>
+      <div class="login-brand-copy"><h1><em>让每一次练习，<br />都带来进步。</em></h1><p>为 IELTS 与 TOEFL 考生设计的 AI 口语练习空间。</p><div class="login-benefits"><span><Check :size="16" /> 有原话证据的反馈</span><span><Check :size="16" /> 保留原意的改写建议</span><span><Check :size="16" /> 针对薄弱点立即复练</span></div></div>
       <div class="sample-feedback"><div class="sample-feedback__heading"><span><Sparkles :size="17" /></span><p>这次最值得保留的亮点</p><small>反馈示例</small></div><h3>你用真实细节，让经历变得可信。</h3><blockquote><Quote :size="14" /> “Now I can prepare a meal for my family, and that makes me feel proud.”</blockquote><div class="sample-feedback__footer"><span>下一步</span><p>用 60 秒重讲“困难—行动—变化”</p><ArrowRight :size="16" /></div></div>
       <footer><ShieldCheck :size="15" /> AI 练习反馈，非官方成绩</footer>
     </section>
 
     <main class="login-form-panel">
-      <div class="mobile-login-logo"><BrandLogo /><h1><span>AISpeak 爱说</span><br /><em>让每一次练习，都带来进步。</em></h1></div>
+      <div class="mobile-login-logo"><BrandLogo /><h1><em>让每一次练习，都带来进步。</em></h1></div>
       <div class="login-form-wrap">
         <button v-if="view === 'forgot'" type="button" class="back-button" :disabled="submitting" @click="setView('login')"><ChevronLeft :size="16" /> 返回登录</button>
         <h2>{{ title }}</h2><p class="login-subtitle">{{ subtitle }}</p>
@@ -625,8 +625,8 @@ async function submit() {
 .login-brand-panel__top > span { color: var(--muted); font-size: var(--text-2xs); font-weight: 600; letter-spacing: 1.8px; }
 .login-brand-copy { position: relative; z-index: 1; margin-top: clamp(44px, 6vh, 72px); animation: login-enter .5s .07s ease both; }
 .login-brand-copy .eyebrow { color: var(--forest-light); letter-spacing: 1.4px; }
-.login-brand-copy h1 { margin-top: 18px; color: var(--ink); font-size: clamp(42px, 4.3vw, 62px); font-weight: 750; line-height: 1.3; letter-spacing: -2px; }
-.login-brand-copy h1 em { display: inline-block; color: var(--accent-dark); font-family: var(--font-editorial); font-size: .62em; font-weight: 500; font-style: italic; letter-spacing: -1.3px; }
+.login-brand-copy h1 { margin-top: 18px; color: var(--ink); font-size: clamp(40px, 4vw, 58px); font-weight: 750; line-height: 1.28; letter-spacing: -2px; }
+.login-brand-copy h1 em { display: inline-block; color: var(--accent-dark); font-family: var(--font-editorial); font-size: .82em; font-weight: 500; font-style: italic; letter-spacing: -1.3px; }
 .login-brand-copy > p:not(.eyebrow) { margin-top: 24px; color: var(--text-soft); font-size: var(--text-md); line-height: 1.9; }
 .login-benefits { display: grid; gap: 12px; margin-top: 28px; }
 .login-benefits span { display: flex; align-items: center; gap: 9px; color: var(--text-soft); font-size: var(--text-sm); }
