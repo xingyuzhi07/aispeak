@@ -16,7 +16,7 @@
 | POST | `/sessions` | question_id、mode；`Idempotency-Key` 必填 | 201 / 200 | 是 | 同用户同 key 返回同会话；规则由服务端生成；按用户 Redis 限流 30 次/60 秒（1.5 秒探测，开发 Redis 不可用告警放行，生产 503 `RATE_LIMIT_UNAVAILABLE`） |
 | GET | `/sessions/{id}` | 路径 ID | 200 | 是 | owner；他人资源按 404 |
 | POST | `/sessions/{id}/cancel` | `{reason: "exit" \| "refresh"}` | 200；严格模式为 interrupted，其他为 cancelled | 是 | owner；重复取消幂等；终态冲突 409 |
-| POST | `/sessions/{id}/realtime-ticket` | 无 | 201，30 秒单次 ticket；Redis 不可用 503 `REALTIME_UNAVAILABLE`（前端立即降级为录音上传分析） | 是 | owner、状态、额度、并发校验；按用户限流 30 次/60 秒 |
+| POST | `/sessions/{id}/realtime-ticket` | 无 | 201，30 秒单次 ticket；Redis 不可用 503 `REALTIME_UNAVAILABLE`（前端立即降级为录音上传分析） | 是 | owner、状态、额度、并发校验；按用户限流 30 次/60 秒；同一会话可重签 ticket（消费时替换 lease，支持断线重连），不同会话仍 429 |
 | POST | `/responses/{id}/upload-url` | 白名单 mime_type | 201，path/token/expires_in | 是 | owner；路径由服务端生成；按用户 Redis 限流 30 次/60 秒（同 `/sessions` 探测与降级策略） |
 | POST | `/responses/{id}/submit` | 已上传对象；`Idempotency-Key` | 202；非最后子题 recording，最后子题 processing；Redis 入队失败仍返回 202 并保留 `queued` job | 是 | 事务校验对象/状态/归属；只有全部 responses submitted 才创建唯一 job，不重复扣费；worker reconciler 每 30 秒补偿未入队 job |
 | POST | `/sessions/{id}/retry-analysis` | 失败会话 | 202 | 是 | owner；重新入队不重复扣费；入队失败仍返回 202，由 reconciler 补偿 |
@@ -30,7 +30,7 @@
 
 请求参数或 body 校验失败统一返回 422 `application/problem+json`，`code=VALIDATION_ERROR`、`retryable=false`，不回显原始输入、Authorization 或敏感字段。认证验证码只保存 HMAC-SHA256 哈希（绑定 purpose、user_id 与 Supabase secret 派生的 pepper），不保存明文、不写日志、不在错误响应中回显；`email_verification_codes` 启用 RLS 且不向 anon/authenticated 授权，仅后端服务访问。注册码（`purpose=signup`）与重置码（`purpose=reset`）互不通用，迁移 `0009_password_reset_codes.sql` 扩展 purpose 约束。五个认证接口按客户端 IP（哈希后写入 Redis，默认不信任 `X-Forwarded-For`）限流：注册 10 次/10 分钟、重发 15 次/10 分钟、验证 40 次/10 分钟、重置请求 10 次/10 分钟、重置确认 20 次/10 分钟；生产环境 `TRUST_PROXY_HEADERS=true` 时才读取首个转发 IP，限流探测上限 1.5 秒；Redis 不可用返回 503 `RATE_LIMIT_UNAVAILABLE`，开发环境快速降级放行并记告警。`ACCOUNT_EXISTS`（带 `email_verified`）与重置请求的 `ACCOUNT_NOT_FOUND` 为便于账号恢复的显式产品反馈，均不返回密码或其他用户数据并受上述 IP 限流约束。
 
-练习链路降级语义（v2.58）：`POST /sessions` 与 `/responses/{id}/upload-url` 的按用户限流（30 次/60 秒）使用独立 1.5 秒探测超时；开发环境 Redis 连接失败/超时记录 `type` 告警后继续处理，生产环境返回 503 `RATE_LIMIT_UNAVAILABLE`（`retryable=true`），且数据库连接只在限流通过后创建。`submit` 与 `retry-analysis` 通过 `enqueue_analysis_job` 入队（3 秒上限），Redis 失败只告警并仍返回 202，数据库中 `queued` job 由 worker 每 30 秒 reconciler 补偿。`realtime-ticket` 的 Redis 限流与一次性 ticket 写入失败返回 503 `REALTIME_UNAVAILABLE`（detail 提示“录音会继续，提交后统一转写分析”）；超额/并发仍为 429，不缓存 ticket。
+练习链路降级语义（v2.58）：`POST /sessions` 与 `/responses/{id}/upload-url` 的按用户限流（30 次/60 秒）使用独立 1.5 秒探测超时；开发环境 Redis 连接失败/超时记录 `type` 告警后继续处理，生产环境返回 503 `RATE_LIMIT_UNAVAILABLE`（`retryable=true`），且数据库连接只在限流通过后创建。`submit` 与 `retry-analysis` 通过 `enqueue_analysis_job` 入队（3 秒上限），Redis 失败只告警并仍返回 202，数据库中 `queued` job 由 worker 每 30 秒 reconciler 补偿。`realtime-ticket` 的 Redis 限流与一次性 ticket 写入失败返回 503 `REALTIME_UNAVAILABLE`（detail 提示“录音会继续，提交后统一转写分析”）；超额仍为 429，不缓存 ticket。并发锁为 `realtime_active:{user_id} = session_id:lease`：同一会话重连 ticket 消费后替换 lease，旧连接的续期/释放按 lease 比较后失效（不会误删新连接锁），未消费的重连 ticket 不改变在线连接锁；不同会话并发返回 429，前端 429 直接降级为录音后上传分析。
 
 鉴权降级语义（v2.58）：后端以 Supabase JWKS 校验 Bearer JWT，HTTP 拉取超时 4 秒、单步 5 秒、失败重试一次；连接失败或超时返回 503 `AUTH_VERIFICATION_UNAVAILABLE`（`retryable=true`，detail“登录校验服务暂时不可用，请稍后重试。”），不返回 500；无效/过期令牌、未知且冷却期内不匹配的 kid 返回 401。成功获取的签名密钥在进程内缓存；日志只记录异常类型，不记录 token、Authorization 或 JWKS 内容。
 

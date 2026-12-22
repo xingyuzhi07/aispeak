@@ -138,32 +138,36 @@ async def create_realtime_ticket(session_id: UUID, current_user: CurrentUserDep)
 @websocket_router.websocket("/ws/realtime/{session_id}")
 async def realtime(websocket: WebSocket, session_id: UUID, ticket: str):
     redis = websocket.app.state.redis
-    user_id = await consume_ticket(redis, ticket, session_id)
-    if user_id is None:
-        print("Realtime ticket rejected")
+    consumed = await consume_ticket(redis, ticket, session_id)
+    if consumed is None:
+        logger.info("Realtime ticket rejected")
         await websocket.close(code=4401)
         return
+    user_id, lease = consumed
     db = await connection()
     try:
         practice = await db.fetchrow("select id,provider_session_id,rules_snapshot from public.practice_sessions where id=$1 and user_id=$2", session_id, user_id)
     finally:
         await db.close()
     if practice is None:
-        print("Realtime practice not found")
+        await release_active(redis, user_id, session_id, lease)
         await websocket.close(code=4404)
         return
     await websocket.accept()
     store = RealtimeEventStore(session_id, user_id)
-    refresh_task = asyncio.create_task(refresh_active(redis, user_id, session_id))
+    refresh_task = asyncio.create_task(refresh_active(redis, user_id, session_id, lease))
     rules = parse_json(practice["rules_snapshot"])
     prompt = examiner_prompt(rules)
     try:
         await relay_realtime(websocket, user_id, practice["provider_session_id"], prompt, store.enqueue, allow_assistant_output=not is_strict_monologue(rules))
     except WebSocketDisconnect:
         pass
+    except Exception as exc:
+        logger.warning("Realtime relay ended unexpectedly: type=%s", type(exc).__name__)
     finally:
         refresh_task.cancel()
         await asyncio.gather(refresh_task, return_exceptions=True)
+        await release_active(redis, user_id, session_id, lease)
         try:
             await store.drain()
         except TimeoutError:
@@ -171,6 +175,8 @@ async def realtime(websocket: WebSocket, session_id: UUID, ticket: str):
         store.task.cancel()
         await asyncio.gather(store.task, return_exceptions=True)
         await store.close()
-        await release_active(redis, user_id)
         if websocket.client_state.name != "DISCONNECTED":
-            await websocket.close()
+            try:
+                await websocket.close()
+            except Exception:
+                pass

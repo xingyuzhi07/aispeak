@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     moss_api_key: str
     moss_ws_url: str = "wss://api.mosi.cn/v1/realtime"
     moss_model: str = "moss-live-1.1"
+    # Female examiner voice (documented MOSS voice 暖暖). Keep in sync with the frontend portrait.
+    moss_voice_name: str = "6c3152b1-1d4f-4e49-ade3-09f447712fec"
     deepseek_api_key: str
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
@@ -36,6 +38,9 @@ class Settings(BaseSettings):
     email_code_resend_cooldown_seconds: int = 60
     email_code_max_attempts: int = 5
     email_code_hourly_limit: int = 5
+    unverified_account_cleanup_days: int = 7
+    daily_analysis_limit: int = 100
+    daily_realtime_ms_limit: int = 3_600_000
 
     @property
     def smtp_configured(self) -> bool:

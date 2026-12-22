@@ -568,3 +568,11 @@
 - 考官与视觉：新增 `ExaminerAvatar.vue`：写实 AI 生成肖像（`emma.webp` 女性默认、`daniel.webp` 男性，Pollinations/Flux 生成、非真实人物；项目内联，无外部 CDN）置于深层，Three.js 粒子（仅 `ambient`）与光斑在更深处，姓名/状态/示例提问以高对比玻璃层浮于表层；官网 Hero 与“虚拟考官”区块复用，练习页采用紧凑考官卡 + 页面深层低透明度肖像 + CSS 极光/网格动态背景与玻璃字幕卡；删除 `AvatarScene.vue` 卡通 3D 人物（Three.js 依赖保留用于粒子层）。
 - 兼容性：`frontend/e2e/*.spec.ts` 同步新文案与侧栏操作（悬浮按钮打开后点击品牌）、考官 WebGL 回退断言改为图像可见；`frontend/index.html` noscript 去掉“3D”。
 - 验证：前端 `npm run test` **100 passed**；`npm run build` 通过（单文件 1,381.75 kB / gzip 413.07 kB）；Playwright `auth-ux` 9、`batch2` 12、`device-guard` 2（23 passed）、`final-ui` 5、`history` 1 通过；`guided-rerecord`/`multi-item` 仅更新按钮文案，真实后端依赖项未在本轮重跑。未调用任何付费模型。
+
+
+## v2.60：实时连接频繁中断根因修复与考官音色固定（2026-12-22）
+
+- 根因（代码问题，非用户网络）：`POST /sessions/{id}/realtime-ticket` 的 `realtime_active:{user_id}` 使用 `SET NX` 并发锁；断开重连时旧 WebSocket 处理函数需等事件队列 `drain`（最多 10 秒）后才释放锁，前端 0.5/1.0/1.5 秒的 3 次重连全部拿不到 ticket（429），随即显示“已重连 3 次并切换录音上传分析”。此外 MOSS 上游握手 `ping_timeout=20` 在抖动网络下易误判；前端把任何 429（如月额度耗尽）也当作可重试断线。
+- 后端：`core/realtime_tickets.py` active 锁改为 `session_id:lease`；同会话重签 ticket 不再 429，`consume_ticket` 消费时替换 lease；`release_active/refresh_active` 按 lease 比较，旧连接不会删除新连接锁；未消费的重连 ticket 不替换在线 lease。`api/v1/realtime.py` 关闭流程先按 lease 释放锁再 drain，异常关闭仅记录类型。`integrations/moss_live.py`：上游 `ping_interval=20`、`ping_timeout=30`、`close_timeout=5`；新增 `MOSS_VOICE_NAME`（默认 `6c3152b1-1d4f-4e49-ade3-09f447712fec` 女声“暖暖”，与前端女性 Emma 形象一致），`session.updated` 后发送 `change_voice`，等待 `voice_changed` 最多 3 秒，拒绝或超时仅告警不中断会话。
+- 前端：`audio/realtime.ts` 重连提示改为“语音连接中断，正在恢复 i/3”，最终降级“语音实时连接暂时不可用，已重连 3 次并切换为录音后上传分析。”；`REALTIME_UNAVAILABLE`/503/429 直接降级“实时语音暂不可用，已切换录音后上传分析。”；新增 429 降级单测。`backend/.env.example` 增加 `MOSS_VOICE_NAME`。
+- 验证：后端 `uv run pytest -q` **127 passed**（新增同会话 lease 替换、旧 lease 不释放新锁、未消费重连 ticket 不夺锁、429 降级等测试）；前端 `npm run test` **100 passed**。真实 MOSS 会话需付费额度，本轮未实测；RealtimeReconnect 的 3 次上限与降级策略未变。

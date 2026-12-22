@@ -1,11 +1,13 @@
 import asyncio
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from urllib.parse import urlencode
 from uuid import UUID
 import websockets
 from app.core.config import get_settings
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 ALLOWED_BROWSER_ACTIONS = {"playback.chunk.completed", "playback.completed", "playback.stopped", "session.close", "ping"}
 
@@ -20,7 +22,7 @@ async def open_moss_session(user_id: UUID, provider_session_id: str | None, exam
     connection = websockets.connect(
         f"{settings.moss_ws_url}?{query}",
         additional_headers={"Authorization": f"Bearer {settings.moss_api_key}"},
-        ping_interval=20, ping_timeout=20, max_size=2**20, max_queue=64,
+        ping_interval=20, ping_timeout=30, close_timeout=5, max_size=2**20, max_queue=64,
     )
     upstream = await connection
     await upstream.send(json.dumps({"action": "attach_session", "session_id": provider_session_id, "memory_scope": "session"}))
@@ -37,6 +39,21 @@ async def open_moss_session(user_id: UUID, provider_session_id: str | None, exam
                 await upstream.close()
                 raise RuntimeError("MOSS session configuration rejected")
             break
+    voice_name = (settings.moss_voice_name or "").strip()
+    if voice_name:
+        # Pin the examiner voice so the frontend portrait always matches the speaker gender.
+        await upstream.send(json.dumps({"action": "change_voice", "voice_name": voice_name}))
+        try:
+            while True:
+                event = await asyncio.wait_for(recv_json(upstream), timeout=3)
+                action = event.get("action")
+                if action in {"voice_changed", "session.voice_changed"}:
+                    break
+                if action == "error":
+                    logger.warning("MOSS voice change rejected: code=%s", event.get("data", {}).get("code", "unknown"))
+                    break
+        except (asyncio.TimeoutError, TimeoutError):
+            logger.warning("MOSS voice change acknowledgement timed out")
     await upstream.send(json.dumps({"action": "mic_state", "enabled": True}))
     return upstream, attached_id
 
